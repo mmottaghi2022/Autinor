@@ -1,9 +1,10 @@
 # ---------------------------------------------------------------------------
 # Autinor iCan / VisuPC reverse-engineering workspace
 #
-# Tracked : docs\*.md, tools\*.ps1, tools\SerTap.cs, tools\README.md plus the
-#           curated set of text analysis artefacts under tools\out listed at
-#           the bottom of this file.
+# Tracked : docs\*.md, tools\*.ps1, tools\SerTap.cs, tools\README.md, the analysis
+#           scripts under tools\ghidra and tools\disasm, plus the curated set of
+#           text analysis artefacts under tools\out listed at the bottom of this
+#           file.
 # Ignored : the vendor installations, third-party analysis binaries, scratch
 #           output and every large regenerable blob. All of it can be rebuilt
 #           from the vendor inputs with the scripts in tools\ - see
@@ -17,9 +18,20 @@
 
 # --- third-party binaries / downloaded tooling -----------------------------
 /tools/can/
-/tools/disasm/
-/tools/ghidra/
 /tools/out/ghidra/
+
+# tools\ghidra and tools\disasm hold our own analysis scripts (docs\ cites them), so
+# only the downloaded/derived material inside them stays out.
+/tools/ghidra/*
+!/tools/ghidra/*.ps1
+!/tools/ghidra/*.js
+!/tools/ghidra/*.java
+!/tools/ghidra/*.py
+!/tools/ghidra/*.md
+/tools/disasm/*
+!/tools/disasm/*.js
+!/tools/disasm/*.json
+!/tools/disasm/*.cmd
 
 # --- compiled helpers ------------------------------------------------------
 *.exe

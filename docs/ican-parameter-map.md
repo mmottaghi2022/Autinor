@@ -273,6 +273,12 @@ bleeds into the neighbouring field before the 32-bit store itself can overflow. 
    `ican-fw-param-xref.csv` and `ican-fw.literals.csv` then give the code addresses.
 3. when the table and the `.vpc` disagree, the `.vpc` owns the wire protocol and the table
    owns the firmware's internal naming.
+4. `tools\ghidra\name-ram-symbols.ps1` already does 1–2 for the decompile: of the 194 RAM cells
+   the export touches, **42** are printed under the ROM name (`NIVPRIN`, `NBNIV`, `Pos`, `Def`,
+   `TPV`, …) in `tools\out\ghidra\iCan.readable.c`. The byte at `0x200008EC` and the other
+   **11** bytes that pack several records keep `RAM_xxxxxxxx` on purpose — naming a byte after
+   one of its fields would mislead — and are described instead in
+   `iCan.readable.c.symbols.csv` (`BehavesAs = RAM (bitfields: MINUTE 0..5, HEURE 6..10, …)`).
 
 ```powershell
 powershell -File tools\fw-nametable.ps1     # -> ican-fw-nametable.csv / .md

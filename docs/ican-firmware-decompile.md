@@ -438,7 +438,10 @@ RAM address = 0x20000000 + <the 5-digit address used everywhere in this document
 so a `0x2000xxxx` literal in `iCan.readable.c` can be named even where the function map above
 has no hit. `docs\ican-parameter-map.md` §8 gives the record layout, the accessor and the join
 with `iCan.vpc` (61 exact, 25 bit-level, 6 conflicting, 11 firmware-only); the decoded table is
-`tools\out\ican-fw-nametable.csv`, rebuilt by `tools\fw-nametable.ps1`.
+`tools\out\ican-fw-nametable.csv`, rebuilt by `tools\fw-nametable.ps1`. That join is now applied
+to the decompile: `name-ram-symbols.ps1` prints 42 of the RAM cells the export touches under the
+name the firmware uses (`RAM_00000002` → `NIVPRIN`, `RAM_00000000` → `NBNIV`), and only leaves
+`RAM_xxxxxxxx` where the byte is split between several records (§8.5).
 
 ---
 
@@ -537,7 +540,11 @@ The export is **not** directly readable, and that is not damage: every RAM acces
 `*DAT_0000xxxx`, where `xxxx` is the address of a **literal-pool slot** rather than of the
 variable. `tools\ghidra\name-ram-symbols.ps1` resolves all 355 placeholders through
 `ican-fw.literals.csv` (351 hit) and writes **`tools\out\ghidra\iCan.readable.c`**, in which the
-same two lines read `RAM_000011DA` and `RAM_00000000` (`RAM_xxxxxxxx` = `*(0x20000000 + 0xXXXXXXXX)`):
+same two lines read `RAM_000011DA` and `NBNIV` (`RAM_xxxxxxxx` is the address `0x20000000 +
+0xXXXXXXXX`; the `*` in front reads it, and a name stands for that address just the same).
+Where the firmware's own descriptor table names that cell as a whole byte, the identifier is the
+one the ROM uses — 42 cells in this export (`NIVPRIN`, `NBNIV`, `Pos`, `Def`, `TPV`, …) — and
+`RAM_xxxxxxxx` remains only for unnamed cells and for bytes split into bit-fields:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\ghidra\name-ram-symbols.ps1
@@ -562,8 +569,8 @@ reimplementable form are in **[`ican-core-structure.md`](ican-core-structure.md)
 | `tools\out\ican-fw.named.csv` | hand-verified names for the serial stack |
 | `tools\out\ican-serial.pseudo.c` | pseudo-C reconstruction of the whole serial stack |
 | `tools\out\ghidra\iCan.decompiled.c` | **Ghidra decompiler output** for the 27 recovered functions (real C, names applied) |
-| `tools\out\ghidra\iCan.readable.c` | the same C with every `DAT_` pool indirection resolved to `RAM_xxxxxxxx` (see `ican-core-structure.md`) |
-| `tools\out\ghidra\iCan.readable.c.symbols.csv` | pool slot → value → replacement → use count for all 355 placeholders |
+| `tools\out\ghidra\iCan.readable.c` | the same C with every `DAT_` pool indirection resolved, and the 42 whole-byte cells printed under the firmware's own name (`NIVPRIN`, `NBNIV`, `Pos`, …) instead of `RAM_xxxxxxxx` (see `ican-core-structure.md`) |
+| `tools\out\ghidra\iCan.readable.c.symbols.csv` | pool slot → value → replacement → use count for all 355 placeholders; renamed cells read `RAM (named: NIVPRIN)`, packed bytes `RAM (bitfields: MINUTE 0..5, …)` |
 
 ---
 

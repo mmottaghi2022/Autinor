@@ -51,14 +51,19 @@ The same function after the substitution:
 
 ```c
 iVar1 = RAM_000011DA;
-uVar4 = param_1 - RAM_00000000;
+uVar4 = param_1 - NBNIV;                  /* NBNIV sits at 0x20000000, so this is ptr - base */
 if (uVar4 < 0x800) {
   if (-1 < (int)((uint)*RAM_0000081A << 0x19)) return 0;
 ```
 
-`RAM_xxxxxxxx` means `*(0x20000000 + 0xXXXXXXXX)`; a bare `0xXXXXXXXX` means the pool word was a
-plain constant, not a pointer. Nothing is renamed semantically — the substitution *is* the pool
-value — which is why the result can be trusted and regenerated.
+`RAM_xxxxxxxx` is the **address** `0x20000000 + 0xXXXXXXXX`, and the `*` the decompiler already
+printed is what reads the cell, so `*DAT_00008edc` (pool word `0x2000009E`) becomes
+`*RAM_0000009E`; a bare `0xXXXXXXXX` means the pool word was a plain constant, not a pointer.
+Where the firmware's own name table covers the cell, the name replaces the address — `*NIVPRIN` is
+the byte at `0x20000002` — and a name used *without* the star is that address, which is why
+`param_1 - NBNIV` is an offset into the parameter area (its base address is `&NBNIV`).
+Nothing else is renamed: the substitution *is* the pool value plus a lookup of that value in the
+ROM table, which is why the result can be trusted and regenerated.
 
 ### 1.3 The other three artefacts
 
@@ -77,6 +82,8 @@ value — which is why the result can be trusted and regenerated.
 cd D:\Projects\Autinor
 powershell -ExecutionPolicy Bypass -File tools\ghidra\name-ram-symbols.ps1
 #   symbols  : 355 distinct, 351 resolved
+#   named    : 63 ROM names available, 42 RAM cell(s) renamed, 73 bit-field address(es) annotated
+#   rewrote  : 684 occurrences, 7 left as DAT_ (unresolved)
 #   output   : ...\tools\out\ghidra\iCan.readable.c
 #   table    : ...\iCan.readable.c.symbols.csv
 ```
@@ -147,8 +154,8 @@ is persisted.
 
 | Cell | Name | Evidence |
 |---|---|---|
-| `0x20000000` | RAM base / parameter area | every `param_1 - RAM_00000000` (0x1B9DA, 0x14C02) |
-| `0x20000800` | parameter-change index, `& 0x7F`; `99` = reload | `param_change_hook` compares it with 99 |
+| `0x20000000` | RAM base / parameter area — the ROM table calls the byte `NBNIV` (number of levels), so the base *is* `&NBNIV` | every `param_1 - NBNIV` (0x1B9DA, 0x14C02) |
+| `0x20000800` | parameter-change index, `& 0x7F`; `99` = reload (ROM table: `Def`) | `param_change_hook` compares it with 99 |
 | `0x2000081A` | mode mask (see below): **bit 6** writes enabled, **bit 4** serial timeout ticks, **bit 3** settle delay ticks, **bit 1** busy-timeout ticks | tested by 5 functions, as `<<0x19`, `<<0x1b`, `<<0x1c`, `<<0x1e`, `*0x40000000` |
 | `0x20000935` | countdown/watchdog reload, always `10` | `param_page_dirty`, `param_change_hook` |
 | `0x200011DA` | commit state: `+0` last index, `+1` page in flight, `+2` settle delay, `+3` busy timeout, `+4` *u16 page bitmap* | `param_page_dirty`, `param_change_hook` |
