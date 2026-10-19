@@ -28,6 +28,12 @@
 !/tools/ghidra/*.java
 !/tools/ghidra/*.py
 !/tools/ghidra/*.md
+# tests\ needs the directory un-ignored first, otherwise its contents stay ignored
+!/tools/ghidra/tests/
+/tools/ghidra/tests/*
+!/tools/ghidra/tests/*.ps1
+!/tools/ghidra/tests/*.c
+!/tools/ghidra/tests/*.md
 /tools/disasm/*
 !/tools/disasm/*.js
 !/tools/disasm/*.json
@@ -61,6 +67,8 @@ desktop.ini
 !/tools/out/ican-fw.functions.csv
 !/tools/out/ican-fw.literals.csv
 !/tools/out/ican-fw.strings.txt
+# the generator's source of truth: node gen_scripts.js turns this into the four scripts
+!/tools/out/ican-fw.named.csv
 !/tools/out/ican-fw.xref.txt
 !/tools/out/ican-serial.pseudo.c
 !/tools/out/ican-vars.txt

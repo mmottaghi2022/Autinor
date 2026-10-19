@@ -16,6 +16,7 @@ tools\ghidra\
   export-decomp.ps1      one-shot: decompile the named functions -> tools\out\ghidra\iCan.decompiled.c
   name-ram-symbols.ps1   make that C readable: resolve every DAT_ pool slot + apply the ROM's own parameter names -> iCan.readable.c
   check-compile.ps1      javac the scripts against the installed Ghidra jars (~1 s)
+  tests\                 fixture + self-check run by CI (no Ghidra, no firmware needed)
 ```
 
 All commands below are relative to the **repo root** (`D:\Projects\Autinor`). From another
@@ -33,6 +34,41 @@ cd tools\ghidra
 node gen_scripts.js                 # rewrites all four scripts
 powershell -ExecutionPolicy Bypass -File check-compile.ps1
 ```
+
+## CI and Codespaces
+
+`.github\workflows\ci.yml` runs on every push to `main`, on pull requests and on demand, on
+`ubuntu-latest` with the runner's preinstalled `pwsh` and `node` -- nothing is installed:
+
+| step | command | proves |
+|---|---|---|
+| naming pass + syntax + CSV inputs | `pwsh -File tools\ghidra\tests\run-tests.ps1` | 63 checks: the three pool-slot classes, comment-insensitive use counts, `-NoNames`, round trip, every `tools\*.ps1` parses, the three CSV headers |
+| doc links | `pwsh -File tools\check-docs.ps1` | every relative markdown link resolves to a file git actually tracks |
+| generated scripts | `node tools\ghidra\gen_scripts.js` then `git diff --exit-code` | the four generated scripts still match the CSV |
+
+`tests\run-tests.ps1` is also the quickest local smoke test (~2 s, PowerShell 5.1 or 7). It
+runs `name-ram-symbols.ps1` over `tests\fixture.decompiled.c`, whose four `DAT_` slots are
+real pool entries of the 4.23 image, so the expected output is fixed by the firmware and not
+by the fixture:
+
+```text
+0x14D58 -> 0x20000000  whole byte, unique            NBNIV
+0x14D34 -> 0x20000800  whole byte, unique            Def
+0x151B8 -> 0x200008EC  DATEHEURE/MINUTE/.../ANNEE    RAM_000008EC (annotated only)
+0x00140 -> 0x00026FEC  plain constant                0x00026FEC
+```
+
+Ghidra and the vendor image are **deliberately not** part of CI: `VERJEN 4.23\` is not
+redistributable, so the import -> decompile -> export half of the pipeline stays local. What
+CI can guarantee without them is that the tracked inputs still produce the tracked scripts
+and that the naming rules behave as documented.
+
+`.devcontainer\devcontainer.json` gives a Codespace the same two toolchains (Node 22 +
+PowerShell 7) and runs both checks from `postCreateCommand`, so a fresh Codespace is green
+before Ghidra is installed.
+
+`gen_scripts.js` reads `tools\out\ican-fw.named.csv`, which is tracked for exactly this
+reason (see `.gitignore`): generators and their inputs can then never drift apart unnoticed.
 
 ## Status: verified on Ghidra 12.1.4
 

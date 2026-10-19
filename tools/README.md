@@ -47,6 +47,7 @@ powershell -File decode_vpc.ps1
 | `dump.ps1` | simple 16-byte stepping hex dump (`-Start -Count`) |
 | `serial.ps1` | baud/framing discovery (`-Hex -Bauds`) |
 | `strings.ps1` | ASCII strings from a binary (`.vpc`/`.sim`/dump) |
+| `check-docs.ps1` | every relative markdown link must resolve to a **tracked** file (CI) |
 | `SerTap.cs/.exe` | **do not use**: debugger hook on WriteFile/ReadFile; perturbs VisuPC |
 
 ## Firmware analysis (new)

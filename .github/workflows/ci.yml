@@ -1,0 +1,41 @@
+name: ci
+
+# Everything here runs on tracked files only: no Ghidra, no vendor firmware, no secrets.
+# The Ghidra half of the pipeline (import VERJEN 4.23\iCan.hex, decompile, export) needs the
+# proprietary inputs and stays local -- see tools\ghidra\README.md.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: tooling + docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          node --version
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
+      - name: Naming pass + script syntax + CSV inputs
+        run: pwsh -NoProfile -File tools/ghidra/tests/run-tests.ps1
+
+      - name: Doc links resolve to tracked files
+        run: pwsh -NoProfile -File tools/check-docs.ps1
+
+      - name: Generated Ghidra scripts match tools/out/ican-fw.named.csv
+        run: |
+          node tools/ghidra/gen_scripts.js
+          git diff --exit-code --stat -- tools/ghidra
