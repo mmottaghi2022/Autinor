@@ -1,0 +1,1132 @@
+0x00029F	`H`pG
+0x0002AF	`H`pG
+0x0002B9	`A`pG
+0x0002C3	`A`pG
+0x00056F	y D!
+0x000638	"F1F(F
+0x00064E	'H@x
+0x0008DD	N6]2@
+0x000912	|M-]*@=]*C:U_
+0x000950	fL"x
+0x000974	sM-x
+0x00098C	oM-x
+0x0009E2	DL$x
+0x0009E8	ZL$x
+0x000A19	T?M-x
+0x000A57	 AL_
+0x000A90	5L$x
+0x000A9C	3L$x_
+0x000E58	2FIF@F
+0x000E92	2FIF@F
+0x000EB1	GnHpLoN
+0x000F0A	]M(x
+0x001436	;L;M$\-\,C:M/\:M-\/C
+0x00175B	N#\6\3@
+0x00176B	0$\#@
+0x001779	N#\6\3@
+0x0017A2	;\,\#B
+0x0017C3	L;\$\#@
+0x0017D3	0$\#@
+0x001814	3F*F
+0x001826	wK)]
+0x00185A	jJ)]
+0x001898	3F*F8F
+0x0018C7	 pG-
+0x001922	>L y@
+0x00195F	H0J%L
+0x001B4A	2p0x
+0x001C87	%{H@x
+0x001CCA	mKjF
+0x001CFA	aKjF
+0x001D22	WKjF
+0x001D67	F!FhF
+0x001D9D	#jFQF
+0x001DB9	#jFQF
+0x001EB7	KjFO
+0x001F07	#jFY
+0x001F6C	!FhF
+0x0020FB	 lJmK
+0x002147	%,Cd
+0x002160	WL$x
+0x002190	MId 
+0x00219F	pLIO
+0x0021A8	KHLI
+0x0021C5	ppGGH
+0x0021E4	,H@x
+0x00221A	8H@x
+0x00222A	6H@x
+0x002259	@,JR
+0x002271	@pG%
+0x002287	 ????<=$
+0x0023A3	O9xa
+0x0028E9	L$xH
+0x0028FD	M-x5
+0x002A1C	@B~I
+0x002A58	(p3x
+0x002AFA	(p8x
+0x002B01	`(#IM
+0x002B66	2I:xQ
+0x002B6E	*x1K_
+0x002CEB	"*p 
+0x002DFA	~qxy
+0x002E34	~qxy
+0x002E47	"~xv
+0x002E74	-x5B
+0x002E7B	M-xm
+0x002E93	L0x!
+0x002F44	\M-x
+0x002FAB	pEJFM
+0x002FBF	p)pBI
+0x003374	8xiI
+0x003401	xHOH
+0x003448	8M9I9L(
+0x00345E	2&&pb
+0x003468	$x#,
+0x00348F	N2xR
+0x00364B	!R\)
+0x0036A7	!R\)
+0x0036C1	!R\)
+0x003793	x9p*
+0x0037C9	 xq!
+0x003893	 xq)H
+0x0039CE	HppG
+0x0039FF	 HppG-
+0x003CA0	nHoK
+0x003CEC	@RYH
+0x003D04	ZHYI
+0x003D53	`E`9x
+0x00410C	pIHi
+0x004126	jIHi
+0x00454E	mKyJ
+0x00456E	pHrI
+0x0045A2	hHhI
+0x0048EB	xAE!
+0x004D11	`[hC`
+0x004E1D	p=p~H
+0x004EAF	pUKA
+0x004F12	,H@x
+0x004F6C	;H4I
+0x0050C1	p=p 
+0x005665	IIyQ
+0x00574A	=pqI
+0x00576A	=p\HjI
+0x0057E2	?HQJ
+0x005BA6	yI}J
+0x006047	 xpI
+0x00605C	dIqH
+0x0060CE	8qYH
+0x00611D	 8q}p
+0x006123	 xq8x 
+0x006130	8p6O8
+0x006269	JWx_
+0x00635B	OxTPx
+0x00659F	pNKOI
+0x0065F4	pp=I
+0x0068C4	xN4x
+0x0068FE	Fj&@Fb
+0x00694A	 p>C
+0x00696A	(p>C
+0x00698A	FHGO
+0x00698F	xGH4
+0x006B11	JUxE
+0x006D46	!`!h!
+0x006DEC	!`BI
+0x006E66	!`!h!
+0x006F37	q!`!h_
+0x00704C	8r h 
+0x007061	` `(
+0x00706E	@,aE
+0x007077	` `(
+0x00707F	! ha
+0x007084	I  `)
+0x007090	@!aE
+0x007099	P `(
+0x0070A0	@! ha
+0x0072CF	` `(
+0x0072DC	QA!`
+0x007393	 !h`
+0x007399	A!`(x
+0x007483	@ `)
+0x0075CF	p `uH
+0x0075EF	p ` h@
+0x00766D	  `(x
+0x007709	p h@
+0x007841	& hA
+0x007A7D	p h@
+0x007AF2	FIIz
+0x007AFA	EIIz
+0x007C81	& h 
+0x007C87	P `(
+0x007DB1	P ` h
+0x007DBD	@ ` h
+0x007F0E	(xMI
+0x007F69	` `(
+0x007F7D	_3K3J
+0x007FBA	)L!x
+0x0080AD	K-xS
+0x0083CA	MN6x
+0x008528	0p:H
+0x008647	xCpSx
+0x00866F	xGr?"@/
+0x0087AD	 pG-
+0x008935	FFOKM
+0x00897B	 :MEL
+0x008BDC	*p+x
+0x008D91	 (p(x
+0x008DA4	+p)x
+0x008E23	y(pXM
+0x008E29	y(pWM
+0x008E3E	(p&K
+0x0091F6	(pvJ
+0x0092ED	pBJBN
+0x009304	1JSz
+0x00932A	(H*I
+0x009363	s%H(J
+0x009AAB	D)xX
+0x009BDD	 5I3J
+0x009E4E	NpHx
+0x009F66	lH)x
+0x00A15D	 pG-
+0x00A1B8	9x1p!
+0x00A2C7	px(%
+0x00A31C	8x0p@
+0x00A33A	8x0p@
+0x00A363	x0p@
+0x00A36E	1x:x
+0x00A398	1x:x
+0x00A3C0	8x0pA
+0x00A42A	8x@D@
+0x00A450	8x@D0p
+0x00A46E	8x@D@
+0x00A47C	8x@D0p
+0x00A4B1	hpG6H
+0x00A4B7	hpG6I
+0x00A4E9	 pG-
+0x00A522	 M-x
+0x00A6E0	" 1x
+0x00A72C	`D(`
+0x00A7A0	`D(`
+0x00A81C	(`fNfH2x
+0x00A83A	2pbI
+0x00A8DA	FI?H
+0x00AC6B	!|J}K
+0x00ACAC	iI(h
+0x00AD02	[J[H
+0x00AD0F	pYI+h
+0x00AD30	d RI
+0x00AD7C	<J=H
+0x00AD89	p;I+h
+0x00ADA6	d 4I
+0x00ADFD	D+hrD
+0x00B1E6	$I$O:xQ
+0x00B401	p1x!
+0x00B487	L(x!x
+0x00B494	 x(p
+0x00B522	|LzK$x
+0x00B588	OISLo
+0x00B5B8	FHXI
+0x00B629	_'LO
+0x00B649	0$M8x
+0x00B9CE	$0rI
+0x00B9E2	AlYO
+0x00B9FE	jL&h
+0x00BA16	eL&h
+0x00BA5C	QL?x$h
+0x00BC08	3H4I
+0x00BCAE	H`HhO
+0x00BDAB	rArpG0
+0x00BDCC	 0mx
+0x00BDF2	e]ETI
+0x00BE2C	UxIx
+0x00BE40	pGpGpG-
+0x00BE96	Jx *
+0x00C1A5	]\p/'
+0x00C2B9	ppG-
+0x00C39D	zI|O
+0x00C4D4	@h;D
+0x00C6AF	\ZTI
+0x00CA9F	ClTA
+0x00CAB9	ClT,
+0x00CB89	o!z0F
+0x00CCA4	ai(D
+0x00CD09	#2F!F
+0x00CD35	#2F!F
+0x00CD45	#2F!F>
+0x00CD5F	#2F!F
+0x00CD75	O4I4L
+0x00CD82	5I$x2M
+0x00CDAE	,KO(
+0x00CDC0	(+-TW]djy
+0x00CDFD	vvvvvvvvvvvv
+0x00D23A	P8@(
+0x00D391	spGp
+0x00D3C9	jakP
+0x00D3EC	et@h
+0x00D3F5	cecp
+0x00D411	o@h0ap
+0x00D425	s%s`{
+0x00D46E	,q(y
+0x00D4BF	AgIHkgJ
+0x00D6C1	L`l@
+0x00D7E3	ppG0
+0x00D813	1H`0
+0x00D954	hN6x
+0x00D9C8	LN6x
+0x00DA26	6H"J
+0x00DB6F	 1T@
+0x00DC94	`h@h
+0x00DCED	Ghy 
+0x00DE2C	 `@h
+0x00DE55	p:!Ap
+0x00DEA6	 `@h
+0x00DF37	Hy|P
+0x00DF54	 h@i
+0x00E029	?y|1
+0x00E036	9|\T
+0x00E087	|H{[
+0x00E0B5	]gFP
+0x00E105	`@h@h
+0x00E13B	9I|P
+0x00E29E	 `@h
+0x00E304	000p
+0x00E359	h `@h
+0x00E609	j@h `@h
+0x00E616	vH}I
+0x00E620	|N}J0x
+0x00E6D3	h `@h
+0x00E8F3	j@i `@h
+0x00E914	 `@h
+0x00E948	ofhn
+0x00E9A9	N2x"
+0x00E9B5	 hfQF
+0x00EA63	M0x@
+0x00EAA3	H*xP
+0x00EAB8	}H)x
+0x00EAD6	vH)x
+0x00EB39	`1xI
+0x00EB52	ZH)x
+0x00EB90	 `@h
+0x00EC30	(x%I
+0x00EDDF	M(x(
+0x00EF30	nM)x
+0x00F03C	&HK0
+0x00F2E5	h[!Ap
+0x00F429	cPN0x
+0x00F58F	 FcOu
+0x00F7F2	tH+!
+0x00F81C	kN0h
+0x00F8D0	DO8h
+0x00F9A0	FcFe
+0x00FA88	JcJz
+0x00FAFA	xcxk
+0x00FC45	h[!Ap
+0x00FDCF	Oik8x
+0x00FDD8	hchk
+0x00FDE5	khkB
+0x00FE67	h[!Ap
+0x010038	HcHk
+0x0100DD	peH@k
+0x01012B	pQH@k
+0x01017B	p=HAk
+0x0101BF	h[!Ap
+0x01038F	`hl 
+0x01039C	od(zizP
+0x0103B5	%6G8
+0x0103DC	(n:(
+0x010468	(ehl
+0x010495	%POPN8h
+0x0104C3	%FO8h
+0x0104F2	<O8h
+0x010520	1O8h
+0x0105B1	IA8m1
+0x010605	`pG-
+0x0107C3	x?x6
+0x010890	`pvH
+0x0109C6	1K1N2O
+0x010D77	plHmK
+0x010DA1	`1xa
+0x010DD3	`"xYOYN
+0x010E21	hY`3H
+0x010F82	 x8p
+0x010FC1	M x@
+0x0112DA	3HaI
+0x01193C	"I!H
+0x011A0D	qj0R
+0x011AB1	IL8L9
+0x011C1A	 z0C r
+0x011C36	 |0C t
+0x011C4C	 ~0C v
+0x011C62	_Ij9
+0x011C6A	XHpGj0pG
+0x011CAC	PMQN
+0x011CB3	\5CPN
+0x011CB9	\5C%B
+0x011CC6	MM-xm
+0x011CCE	LM-x
+0x011CD6	KM-x
+0x011CDE	:M-x
+0x011CF5	xHO_
+0x011CFB	iCJGNGM
+0x011DAB	LL8L<
+0x011E61	C:TJ
+0x011E69	C2TF
+0x011F68	3`;`
+0x012071	l49Ih
+0x01207A	0h!h
+0x012090	8h!i
+0x012193	l.CyM-x-
+0x0121A1	l=C.C~
+0x012202	_p>F
+0x012227	j5CN
+0x01229B	FLDd
+0x0122D6	[F#D\
+0x0124A0	(xix
+0x0126E4	9J:K
+0x0129BA	5 AC
+0x012A24	@F2"
+0x012DA7	l@x 
+0x012DFD	l@x@
+0x012E8B	lHxi
+0x013038	0H1I
+0x01306D	C*I*O
+0x0133BC	H0Rh
+0x013462	9pPD
+0x013482	9pPD
+0x01349A	-HSH
+0x0134C4	BHBI
+0x0135B0	5!HC
+0x013680	9pPD
+0x01382A	5 XC
+0x01389E	H/$z"C7
+0x013910	8/$z"C
+0x013926	3L$x
+0x013D1D	p@F5
+0x013D98	Ap0I
+0x013DB1	p-I-J
+0x013E18	5 PC
+0x013EAC	f0j0I
+0x013ECE	5 HC
+0x013EFD	  pLF
+0x013FF8	L8j!
+0x0141AF	p?J>M
+0x0141CA	&8Cx
+0x014508	2 pI
+0x014586	@ TJ
+0x0145A2	@0NK
+0x0146EF	 xH@h`
+0x0147A7	F5 HC
+0x0147C7	#8FO
+0x0147EE	L8j%
+0x014841	%8F#
+0x014898	L8j!
+0x0148F9	ppG8
+0x014981	`(x@
+0x014999	`(x@
+0x0149CA	%`0x 
+0x0149F8	%`0x 
+0x014A34	0=+D
+0x014A48	7=+D
+0x014A7C	e]Mp
+0x014ABC	C3#D
+0x014AD3	L$xC
+0x014B3F	qyIzMzL
+0x014B62	BrvJ
+0x014BA3	xAsjI
+0x014BFF	DpG-
+0x014C12	!x9H
+0x014C1E	`xMMO
+0x014CA8	" 0p F
+0x014D64	!F(D
+0x014DAA	`x2(
+0x014DC2	`x2(
+0x014DC8	" 0p FG
+0x014E05	 !z@
+0x014E11	` {(p
+0x014E8E	(p0 `p
+0x014F3E	1 `p F
+0x014F7D	p Fn
+0x014FB2	2 `p
+0x015083	"HD)F
+0x0150A6	THTI
+0x0150BF	 (p0x
+0x0150EA	(p(x00(p
+0x015112	;H `
+0x01511D	 0p F
+0x01512E	5L x
+0x015152	 p.L x
+0x015198	!L$x
+0x01522A	WL%x
+0x01525A	KMcx
+0x015264	XQgx
+0x01526C	;R`x
+0x0152AA	 p x@
+0x0152DF	p)N4x
+0x0152FD	p4x$
+0x015365	p2x"
+0x0153C7	h `@
+0x015450	)F F
+0x0155C3	%{L!x
+0x0155CE	!p(Fp
+0x0155E7	##pP
+0x0155FD	 `ptH
+0x01561D	p !0F
+0x01563C	QIgJgOhK
+0x01565E	"%<(,/4?c(P
+0x015764	)J*K
+0x015AE6	KFaF
+0x015BA6	.I,J
+0x015BB2	,L$x
+0x015D96	"F@F
+0x015ECB	HqO@
+0x015FD8	hpDH
+0x016012	.pnp
+0x01607F	!@F8
+0x01635F	 sI@
+0x016757	HA]K
+0x016784	zHA]K
+0x016931	!*x0F
+0x01693A	jx@!0F
+0x016945	x !0F
+0x016C7B	F1F(F
+0x016CBF	F!F(F
+0x017044	  (p
+0x017099	C(p(x
+0x0170E8	1xA@
+0x017143	#8hc
+0x01717E	I 8`
+0x0171B3	@8`-
+0x0171EF	C8ha
+0x017210	M08`
+0x01722B	!9`VH
+0x0176AE	;M;L
+0x01770E	!xA@ p*x
+0x0179B3	x$h'
+0x0179C9	x$hM
+0x017C93	F<M8J@N+
+0x017DAA	@|:h
+0x017DB9	b:`D
+0x017E0F	F#F:F1F(F
+0x017E24	@#;C
+0x017E3D	p2F)F
+0x017ECE	!p!x!
+0x017EDF	u)@!
+0x017F33	p]p$
+0x017F91	@6x4C
+0x017FA5	xDq4y
+0x0180D7	D3j'i
+0x018149	D3k'j
+0x01824D	0!xJ
+0x018262	+FBF@
+0x018281	p x 
+0x018295	p x@
+0x01829C	 p xA
+0x0182A4	0x(B
+0x0182B2	+FBF@
+0x0182CE	0x(C0p x 
+0x0182DE	0x(B
+0x0182E5	C0p x@
+0x018377	x((u
+0x0183DE	ax x
+0x01842C	`h0`
+0x018438	 y0` y
+0x018494	1x1`vH
+0x018574	`h8`
+0x018580	 y8`:H
+0x01858C	9x9`:H
+0x0185BA	2` x
+0x0185CC	0`"xR
+0x0185DE	0`"x
+0x0185EF	00`"x
+0x018601	00`"x
+0x01868F	B2` x`
+0x018698	2` x
+0x0186AA	0`"xR
+0x0186BC	0`"x
+0x0186CE	0`"x
+0x018706	I"2` x
+0x018719	`0`"xR
+0x01872B	@0`"x
+0x01873D	`0`"x
+0x01874F	P0`"x
+0x018761	P0`"x
+0x0187A9	"P@X` 
+0x0188B2	;F*FIF F
+0x0188C8	;F*FIF
+0x0188E3	!@]8C
+0x018914	;F*FIF
+0x01892B	h+FJF@]8C
+0x018948	+FJF@]
+0x018A19	#"F(F
+0x018A37	y_MeO =
+0x018A48	bH9h
+0x018A59	q`N`LO
+0x018AA6	(r0x
+0x018AAE	MI(z
+0x018B0E	IF3H
+0x018B68	8x8`
+0x018B8D	 hqiy
+0x018CA3	08`(
+0x019395	 ^H`I
+0x01943B	`IhA`
+0x019663	`phP`
+0x0196E9	`phP`
+0x01975A	ZN0x
+0x019905	 \hQh
+0x01994F	$ F0
+0x01996B	`@hP`
+0x019999	`pG0
+0x0199AA	*F!F
+0x0199D2	2F)F F
+0x019A32	`0(pt
+0x019A46	`0(pj
+0x019B31	p5yty
+0x019BC6	2FII(F
+0x019BEA	2FBI(F
+0x019BF8	2F9I(F
+0x019C62	%I2F
+0x019C7E	2FAF(F
+0x019C9D	I2F 1(F
+0x019CAD	I2F 1(F
+0x019CB8	2FAF(F
+0x019DD1	p/(*
+0x019F5A	5 DC
+0x019F86	5 DC
+0x019FB8	5 DC
+0x01A006	5 DC
+0x01A04E	5 DC
+0x01A086	5 DC
+0x01A2C4	5 DC
+0x01A350	5 DC
+0x01A474	<H>J
+0x01A4F9	 `pM
+0x01A682	P PD@
+0x01A764	5!aC
+0x01A853	p xO
+0x01A893	p!xH
+0x01A9C2	k\ +
+0x01A9EC	i\)TP
+0x01AC4F	 USER.DAT
+0x01ACED	pACd 
+0x01B0A0	9F0F
+0x01B0FC	!x0F
+0x01B137	"AF8F
+0x01B140	IF8F
+0x01B16F	"AF8F
+0x01B1ED	Kbh8x
+0x01B205	xf*j
+0x01B216	eF(F
+0x01B240	fF0F
+0x01B24E	oNo#
+0x01B268	d RE:
+0x01B276	e`1x
+0x01B29D	00pep#pg`
+0x01B2C0	8p8x
+0x01B2C8	NJSK
+0x01B2E4	``#pep5p
+0x01B2FE	5p#pepg`
+0x01B31F	00p5K
+0x01B35C	pq/I
+0x01B36D	q5r&H
+0x01B384	5pep#pg`
+0x01B3A6	ax(F
+0x01B3BF	"!x(F
+0x01B420	fF0F
+0x01B434	e`0F
+0x01B44E	f ``
+0x01B468	ax(F
+0x01B484	``0F
+0x01B4AE	)F0F
+0x01B4BB	p`h@
+0x01B4C4	fF0F
+0x01B4E1	 ``A
+0x01B508	iF(F
+0x01B518	iF(F
+0x01B535	LiF F
+0x01B55B	O!F8F
+0x01B564	iF8F
+0x01B570	)]8F
+0x01B578	iF8F
+0x01B594	)]8F
+0x01B59C	iF8F
+0x01B5C0	iF8F
+0x01B5F2	iFHF
+0x01B753	0pGO
+0x01B759	ppGO
+0x01B835	F Fp
+0x01B86A	)F0F
+0x01B8A8	1F(F
+0x01BA37	w2F9F(F
+0x01BBD7	HzIE
+0x01BBDC	kF*F
+0x01BC05	p F8
+0x01BC32	sHcID
+0x01BC38	kF"FkH
+0x01BC59	"!FYH
+0x01BC9D	 (pHL
+0x01BCA7	&'FO
+0x01BCBB	#"FIF
+0x01BD10	,MjF@
+0x01BD32	$L2NO
+0x01BD43	0"FAF
+0x01BD99	IjF@
+0x01BDDB	 SETTINGS.BIN
+0x01BE57	xpG-
+0x01BE73	#*FAF
+0x01BE9D	#*FAF
+0x01BEB3	#:FAF
+0x01BF65	#9Fbi
+0x01BF7D	%(F~
+0x01BF97	 pG-
+0x01BFC8	V! F
+0x01BFE2	V! F
+0x01C01F	x@xA
+0x01C044	 D00
+0x01C0A2	W! F
+0x01C0B2	 D00
+0x01C0D0	W! F
+0x01C0E0	!D01
+0x01C138	!D01O
+0x01C176	9F(F
+0x01C18B	"9F(F
+0x01C1C8	9F0F
+0x01C1EC	=F,Fd
+0x01C202	!F0F
+0x01C21E	pB!F0F
+0x01C22C	"F9F0F
+0x01C243	`0iA
+0x01C2D6	0" h
+0x01C386	)F h
+0x01C3C9	`)F h
+0x01C3DA	0" h
+0x01C3FA	!i h
+0x01C486	)i(h
+0x01C4AC	)i(h
+0x01C4B8	ni "
+0x01C4D3	q Fp
+0x01C4E8	!i h
+0x01C523	" !HF
+0x01C52D	%.F/FO
+0x01C5A6	@9})
+0x01C69D	~D~C
+0x01C717	}B}A
+0x01C754	*AU9
+0x01C763	xbx@
+0x01C78B	xcxA
+0x01C7BA	Zx:*
+0x01C7E5	'8F'p`p
+0x01C815	&1F F
+0x01C83F	C1F F
+0x01C881	xbx@
+0x01C991	xcx@
+0x01C9B0	"*+,:;<=>?[]|
+0x01C9EE	ba`x
+0x01CA0C	*AU9A
+0x01CA17	xbx@
+0x01CA93	C a%p
+0x01CAEB	 pG-
+0x01CB82	 }a}@
+0x01CC0B	q }a}@
+0x01CC1F	C8a 
+0x01CCCE	`aai h
+0x01CCF6	ZF9F
+0x01CD49	iZE"
+0x01CD57	#IF@x
+0x01CD79	#ZF@xIF
+0x01CDAA	$1*F8F
+0x01CE10	RRaArrAa
+0x01CE57	#IF@x
+0x01CEA1	qai h
+0x01CEC8	ZF9F
+0x01CF23	#ZF@xIF
+0x01CF50	5F D$0*F9F
+0x01CFE3	r {(w
+0x01D008	(u i
+0x01D0C6	!aaaq
+0x01D169	#)F@x
+0x01D197	#:F@x)F
+0x01D1C3	q@FO
+0x01D1F5	}S}A
+0x01D260	)F F
+0x01D2BD	")FhF
+0x01D2F9	&1F(h
+0x01D332	+h03O
+0x01D35D	xZxQ
+0x01D3CA	ai h
+0x01D3DA	!i h
+0x01D3FE	pBai
+0x01D40A	1F h
+0x01D41D	q(Fp
+0x01D451	}S}A
+0x01D547	" !(F
+0x01D576	hu ")F
+0x01D5AB	A)pO
+0x01D77A	(}i}@
+0x01D7AC	Hx.(
+0x01D82C	iF F
+0x01D856	iF F
+0x01D8A6	@& !0F
+0x01D8C6	iF(F
+0x01D8D4	 !0F
+0x01D979	xpGp
+0x01DA7E	aNpx
+0x01DB02	!Fi 
+0x01DBAD	H@xpG-
+0x01DBE8	1FR 
+0x01DC1C	1FQ 
+0x01DC26	9F(F
+0x01DC34	>F1F(F
+0x01DCAE	!FW 
+0x01DCB6	1FY 
+0x01DCC2	1FX 
+0x01DD24	eH@x
+0x01DF14	 !0F
+0x01DF3D	" !0F
+0x01DF4D	"AF8F
+0x01DF65	" !0F
+0x01DF8F	"AF8F
+0x01DFAF	" !HF
+0x01DFBF	"AF0F
+0x01DFD3	"AF0F
+0x01DFDD	" !HF
+0x01DFEB	"AF0F
+0x01E00D	" !HF
+0x01E025	" !HF
+0x01E02F	"AF0F
+0x01E03D	"AF0F
+0x01E071	"AF0F
+0x01E07B	"AF0F
+0x01E089	"AF0F
+0x01E093	" !HF
+0x01E0A1	"AF0F
+0x01E0B5	"AF0F
+0x01E0EC	 ! F
+0x01E0F7	" ! F
+0x01E16D	L`x@
+0x01E1D0	)}pi
+0x01E20E	(!ap@
+0x01E29C	_!o 
+0x01E2AE	_!o 
+0x01E2BE	_!o 
+0x01E314	_!o 
+0x01E33D	"rIrH
+0x01E34E	*F1FnH
+0x01E369	"gIgH
+0x01E376	*FeIdH
+0x01E398	*F]I0F
+0x01E3A4	)FZH
+0x01E3BE	)FSH
+0x01E52F	`pG-
+0x01E699	"eIcH
+0x01E6A2	WIkF
+0x01E6F8	@ILH
+0x01E710	HHkF
+0x01E717	hDHI
+0x01E746	kF1F8H
+0x01E776	kF(I,H
+0x01E7A4	kF1F H
+0x01E7F0	(x p
+0x01E855	pAppG
+0x01E87A	PppG
+0x01E884	  Ph
+0x01E8A9	@pG-
+0x01E8B6	#@ch
+0x01E8DC	  Pi
+0x01E90F	` ~A
+0x01E95A	! Sh
+0x01E9DC	 h(``hh`
+0x01EA12	(``hh`  
+0x01EA4F	`JhB`
+0x01EA5A	@Mix
+0x01EA8B	xAp;J
+0x01EA9A	Ap8I
+0x01EAD9	p-N7x
+0x01EC2D	DQpp
+0x01EC7F	G)j F
+0x01ECB0	r`2p
+0x01ECC8	!x0x
+0x01ECEE	0=u`;
+0x01F035	ICAN-V#.## ******
+0x01F053	 ican.hex
+0x01F077	@ican.lg
+0x01F0AA	1F F
+0x01F282	P!@F
+0x01F324	.!PF
+0x01F3ED	"p!0F
+0x01F3F7	"p!0F
+0x01F456	@!yH
+0x01F45E	 !wH
+0x01F515	Y`#JFRH
+0x01F541	F`#JFJH
+0x01F5C4	,L2! F
+0x01F62B	 KCOL U
+0x01F69E	!F0F
+0x01F6C6	FN0F
+0x01F6D3	FCJ0F
+0x01F6F4	!F0F
+0x01F702	9L F
+0x01F7AE	4!@F
+0x01F7B9	"4!@F
+0x01F8C1	+pGO
+0x01F905	+pGO
+0x01F913	F 9"
+0x01F953	+pGpGpGpGuF
+0x01F966	iFSF 
+0x01FA0D	@"CBa
+0x01FB9E	#`)`
+0x01FD14	`Ca`
+0x01FE3C	CFAFFF@F
+0x020210	)F F
+0x02022C	)F F
+0x020248	)F F
+0x020266	)F F
+0x020280	)F F
+0x02029C	)F F
+0x0202B8	)F F
+0x0202CA	! pG@h
+0x0202D7	 pGA`pG
+0x0202E3	`pG@h
+0x020339	`pGO
+0x020376	pG0(8
+0x02037C	pG08
+0x0203A5	apGO
+0x0203E2	pG0(8
+0x0203E8	pG08
+0x02049B	`pGAh!
+0x0204A4	A`pGAhA
+0x0204AE	A`pG
+0x0204D0	hL0(
+0x0204E0	eMfK
+0x020505	 pG]K
+0x0205BB	e+C"
+0x0206AC	8hEI
+0x0206C2	9n8o!
+0x0206D1	f=f>g
+0x020722	@P!@A
+0x02072A	'H'I0@!@
+0x0207B1	b9f:g
+0x02083B	apGO
+0x020849	apGO
+0x020852	HapG
+0x020921	!A`pG@h
+0x026304	0123456789ABCDEF
+0x026462	0123456789ABCDEF
+0x0264AC	TEST.OBJ
+0x026710	NIVINF
+0x026717	NIVSUP
+0x02671E	NIVPRIN
+0x026726	NIVREC
+0x02672D	NIVRAP
+0x026734	NIVMHS
+0x02673B	NBNIV
+0x026741	ALTITUDES
+0x02674D	ZARMO
+0x026753	ZARDE
+0x026759	ZRALV2
+0x026760	ZRALV1
+0x026767	ZPORTE
+0x02676E	ZINTV1
+0x026775	ZINTV2
+0x02677C	NIVED
+0x026782	CAPTEUR
+0x02678A	PVCROISES
+0x026794	PASBANDE
+0x02679D	PORTES_OPTION
+0x0267AB	PORTES_OPTION_DSERVSEL
+0x0267C2	PORTES_OPTION_FSORD
+0x0267D6	PORTES_OPTION_OUAVAR
+0x0267EB	PORTES_OPTION_BTFESTD
+0x026801	PORTES_OPTION_NONREOU
+0x026817	PORTES_OPTION_NCSZ
+0x02682A	PORTES_TRCAME
+0x026838	PORTE1_OPTIONS
+0x026847	PORTE1_OPTIONS_PRESENTE
+0x02685F	PORTE1_OPTIONS_MHSOUV
+0x026875	PORTE1_OPTIONS_BARRIERE
+0x02688D	PORTE1_CABINE
+0x02689B	PORTE1_PALIERES
+0x0268AB	PORTE1_TPORTE
+0x0268B9	PORTE1_TREP
+0x0268C5	PORTE1_TIGP
+0x0268D1	PORTE1_TCS
+0x0268DC	PORTE1_COMMANDE
+0x0268EC	PORTE1_FDC
+0x0268F7	PORTE1_MST
+0x026902	PORTE2_OPTIONS
+0x026911	PORTE2_OPTIONS_PRESENTE
+0x026929	PORTE2_OPTIONS_MHSOUV
+0x02693F	PORTE2_OPTIONS_BARRIERE
+0x026957	PORTE2_CABINE
+0x026965	PORTE2_PALIERES
+0x026975	PORTE2_TPORTE
+0x026983	PORTE2_TREP
+0x02698F	PORTE2_TIGP
+0x02699B	PORTE2_TCS
+0x0269A6	PORTE2_COMMANDE
+0x0269B6	PORTE2_FDC
+0x0269C1	PORTE2_MST
+0x0269CC	TRACTION
+0x0269D5	DDRIVE
+0x0269E4	TARRMO
+0x0269EB	TARRDE
+0x0269F2	TFR8
+0x0269F7	TFR10
+0x0269FD	TINS
+0x026A02	NIVEAUX
+0x026A0A	NIVEAUX_CREP
+0x026A17	NIVEAUX_OUSIM
+0x026A25	NIVEAUX_SHABBAT
+0x026A35	NIVEAUX_POR1BAT
+0x026A45	NIVEAUX_STP1OU
+0x026A54	NIVEAUX_OUAVAR1
+0x026A64	NIVEAUX_PASACCES1
+0x026A76	NIVEAUX_ACAME1
+0x026A85	NIVEAUX_POR2BAT
+0x026A95	NIVEAUX_STP2OU
+0x026AA4	NIVEAUX_OUAVAR2
+0x026AB4	NIVEAUX_PASACCES2
+0x026AC6	NIVEAUX_ACAME2
+0x026AD5	NIVEAUX_NPALM1
+0x026AE4	NIVEAUX_NPALD1
+0x026AF3	NIVEAUX_NCAB1
+0x026B01	NIVEAUX_NPALM2
+0x026B10	NIVEAUX_NPALD2
+0x026B1F	NIVEAUX_NCAB2
+0x026B2D	TVERPOR
+0x026B35	OPM_O03_MBTC
+0x026B42	OPM_O03_MBTP
+0x026B4F	OPM_O03_2
+0x026B59	BLOCAGE
+0x026B61	OPC1_OPTMAN
+0x026B6D	OPC1_POMPF2
+0x026B79	OPC1_RECAV1
+0x026B85	OPC1_SHABBAT
+0x026B92	OPC1_EN8120
+0x026B9E	ZISO
+0x026BA3	NBDEMARRAGES
+0x026BB0	CTDEMARRAGES
+0x026BBD	NBHEURES
+0x026BC6	BOUPAL
+0x026BCD	BOUCAB
+0x026BD4	TRAPPEL
+0x026BDC	TISO
+0x026BE1	TGONG
+0x026BE7	TLUMI
+0x026BED	TTRAFIC
+0x026BF5	POMPIER
+0x026BFD	DATEHEURE
+0x026C07	MINUTE
+0x026C0E	JOUR
+0x026C13	MOIS
+0x026C18	ANNEE
+0x026C1E	BOUTONS_PALIERFIXE
+0x026C31	BOUTONS_EFFOCAB
+0x026C41	BOUTONS_CABVIDE
+0x026C51	BOUTONS_NSELCAB
+0x026C61	EPG1
+0x026C66	EPG2
+0x026C6B	EPG3
+0x026C70	EPG4
+0x026C75	SPG1
+0x026C7A	SPG2
+0x026C7F	SPG3
+0x026C84	SPG4
+0x026C89	SIGNALISATION_GONGARRET
+0x026CA1	SIGNALISATION_FLEFIXES
+0x026CB8	TETOILE
+0x026CC0	PROCEDURE
+0x026CCA	LANGUE
+0x026CD1	APRI
+0x026CD6	NIVFEUX
+0x026CDE	dem/h
+0x026CE4	CARTE
+0x026CEA	CARTE_BOITEN
+0x026CF7	CARTE_MPDEST
+0x026D04	NSIMPLEX
+0x026D0D	NPMCAB
+0x026D14	HOPTION_CONTACTEURS
+0x026D28	HOPTION_A3
+0x026D33	HOPTION_ARAMO
+0x026D41	HOPTION_TAQUETS
+0x026D51	HOPTION_PVGV
+0x026D5E	HOPTION_ISORB
+0x026D6C	HVANNES_0
+0x026D76	HVANNES_1
+0x026D80	HVANNES_2
+0x026D8A	HVANNES_3
+0x026D94	HVANNES_4
+0x026D9E	HVANNES_5
+0x026DA8	HCENTRALE
+0x026DB2	TARHMO
+0x026DB9	TARHDE
+0x026DC0	SDRIVE_IDLE
+0x026DCC	SDRIVE_ARRET
+0x026DD9	SDRIVE_V0
+0x026DE3	SDRIVE_RAL
+0x026DEE	SDRIVE_V1
+0x026DF8	SDRIVE_V2
+0x026E02	SDRIVE_INSRAL
+0x026E10	SDRIVE_INS
+0x026E1B	SDRIVE_APP
+0x026E26	SDRIVE_ISO
+0x026E31	DOPTIONS_CONTK
+0x026E40	SHABPORTE
+0x026E4A	SHABCYCLE
+0x026E57	IBOUTON_ETEINT_COUL
+0x026E6B	IBOUTON_ETEINT_LUM
+0x026E7E	IBOUTON_ALLUME_COUL
+0x026E92	IBOUTON_ALLUME_LUM
+0x026EA5	IBOUTON_BADGE_COUL
+0x026EB8	IBOUTON_BADGE_LUM
+0x026ECA	IBOUTON_BUZZER_FRE
+0x026EDD	IBOUTON_BUZZER_NIV
+0x026EF0	OPMULT_MAPLONG
+0x026EFF	VISU1
+0x026F05	VISU2
+0x026F0B	VISU3
+0x026F11	VISU4
+0x026F17	Fault
+0x026F21	Vitesse
+0x026F31	DefPrec
+0x026F39	Porte1
+0x026F40	Porte2
+0x026F47	Ercanv
+0x026F4E	Ercanh
+0x026F55	Foptions_Progibb
+0x026F66	TPARKING
+0x026F6F	NIVEAUX_INTERDIT
+0x026F80	BUSH
+0x026F89	EMAK
+0x026F8E	Autinor
+0x026FAB	F0.log
+0x026FB2	F1.log
+0x026FB9	F2.log
+0x026FC0	F3.log
+0x026FC7	F4.log
+0x026FCE	F5.log
+0x026FD5	F6.log
+0x026FDC	F7.log
+0x026FE3	F8.log
+0x026FEA	F9.log
+0x026FF2	ICAN-V4.23 190130
+0x027007	ECAN-V4.23 190130
+0x02711F	PROD
+0x0389C8	0ENNoYesModeInspectionMachineroom inspectionFire ServiceCabin reservedNormalFloor settingsLevelAt the floorBetween FloorsRegistrationNot registeredDoor zoneFaultSafetiesDoor<|>Photo-cell> | <ofNo doorsFreeOpeningHalf-openedClosingLockedNo connectedNoneAuto doorSwing doorSmooth wallAlternate ServiceAutoManualSwingMixedOpen / CloseCamNoneDuring motionPermanentOpenedClosedBlinkingFixedBusWired 1 btWired 2 btWiredS.A.P.BScreensILSTapeO03-1O03-2Hydraulic2 speeds1 speedVVVFExpertReset Fault LogUpdatingCOI1CS1VHSDISPOFE1Down button at main levelVisu defaultVisu inspectionSlowing DownStoppingDoors ClosedDoors openedFrancaisEnglishDeutschPolskiEspanolNederlandsItalianoPortuguesRomanTurkEnterCancelnextChangeNo defaultMass FaultTempo PVTempo reviewSafely before 6Thermal FanProg SPG1 to SPG4Suspension departureThermal probePhase reversalSensorsContactor stuckGV not droppedPV energisedContactor MO/DEInspection limit switchPhase failuredefault 18Cutoff of 8TemperatureNo door lockSlip integratorCutoff of 6Cutoff of 1default 25Sensor (A)Sensor (B)GV not droppedGV stuck when PVOverloadCut cellResetdefault 34default 35Prog setting levelProg top levelProg reminder levelMains voltageSecu 8Door operatorsLimit switchLock ope1default 45Door1 openingDoor2 openingDoor1 ClosingDoor2 ClosingOut of servicePriority cabinOff 10Fire serviceCabin full loadISO off contactISO on contactISO area exceedISO pumpingTempo PV isoDistances settingsProg levelsSensor informationEM and ED cutIns and ManMLIFT regulation final faultMLIFT regulation faultVF stop fault (STOPR)Top limit switchTacquetsOil levelStar not energisedTriangle not energisedL droppedY / D droppedOil tempInverter currentAverage currentOverspeedInspection speedRelevelling speedRecycling voltageMovment voltageNot off lineCmd MO and DERadiator tempTransistor topTransistor middleTrans top / middleTransistor lowTrans up / downTrans medium / low3 transistorsInadequate slopeWriting EEROMOvercurrentIncremental encoderDistance encoderStop controlCurrent sensorBrakes not offBrake unbondedMvt regulationBattery0135789101315161719-1-2-3-4-5ESRJRCHRRBSSP0P1P2P3RSMEP4P5P6P7P8P92123HS2461112141820222425262728293031323334353637383940414243444546474849505152535455565758596061626364--DateSpeedDoor 2WelcomeMenuEnterReturnSite configurationLevels numberTop levelHighest level of the duplexBottom levelLow level of duplexParking 0Parking level of the masterParking 1Level
+0x039338	parking for the slaveMainPosition registrationPosition of the registration magnetsLevel Fire serviceLevelsCall back timerCall back levelCallbackDoor 2ContactAltitudesDoorsCabinLandingSelective doorsFaces & TypesTP openingDoor open parking timeTP reopeningParking time door open after reopeningTime OU/FEProtection of the operator to avoid a forced movement8 rebound filteringContact bounce filtering10 rebound filteringLock timerSupply time of the movable cam to obtain the lockCells cancel timerTime after which the cell is inactive after closingCam delayTime after which the cell is inactive after closingType commandType command f2Door limit switchPowered during motionPowered during motionQuick CloseOperatorParking time 2 open doorParking time door 2 open after reopeningTime OU/FE 2Protection of the operator 2 in order to avoid a forced movementTime after which the cell 2 is inactive after closingEnd racing OU/FEAt levelsAt levelAt level f2PreopeningPreopening f2SAS effectCame then OU/FECam delay f2If not, maneuver on CollectiveButtonsSound buttonsClosure on orderquick close by pressing sending cabinThis function requires the cabin CAN busCancel unnecessary callsClear calls after 3 mouvements without seeing the cellDigicodeDo you want access coding?Stuck buttonThe lift ignores a permanently stored buttonCabinNo reopening on callIf not, a call at the door reopens at startCallClearing 2-wayOne button to pick up the 2 directionsClear stucked buttonsTwo buttons at the main floorAt main level, collection is done in 2 waysHiding buttonsSignalingCREP codesVisual on cabinSound on cabinVisual at levelsSound at levelsTp open
+0x03999E	doorTp open door 2Tp reopen
+0x0399BA	doorTp reopen
+0x0399C8	door 2Tp cellTp cell 2Tp tractionTp low speed8 rebound10 reboundCar lightGong durationTp RelevellingTimersTypeSelectorSensor1 or 2 reset magnetsBand + O03V2 ZoneDeceleration distanceV1 ZoneV0 up zoneup Stopping distanceV0 down zoneDown Stopping distanceV2 departureMinimum distance for a V2 startunlocking zoneLength of the unlocking zonezones and distancesOverspeedTractionMaximum duration of the movement speed without sensor feedbackLow SpeedMaximum duration of low speed movement without sensor feedbackRelevellingMaximum duration of mvt Relevelling without sensor feedbackScreens + P202Magnets + ILSIsoIso zoneIso durationStar Delta timeHydraulic tractionRelevelling TimerRelevelling pre-openingMultiplexFireman & fire floorsTP 8 reboundsTP 10 rebounds2 operator protection to avoid forced mvtLoss of 10 control at openingOptions1 pendantLanguageBoard configurationEPG1EPG2SPG1SPG2Programmable I/OsGongDouble selective doorsCam advanceCam advance f2Date and TimeCommandsTake an orderSaveClear a levelClear an  operatorInfo & Visu.Calls and SendsIdentificationStarts counterDefault historyEmptyI / OAssistantAssistanceNo lock doors registrationWarning4 floors max. for this configurationOK6 floors max. for this configuration8 floors max.for this configuration12 floors max. for this configuration24 floors max. for this configurationInformationUpdate in progress. Do not shut downCut the safety (1) before updatingErrorUpdate file not found!Wrong update file!Flash programmation erroriCan has been successfully updated. Please reset the boardQuestionNo car door : connect CS1 / (NC) on EPG1 input ?YESNOGate controlled by the cellar : connect FE1 on SPG1 and COI1 on EPG1?Floor registration procedure finishedAim registration finishedProblem while registering the floorsInspection mode required to register the floorsCan not be in machineroom inspection mode to register the floorsFlashingTextTotalTimePartialResetNo saved defaultsCabin f2Landings f2Operator f2No accessNo access f2Door 2 accessEmpty cabinPriority callFr P82-207Euro EN81/72Cabin fireman keyLight firemanBuzzer firemanNC contactNO contactAt least 1 floor on fire detectedAccess level after registration and fireman floorFloors in fireTrafficBlack boxSave settingsLoad settingsVisu overloadAboutSet the levelGo back to level 0SimplexNextYou are on test.You must first able set the magnetsLevel settings can be done in test mode on top or in normal in car.Valid the levels by pushing the UP and DN buttons on inspection boxValid level 0 first, then the next floors, and finish by crossing the magnets in the down directionTo change the magnets position only,valid level 0 first before crossing them in the down directionValid with C0+C1,get up with C1, down with C0.YOU MUSN
+0x03A481	T STAY ON THE TOP OF THE CARIn inspection (top)In normal (Car)In both casesCar key not engagedSD card full or not foundPlease check parameters. A restore point has been created to undoParameters has been saved:Parameters file not foundIl faut couper la chaine (UN) avant de charger ou restaurer les parametres.ED levelLift numberNew faultMissing or wrong language file!The settings have been restored.Recovery settingsThe current parameters will be replaced. Do you want to continue ?VersionSave faults log on SD cardNot restore information found!STH input has been activatedproductionIs the lift controller ready ?Buttons configuration has changed. Do you want to set them automatically?Autinor VVVFN65 boardControler typeCollectiveNo errorErrorsBetweenAndED reboundsWARNINGYOU HAVE TO SET THE MAGNETS AT THE SLOWING POINT OF THE LOGIC LEVEL :SAPB on landingOne landing call at a time and many car calls allowed.SAPB on carOne car call at a time and many landing calls allowed.SAPBSingle landing or car call at a timeTape diagnosticClearFloatNo eventsFloodFlood. Extrems levels are disabledLast eventsPriority callFiretimetimes or moreZONE input always activatedOut of magnets during relevelingOut of door zone during relevelingDoor open movment > 0.30 m/sFlood. Please move ED to avoid level 0 at reset.Problem with the ZONE info. Releveling with door opened and door opening disabled.Door openning before stopDoors opened movment is not possible for at least 1 level. Please check the zone magnetsull load Reinit. other The CS1 input has been activated The CS2 input has been activated The POMP input has been activated The entrance DNH has been activated The PH input has been activated The FLOAT input has been activated moving Tp stop A3 Central Type start-up EN81-2/A3 GV rise mounted PV stop rising Tp stop rising Anticipated engine stop Stop the engine and extension valves. GV descent PV descent stop A3 Tp stop A3 valves programmingVISU1VISU2VISU3VISU4Autinor-V1V2V2V1V3V3V1V3V2V3V2V1V4V4V1V4V2V4V2V1V4V3V4V3V1V4V3V2V4V3V2V1Algi AZRVGMV 3010 2CHBLAIN KV1PBLAIN KV1SBLAIN KV2PBLAIN KV2SBLAIN EV0BLAIN EV1BLAIN EV4BLAIN EV10BLAIN EV100BUCHER E-LRVBUCHER VF-LRVBUCHER LRV-1URACA FSV I 3MRHYDRONIC Serie 3000In the directionpresident reserved WITTUR HI-NXL LYD LD Lunmanaged DefinitiveAllX droppedX non energisedPV crossedUp dans down magnets crossedPV crossedContactors Traffic durationTraffic forcing durationDelayed startVerzogerter StartIC03AC10EPGAutinor MLIFTTH40SUSDBt >|<LockersCar lightAnti creepLoadingSmartStandardMachineroom > 40
+0x03AE76	CLockers out when startingLockers not released during motionLockers not released when stopWith lockersLockers are disable during levels settingTH40 input is activatedSlow to high speedWith lockers : can start in low speed the accelerateThe smart button reopen the doors when closingEPG3EPG4SPG3SPG4TH40 on IC04SUSD inputDEF outputLU outputDoor 1 not unlockedDoor 2 not unlockedLevel disabledUnlocking problem at level :Fa 4Sol 4La 4Si 4Do 5Re 5Mi 5Fa 5Sol 5La 5Si 5Do 6Re 6Mi 6Fa 6Sol 6iDriveIC04N65ADL300ADL300 K lessZETADYN 3MDMD V1MD V2MD V2V1MD V3MD V3V1MD V3V2MD V3V2V1MD V4MD V4V1MD V4V2MD V4V2V1MD V4V3MD V4V3V1MD V4V3V2MD V4V3V2V1IC04 boardArrowsArrows during movementPeople in carMax people in carPredestinationStopV0 moveDecelerationV1 moveV2 moveDeceleration in insMove in insDirect ApproachProgrammable drivewhiteyelloworangeredpinkbluelight bluegreenBbarrierOmnibusDrive learningShaft middleDrive interfaceDrive Fault (K)DetectorSingle cell or complete barrierReopen on callReopening the doors on this callRegistration colorRegistration brightnessIdle colorIdle brightnessBuzzer toneSmart buttonOrderK controlsDriveStart V2Start V1Start InsStart V0LearningIC04 I/O settingsReset causeDoors temporisationCycle timeOmnibus levelBus 1 btBus 2 btV4 HydrauMaintained buttonBadge colorBadge brightnessCAN-V errorsCAN-H errorsCAN bus testOmnibus optionsCell fault outputFiremen acces on doors 2Firement on F2Cell faut in zoneCell fault in stop zone in slow speedRelevellingRescueDegradedFireFaultRescue valveCL lightExtended carCar keyLandingsCar buttons settingsLefectLong pressLift accepted on long landing buutons pressCheck that the switchess on IC06 are in the good position.Program all the buttons, starting with the lowest and ending with the highest.Press 3s to program a button and then by successive presses ...... Select: 
+0x03B5A6	RED open
+0x03B5AF	BLUE close
+0x03B5BA	GREEN carDo not touch the button. It will beep. It is programmed.When all buttons are programmed, press OK on this screen.Place the cabin at programming. Multiplex activate PRIORITY CAR.Press 5s to program a button and then by successive presses ...... Select: 
+0x03B6C0	ROUGE down
+0x03B6CB	BLUE upCell faultAnti crip regulatorLanding calls settingButtons settingOptimizeAll callsLast callOpend & MoveSpeed limitBottom limit switchFile selectionV1 departureErasable OrdersA second press on the cabin button clears the orderCar inspectionPit inspectionMaintenanceShuntInspection slow down0Please reset pit inspectionDuring inspection and move, the speed is automatically displayed on the home screen.EN81-2000-0Defaut coupure CS dans la zone d'arret en PVDefaut coupure CS dans la zone de porte en PVNon selectivite en cabineParking croiseInterditsSuperviseur 1Superviseur 2Superviseur 3Superviseur 4Superviseur 5Superviseur 6Superviseur 7Superviseur 8Superviseur 9Superviseur 10Superviseur 11Superviseur 12Superviseur 13Superviseur 14Superviseur 15Superviseur 16Version incorrecte du fichier de mise a jour!Version incorrecte du fichier de mise a jour ! Resetter la carte !
+0x03FC49	G)j F
+0x03FCB8	iFBj(F
+0x03FD13	iiFBj@F
+0x03FD2B	iiFCj@F
+0x03FD41	tqM j
+0x03FD5D	iiFBj0F
+0x03FD71	iiFBj0F
+0x03FDE6	)F0F

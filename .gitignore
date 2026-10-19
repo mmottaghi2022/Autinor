@@ -1,0 +1,55 @@
+# ---------------------------------------------------------------------------
+# Autinor iCan / VisuPC reverse-engineering workspace
+#
+# Tracked : docs\*.md, tools\*.ps1, tools\SerTap.cs, tools\README.md plus the
+#           curated set of text analysis artefacts under tools\out listed at
+#           the bottom of this file.
+# Ignored : the vendor installations, third-party analysis binaries, scratch
+#           output and every large regenerable blob. All of it can be rebuilt
+#           from the vendor inputs with the scripts in tools\ - see
+#           tools\README.md.
+# ---------------------------------------------------------------------------
+
+# --- vendor installations (proprietary, not redistributable) ---------------
+/VERJEN 4.23/
+/Visupc verjen4/
+/micro source file/
+
+# --- third-party binaries / downloaded tooling -----------------------------
+/tools/can/
+/tools/disasm/
+/tools/ghidra/
+/tools/out/ghidra/
+
+# --- compiled helpers ------------------------------------------------------
+*.exe
+*.dll
+*.pdb
+
+# --- OS noise --------------------------------------------------------------
+Thumbs.db
+desktop.ini
+
+# --- tools\out: explicit allow list ----------------------------------------
+# Everything in tools\out is generated. Only the text artefacts that the
+# reports under docs\ cite are versioned; scratch files (_*.txt), session
+# logs, screenshots, firmware blobs (ican-fw.bin, *.bin) and disassemblies
+# (ican-fw.dis, ican-fw.linear.dis) are regenerable and stay untracked.
+/tools/out/*
+!/tools/out/ican-blocks.csv
+!/tools/out/ican-decode.md
+!/tools/out/ican-defs.csv
+!/tools/out/ican-defs.json
+!/tools/out/ican-fw-hex2bin.txt
+!/tools/out/ican-fw-nametable.csv
+!/tools/out/ican-fw-nametable.md
+!/tools/out/ican-fw-param-xref.csv
+!/tools/out/ican-fw-survey.txt
+!/tools/out/ican-fw.calls.txt
+!/tools/out/ican-fw.functions.csv
+!/tools/out/ican-fw.literals.csv
+!/tools/out/ican-fw.strings.txt
+!/tools/out/ican-fw.xref.txt
+!/tools/out/ican-serial.pseudo.c
+!/tools/out/ican-vars.txt
+!/tools/out/visupc-enums.csv

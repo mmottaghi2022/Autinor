@@ -1,0 +1,226 @@
+sub_00100 -> sub_15390, sub_00114, sub_001E4
+sub_001E4 -> sub_1F95C, sub_001DC, sub_1AA2C, sub_1F9A6, sub_001E0, sub_1F9BC
+sub_00322 -> sub_00338, sub_00322
+sub_003B2 -> sub_002C8, sub_002B4, sub_002BE
+sub_009B6 -> sub_002A4
+sub_009D0 -> sub_009CC
+sub_00A50 -> sub_00A50, sub_10608, sub_10738, sub_2033C, sub_01294
+sub_01836 -> sub_0184E
+sub_0186C -> sub_0188C
+sub_0188C -> sub_01880
+sub_01898 -> sub_017EA
+sub_018CA -> sub_0B934, sub_2033C, sub_203A8, sub_1B9DA, sub_10608, sub_0113E, sub_017EA, sub_020FC
+sub_02318 -> sub_002A4, sub_1B9DA
+sub_0289A -> sub_10608, sub_018CA, sub_0289A
+sub_02E22 -> sub_02E54
+sub_02EAC -> sub_10608, sub_10738, sub_03702
+sub_03686 -> sub_10608
+sub_03A04 -> sub_002E2, sub_002C8, sub_02052, sub_00EAE, sub_10608, sub_2033C, sub_203A8, sub_0B572, sub_1B9DA, sub_089BA, sub_0D7D8, sub_10738, sub_04266
+sub_041F6 -> sub_1B9DA, sub_04180
+sub_04266 -> sub_02052, sub_003B2, sub_002A4, sub_00288, sub_10738, sub_04A0E, sub_04AAA
+sub_048AA -> sub_003B2, sub_002A4, sub_10608, sub_10738, sub_0B482, sub_2033C, sub_203A8, sub_00288, sub_05096, sub_05066, sub_057A2
+sub_05066 -> sub_003B2, sub_021C8, sub_02318, sub_018CA, sub_10608, sub_02D40, sub_0285E, sub_05B1E
+sub_0564E -> sub_018CA, sub_10608, sub_0289A, sub_02318, sub_2033C, sub_02974, sub_203A8, sub_0B572, sub_002A4, sub_00288, sub_10738, sub_1478E, sub_05EC8
+sub_05EC8 -> sub_002E2, sub_002C8, sub_02DD2, sub_002A4, sub_00288, sub_10608, sub_10738, sub_066F0
+sub_066F0 -> sub_003B2, sub_039BC, sub_2033C, sub_203A8
+sub_06B5A -> sub_07394
+sub_07394 -> sub_07C92
+sub_0781A -> sub_002C8, sub_10608, sub_10738, sub_08068
+sub_08068 -> sub_06B5A, sub_10608, sub_10738
+sub_087B0 -> sub_087B0, sub_1B9DA
+sub_089BA -> sub_1B9DA, sub_08638, sub_08978, sub_08760, sub_092E6
+sub_092E6 -> sub_087B0, sub_0B482, sub_10608, sub_10738, sub_0D7D8, sub_09C26
+sub_09BFA -> sub_0D7D8, sub_0892E, sub_08638
+sub_0A160 -> sub_0A144, sub_20880, sub_10608, sub_0A4C2
+sub_0A4C2 -> sub_0A4E4
+sub_0A4EC -> sub_10608, sub_0A498, sub_20880, sub_0ADB0
+sub_0AC92 -> sub_0A498, sub_10608
+sub_0B482 -> sub_0B43C
+sub_0B572 -> sub_0A4EC, sub_0A160
+sub_0B626 -> sub_10608, sub_20880, sub_2033C, sub_0B438
+sub_0B9CC -> sub_0BA06, sub_0B9CC
+sub_0BA06 -> sub_0B438
+sub_0BA7E -> sub_0B438
+sub_0BAAC -> sub_0B438
+sub_0BADC -> sub_0A498, sub_0B438
+sub_0BB1A -> sub_0B438
+sub_0BBDA -> sub_0B438
+sub_0BE04 -> sub_1F860, sub_0BDB0
+sub_0BE46 -> sub_0BD66, sub_0C166, sub_0C15A
+sub_0C20A -> sub_0C0B8
+sub_0C2BC -> sub_0BDB0, sub_0C47A
+sub_0C496 -> sub_1B9DA, sub_0C5F6, sub_0C384
+sub_0C61A -> sub_0CB18, sub_0BDB0, sub_0BE46, sub_0CABE, sub_0C20A, sub_0CA1C, sub_0CA26
+sub_0CB84 -> sub_0CCA0
+sub_0CCE2 -> sub_0BE40, sub_0C388, sub_0C61A, sub_0BDB0, sub_0BE46
+sub_0CE12 -> sub_0CE12
+sub_0D280 -> sub_0CD72, sub_0BE42
+sub_0D394 -> sub_0C496, sub_0D410, sub_0BE44
+sub_0D470 -> sub_0D280
+sub_0D5A2 -> sub_1B9DA
+sub_0D744 -> sub_0CD72
+sub_0D7B4 -> sub_0D744
+sub_0D82E -> sub_0BDB0, sub_0BE46
+sub_0DA6E -> sub_1F908, sub_0BD5A, sub_0D7C2, sub_0D798, sub_0BD34, sub_0BDB0, sub_0BE46, sub_0C2BC, sub_0BD9E, sub_0DA6E
+sub_0DCDE -> sub_0D7B4, sub_0BD5A, sub_0BD34, sub_0BDB0, sub_0BE46, sub_0BE44, sub_0C2BC, sub_0BD66, sub_0BE40, sub_0CB84, sub_0C61A, sub_0C388, sub_0CD72, sub_0CCE2, sub_003B2, sub_0E604
+sub_0E506 -> sub_0BDB0, sub_0BE46, sub_0BD66, sub_0C388, sub_0C61A, sub_0BD84, sub_0D82E, sub_0BE44, sub_0BE40, sub_0C0B8, sub_0C2BC, sub_0BD34, sub_0D718, sub_0C1E8, sub_0C20A, sub_0EDAE
+sub_0EDAE -> sub_0EE56, sub_0ED38
+sub_0EDDA -> sub_0C0B8, sub_0BDB0, sub_0BE46, sub_0F160, sub_0ED74
+sub_0EE56 -> sub_0C0B8, sub_0BDB0, sub_0BE46, sub_0BD66, sub_0C2BC, sub_0EBD0
+sub_0F1A2 -> sub_00A50, sub_0BE46, sub_0C0B8, sub_0BDB0, sub_0C2BC, sub_0EC12
+sub_0F452 -> sub_0BDB0, sub_0BE46, sub_0D82E, sub_1798E, sub_0C2BC, sub_0FD96
+sub_0F94E -> sub_0BDB0, sub_0BE46, sub_0C0B8, sub_0C2BC, sub_0BD34, sub_0BD66, sub_10592
+sub_0FDCE -> sub_0C0B8, sub_0BDB0, sub_0BE46, sub_0C2BC, sub_0BD34, sub_0BD66, sub_0C1E8, sub_0C20A, sub_0C18A, sub_0BD9E
+sub_10608 -> sub_002A4, sub_00288, sub_10608
+sub_10748 -> sub_10608, sub_002A4, sub_00288, sub_10738, sub_1B9DA, sub_089BA, sub_10F58
+sub_10F58 -> sub_1B9DA
+sub_10FB6 -> sub_1B9DA, sub_0D826, sub_11344, sub_0D7D8, sub_1134A, sub_11328, sub_11560, sub_11996
+sub_1123C -> sub_0D7D8, sub_1B9DA, sub_089BA, sub_0D818, sub_0D826, sub_0D7E6, sub_0D798, sub_08918
+sub_11B7E -> sub_11A3E
+sub_11C72 -> sub_11C62
+sub_11C9C -> sub_11C9C, sub_1252E
+sub_12502 -> sub_12132
+sub_1252E -> sub_125E8, sub_12436
+sub_125E8 -> sub_12436
+sub_1263E -> sub_12864, sub_1282C, sub_12436
+sub_1282C -> sub_12436
+sub_1298A -> sub_12A20, sub_1220C
+sub_12A1C -> sub_003B2, sub_13178, sub_131F6, sub_132E6
+sub_13178 -> sub_11A36, sub_12FB0
+sub_131F6 -> sub_12FBC
+sub_13200 -> sub_11A3E, sub_003B2, sub_11D86, sub_13CD6
+sub_13890 -> sub_003B2, sub_00940, sub_002A4, sub_11D86, sub_13DE8, sub_14540
+sub_13DE8 -> sub_11C72, sub_11C62, sub_11D86, sub_14518, sub_003B2, sub_1462C
+sub_14340 -> sub_11D86, sub_12418, sub_1475A
+sub_1475A -> sub_14694
+sub_1478E -> sub_148C6, sub_14696
+sub_15124 -> sub_149A4, sub_148FC, sub_14C02
+sub_15190 -> sub_14C02
+sub_153D2 -> sub_15390, sub_1F218
+sub_154B6 -> sub_1FA28, sub_1B9DA, sub_1546C, sub_1F9CA
+sub_1563A -> sub_15702
+sub_1588A -> sub_2033C, sub_20258, sub_2023C, sub_203A8
+sub_159FA -> sub_15C8C, sub_15848, sub_15C98, sub_1588A
+sub_15B7A -> sub_15848, sub_1588A
+sub_15C98 -> sub_15762, sub_003B2, sub_00348, sub_0BC00, sub_1E160, sub_15FFC, sub_00A50, sub_167A0
+sub_15FA4 -> sub_1656E, sub_1656C, sub_16236, sub_00A50, sub_1636C, sub_1692C
+sub_161A6 -> sub_00A50, sub_1692C, sub_167B0, sub_1688E, sub_169BE
+sub_167A2 -> sub_00A50, sub_1588A, sub_0D7D8, sub_158D4, sub_15C9E, sub_16EA4, sub_1758A
+sub_16E02 -> sub_15C9E, sub_1758A, sub_1563A, sub_155C0, sub_0BC00, sub_1588A, sub_00A50, sub_17886
+sub_170E8 -> sub_15762, sub_1546C, sub_2023C, sub_158D4, sub_08760, sub_154B6, sub_201EC, sub_0B572, sub_02974
+sub_1798E -> sub_15762, sub_08760, sub_1546C, sub_003B2, sub_00348
+sub_182F2 -> sub_15190, sub_17AAE, sub_17C8E, sub_1B9DA, sub_17E06, sub_19B26, sub_18226, sub_003B2, sub_00348, sub_00940, sub_1E9CE, sub_20018
+sub_18A26 -> sub_17AAE, sub_1FB8C, sub_20018, sub_1FB74, sub_1FC46, sub_182F2, sub_189F6, sub_17C8E, sub_15848, sub_1933C
+sub_19084 -> sub_00E46, sub_00E80, sub_15848, sub_17E4C, sub_152DA, sub_1EA3E, sub_189F6
+sub_1999C -> sub_19972
+sub_199C6 -> sub_1999C
+sub_199F0 -> sub_199C6, sub_003B2, sub_199F0, sub_00940, sub_19972, sub_0A0A0, sub_1B9DA, sub_20018, sub_1FB74, sub_1FC46, sub_189F6, sub_19F86, sub_1A086, sub_182F2, sub_1A4FC
+sub_19F3C -> sub_15190, sub_19E9C
+sub_19F54 -> sub_19E9C
+sub_19F86 -> sub_198D4, sub_19E9C
+sub_19FB8 -> sub_198D4, sub_1A474, sub_1A4FE, sub_19E9C
+sub_1A006 -> sub_198D4, sub_19E9C
+sub_1A04E -> sub_198D4, sub_19E9C
+sub_1A086 -> sub_198D4, sub_19E9C
+sub_1A0BE -> sub_198D4, sub_19E9C
+sub_1A120 -> sub_198D4, sub_19E9C
+sub_1A154 -> sub_1B9DA, sub_089BA, sub_19E9C
+sub_1A24E -> sub_12418, sub_19E9C
+sub_1A300 -> sub_1A39A, sub_19914, sub_19E9C
+sub_1A39A -> sub_003B2, sub_19E9C
+sub_1A450 -> sub_19B26, sub_19E9C
+sub_1A474 -> sub_15848, sub_19954, sub_152DA, sub_189F6, sub_20938, sub_201FE, sub_202C8, sub_1DE6E, sub_15124, sub_0DA26, sub_10FB6, sub_0B626, sub_03A04, sub_159FA, sub_15E02, sub_18A26, sub_19CFC, sub_1E85A
+sub_1A93C -> sub_1A824, sub_1E218, sub_07F7A, sub_10748, sub_1B1C6, sub_1BA58, sub_1E532, sub_1298A
+sub_1A970 -> sub_1CAD0, sub_1CAEE, sub_1CC50, sub_1D03A, sub_1DE9C, sub_0D7D8
+sub_1AA2C -> sub_20414, sub_2069C, sub_204B4, sub_3FFF0, sub_153D2, sub_0BCF0, sub_2041E, sub_1A824, sub_15E02, sub_1BA26, sub_105F0, sub_1A970, sub_089BA, sub_202C8, sub_201FE, sub_0B43C, sub_203A8, sub_02190, sub_06ABC, sub_105AE, sub_148F4, sub_1E514, sub_119E0, sub_10F9C, sub_1E850, sub_17980, sub_0BE04, sub_1EFD2, sub_0D7D8, sub_1A93C, sub_20880, sub_1ACB4
+sub_1ACB4 -> sub_0D826, sub_0D818, sub_1B9DA, sub_0D7D8, sub_1ED22, sub_0DB7E, sub_1DE9C, sub_1BBC0, sub_1BC96, sub_1BC0A, sub_1BD8C, sub_1BCFC, sub_1EFD2, sub_0BE04, sub_1ABFC
+sub_1AF2A -> sub_1AF2A
+sub_1AFD0 -> sub_1AFB0
+sub_1B086 -> sub_20334, sub_202E2, sub_1B064, sub_202CE, sub_202E6, sub_202DE, sub_1B486, sub_1AFD0
+sub_1B610 -> sub_1B610
+sub_1B628 -> sub_1B4F0
+sub_1B83E -> sub_1B634, sub_1B544, sub_1B5AC, sub_1B61E
+sub_1B958 -> sub_1B634, sub_1B654, sub_1B544, sub_1B588, sub_1B61E, sub_1B610
+sub_1B9C4 -> sub_1B6C4
+sub_1BA26 -> sub_1B9C4, sub_1B83E, sub_1B9C6
+sub_1BA58 -> sub_1BA26, sub_089BA, sub_1B628, sub_10608, sub_1B9C6
+sub_1BCDE -> sub_1B9C6, sub_1B9C4, sub_1B83E, sub_1B610
+sub_1BD5A -> sub_1B9DA, sub_089BA, sub_0BE04, sub_1B9C6, sub_1B610
+sub_1BE5A -> sub_1DC66, sub_1DBB2, sub_1BE5A, sub_1BE24, sub_1DD0E
+sub_1BF9A -> sub_1BE80
+sub_1C028 -> sub_1BE5A, sub_1BE80
+sub_1C062 -> sub_1BE5A, sub_1BF9A, sub_1C062, sub_1BE80
+sub_1C1BC -> sub_1BF9A, sub_1BE80
+sub_1C1EE -> sub_1BE80
+sub_1C23E -> sub_1BE80
+sub_1C2C0 -> sub_1BF82
+sub_1C2E6 -> sub_1C3D4, sub_1BE80
+sub_1C3B8 -> sub_1BF82, sub_1BE80
+sub_1C3EA -> sub_1C25A, sub_1BE5A, sub_1BE32, sub_1C2E6
+sub_1C432 -> sub_1BE5A, sub_1C2E6
+sub_1C476 -> sub_1C25A, sub_1BE5A, sub_1C2E6, sub_1BE24, sub_1BE14
+sub_1C4D8 -> sub_1C25A, sub_1BE5A
+sub_1C502 -> sub_1BE24, sub_1BE4A
+sub_1C6B6 -> sub_1C25A
+sub_1C6E2 -> sub_1C502, sub_1C3EA
+sub_1C72E -> sub_1DBB2
+sub_1C7AA -> sub_1C078
+sub_1C974 -> sub_1C7C6
+sub_1C9CA -> sub_1C7C6
+sub_1CA7C -> sub_1C7C6
+sub_1CAEE -> sub_1C7AA, sub_1C6B6, sub_1C476, sub_1DE86, sub_1C158, sub_1BE5A, sub_1C7C6
+sub_1CC50 -> sub_1CAAA, sub_1C570
+sub_1CCB6 -> sub_1C570
+sub_1CD48 -> sub_1DC66, sub_1C5B6
+sub_1CD98 -> sub_1BE14, sub_1C60C
+sub_1CE40 -> sub_1DC66, sub_1CC76
+sub_1CF12 -> sub_1DBB2, sub_1CC76
+sub_1CF42 -> sub_1BE14, sub_1CC76
+sub_1CF96 -> sub_1CAAA, sub_1DC66
+sub_1D03A -> sub_1CF96
+sub_1D068 -> sub_1D068
+sub_1D0CA -> sub_1D150, sub_1D068
+sub_1D136 -> sub_1BF82, sub_1DC66, sub_1D068
+sub_1D20E -> sub_1C25A
+sub_1D25C -> sub_1C63E, sub_1C2E6
+sub_1D318 -> sub_1BE5A, sub_1CAAA, sub_1BF9A, sub_1C158, sub_1C062
+sub_1D450 -> sub_1D4A0, sub_1D450
+sub_1D4A0 -> sub_1C4D8, sub_1C158, sub_1BEC8
+sub_1D5E0 -> sub_1BE24, sub_1C476, sub_1C158, sub_1BEC8, sub_1C7AA, sub_1C6B6, sub_1D2B0
+sub_1D73C -> sub_1C476, sub_1BE14, sub_1BF82, sub_1BE5A, sub_1C4D8, sub_1BEC8
+sub_1D7F8 -> sub_202C8, sub_20492, sub_20472, sub_1A824
+sub_1D84A -> sub_20492, sub_20472, sub_1A824
+sub_1D876 -> sub_1D84A
+sub_1D882 -> sub_1D84A
+sub_1D89E -> sub_1D814, sub_20258, sub_202C8, sub_20492, sub_20472, sub_20290
+sub_1D8DE -> sub_2049E, sub_20428, sub_204A8, sub_202C8, sub_1D89E
+sub_1D93C -> sub_2049E, sub_20428
+sub_1D97C -> sub_1D84A
+sub_1D9BE -> sub_1D882
+sub_1DA12 -> sub_1D882
+sub_1DB42 -> sub_1DA12, sub_1D814, sub_1D84A, sub_1D93C, sub_1D96E
+sub_1DBB2 -> sub_1D7F8, sub_1DA12, sub_1D97C, sub_1D814, sub_1D84A, sub_1D9BE
+sub_1DDEA -> sub_1D882, sub_1DA12, sub_1D97C, sub_1D84A, sub_1D814, sub_1DD1A
+sub_1DE9C -> sub_202C8, sub_1D96E
+sub_1DED0 -> sub_202C8
+sub_1DF00 -> sub_202C8, sub_1DED0
+sub_1E00E -> sub_202C8, sub_1DED0, sub_1A824, sub_201FE, sub_1DF00
+sub_1E160 -> sub_1588A
+sub_1E532 -> sub_1F860, sub_14A8E, sub_1CAD0, sub_1D422, sub_1D6E2, sub_1CAEE, sub_1CDD2, sub_1D03A, sub_1DE9C
+sub_1EFD2 -> sub_1ED44
+sub_1F25E -> sub_200F4, sub_207D8, sub_20258, sub_2023C, sub_202C8, sub_1F9EA, sub_20204, sub_1FA4C, sub_1F9F6, sub_1FA6A, sub_1FA5C, sub_1F9CA, sub_201A4, sub_202AC, sub_204B4, sub_208B2, sub_2084C, sub_2083E, sub_20830, sub_20946, sub_20970, sub_20952, sub_20956, sub_20960, sub_2092E, sub_2093E, sub_20938, sub_200BA, sub_201F2, sub_2033C, sub_178A2, sub_20856, sub_20872, sub_20220, sub_1FBAC, sub_1FAD8, sub_1FB74, sub_1FDFE, sub_207F8, sub_20274, sub_20300, sub_1B126, sub_1B086, sub_1AFD0, sub_20290
+sub_1F95C -> sub_1F9B4, sub_1F7F0
+sub_1F9A6 -> sub_001F6
+sub_1FAD8 -> sub_1FFB0
+sub_1FBAC -> sub_1FFB0
+sub_20204 -> sub_20092, sub_200F4
+sub_20414 -> sub_0020C
+sub_2041E -> sub_0021A
+sub_204B4 -> sub_20560
+sub_20674 -> sub_20A0C, sub_00204
+sub_3FCE6 -> sub_3FCCE, sub_3FCCA
+sub_3FD8E -> sub_3FD3C
+sub_3FD9A -> sub_3FD8E
+sub_3FDBA -> sub_3FD9A, sub_3FCE6, sub_3FC96, sub_3FC86
+sub_3FE36 -> sub_3FC5A, sub_3FC00, sub_3FDBA
+sub_3FFF0 -> sub_3FDFA
