@@ -1,0 +1,12 @@
+# One line-ending policy everywhere: the index holds LF, and Windows, Codespaces and CI all
+# check out LF. The four Ghidra scripts and the Python twin are *written* with LF by
+# tools/ghidra/gen_scripts.js, and CI fails on any diff after regenerating them -- with
+# core.autocrlf=true (the default on this workstation) a platform-dependent working copy
+# would make `git status` report them modified while `git diff` reports nothing.
+* text=auto eol=lf
+
+# never normalise binary inputs/outputs
+*.bin binary
+*.hex binary
+*.zip binary
+*.exe binary
