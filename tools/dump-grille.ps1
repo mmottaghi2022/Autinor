@@ -54,7 +54,7 @@ $dir = Join-Path $PSScriptRoot 'out'
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 $log = New-Object System.Collections.Generic.List[string]
 
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Set-Content (Join-Path $dir 'grille.txt') 'app not running'; exit }
 $log.Add('pid=' + $p.Id)
 

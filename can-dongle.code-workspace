@@ -1,0 +1,40 @@
+{
+  // Open this file in VS Code ("File > Open Workspace from File") when working on the
+  // dongle firmware. It makes firmware\can_dongle the workspace folder, which is exactly
+  // what the ESP-IDF extension needs as the *project directory* - the root .vscode setup
+  // pointed at the repository root and there is no CMakeLists.txt there.
+  "folders": [
+    {
+      "name": "can_dongle (ESP-IDF 5.4.1)",
+      "path": "firmware/can_dongle"
+    }
+  ],
+  "settings": {
+    "idf.espIdfPath": "C:/Users/User/esp/esp-idf",
+    "idf.toolsPath": "C:/Users/User/.espressif",
+    "idf.pythonInstallPath": "C:/Users/User/.espressif/python_env/idf5.4_py3.12_env/Scripts/python.exe",
+    "idf.adapterTargetName": "esp32s3",
+    "idf.flashType": "UART",
+    "idf.port": "COM4",
+    "idf.flashBaudRate": "921600",
+    "idf.monitorBaudRate": "115200",
+    "idf.buildPath": "${workspaceFolder}/build",
+    "idf.sdkconfigFilePath": "${workspaceFolder}/sdkconfig",
+    "idf.customExtraVars": {
+      "PYTHONUTF8": "1",
+      "PYTHONIOENCODING": "utf-8"
+    },
+    "terminal.integrated.env.windows": {
+      "PYTHONUTF8": "1",
+      "PYTHONIOENCODING": "utf-8",
+      "IDF_TOOLS_PATH": "C:/Users/User/.espressif"
+    },
+    "cmake.sourceDirectory": "${workspaceFolder}",
+    "clangd.path": "C:/Espressif/tools/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd.exe",
+    "clangd.arguments": [
+      "--background-index",
+      "--query-driver=**",
+      "--compile-commands-dir=${workspaceFolder}/build"
+    ]
+  }
+}

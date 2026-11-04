@@ -33,7 +33,7 @@ Add-Type -TypeDefinition $code
 
 $dir = Join-Path $PSScriptRoot 'out'
 $log = New-Object System.Collections.Generic.List[string]
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Set-Content (Join-Path $dir 'touch.log') 'app not running'; exit }
 
 $main = [IntPtr]::Zero

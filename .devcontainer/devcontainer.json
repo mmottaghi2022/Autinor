@@ -1,31 +1,18 @@
 {
-  "name": "Autinor iCan RE workspace",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "features": {
-    "ghcr.io/devcontainers/features/node:1": {
-      "version": "22"
-    },
-    "ghcr.io/devcontainers/features/powershell:1": {
-      "version": "latest"
-    }
-  },
-  "postCreateCommand": "pwsh -NoProfile -File tools/ghidra/tests/run-tests.ps1 && pwsh -NoProfile -File tools/check-docs.ps1",
-  "customizations": {
-    "vscode": {
-      "extensions": [
-        "ms-vscode.powershell",
-        "github.codespaces",
-        "github.vscode-github-actions",
-        "github.vscode-pull-request-github"
-      ],
-      "settings": {
-        "files.eol": "\n",
-        "powershell.powerShellDefaultVersion": "PowerShell",
-        "editor.rulers": [
-          100
-        ]
-      }
-    }
-  },
-  "remoteUser": "vscode"
+	"name": "ESP-IDF QEMU",
+	"build": {
+		"dockerfile": "Dockerfile"
+	},
+	"customizations": {
+		"vscode": {
+			"settings": {
+				"terminal.integrated.defaultProfile.linux": "bash"
+			},
+			"extensions": [
+				"espressif.esp-idf-extension",
+				"espressif.esp-idf-web"
+			]
+		}
+	},
+	"runArgs": ["--privileged"]
 }

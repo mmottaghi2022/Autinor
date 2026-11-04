@@ -152,6 +152,19 @@ Full raw dumps: `tools\out\dump-params.txt`, `tools\out\dump-vars.txt`.
    `Mettre a l'heure` (clock) and `Edit system file`; their frame grammar is still unknown.
    There is **no program-memory read-out** of any kind — see `docs\ican-firmware.md`.
 
+> **The client build matters.** Any identity string that `[Fichiers]` cannot map prints
+> message #1 `Identification "%s" unknown !` — the firmware is not at fault. The
+> `VISUPC for Windows [0.11.0.20].msi` is a 2003 program whose `visupc.vpc` has only 41
+> mappings, **no `ICAN` key**, and it does not ship `iCan.vpc` at all, so it can never
+> identify an iCAN board; copying `iCan.vpc` next to it is not enough, and **re-running
+> that MSI restores the 2003 `visupc.vpc`**, silently undoing a manual fix. The 0.30.0.62
+> build (85 mappings, `ICAN=iCan.Vpc`) identifies `ICAN-V4.29 191025` on COM1/9600
+> (verified 2026-10-21, both from `Visupc verjen4\gVisupc32.exe` and from
+> `C:\Program Files (x86)\Autinor\Visupc\visupc32.exe` after installing it with
+> `tools\install-visupc-030.ps1`, which backs the old files up to
+> `C:\ProgramData\Visupc-backup-*`). Note the 2003 exe cannot even be relocated to
+> another folder — it dies with `EOleSysError ... Error accessing the OLE registry`.
+
 ## 9. Tooling left in the repo
 
 | Script | Purpose |
@@ -166,6 +179,8 @@ Full raw dumps: `tools\out\dump-params.txt`, `tools\out\dump-vars.txt`.
 | `tools\inspect_image.ps1` | firmware-dump triage: entropy, strings, MCU family signatures |
 | `tools\serial.ps1 -Hex '02 35 30 03' -Bauds '9600,4800'` | baud / framing discovery |
 | `tools\strings.ps1 -Path <file>` | extract the INI text from the binary `.vpc` / `.sim` streams |
+| `tools\install-visupc-030.ps1` | **run once, needs UAC**: copies the iCAN-capable 0.30.0.62 exe + `visupc.vpc` + `iCan.vpc` into `C:\Program Files (x86)\Autinor\Visupc` (backup in `C:\ProgramData\Visupc-backup-*`, result in `C:\ProgramData\Visupc-install-result.txt`) |
+| `tools\snap-window.ps1 -ProcName visupc32` | `PrintWindow` capture of VisuPC's top-level windows into `tools\out\snap-*.png`, readable even when the window is covered (shows the identity node + `COM1 9600b`) |
 | `tools\SerTap.cs` / `SerTap.exe` | **not recommended**: x86 debugger placing hardware breakpoints on `WriteFile`/`ReadFile`. It does capture TX (`02 33 30 30 38 31 30 03`), but attaching disturbs VisuPC's poll timing and drives it into an error loop. Kept as a last resort. |
 
 ## 10. Complete parameter map
@@ -221,7 +236,7 @@ is now *read out of the target's own code* instead of inferred from the PC side.
 | `'3'` | **read 16 bytes** → 32 hex chars | `0x14CB0` → `0x14D8A` | 32 hex chars + ETX, len `0x22` |
 | `'4'` | **write** 6 BCD pairs packed into `0x200008EC` + 1 byte to `0x200008F0` | `0x14DD8` | `02 '0' 03`, len `3` |
 | `'5'` | **identify** → `STX "ICAN-V4.29 191025" ETX` (19 bytes) | `0x14C66` | len `0x13` |
-| `'8'` | **write one byte**, 8-bit checksum → `param_page_dirty()` | `0x14EAC` | `02 '1' 03` ok / `02 '2' 03` refused, len `3` |
+| `'8'` | **write one byte**, 8-bit checksum → `param_page_dirty()` | `0x14EAC` | `02 '0' 03` ok, **no reply** if rejected (§14.1) |
 | `'B'` | **read history**: 7 × 21-byte records chosen by a bitmask (+ optional 19-byte block) | `0x14FB8` | `'F'` + status digit + ETX |
 
 The earlier guess that `'8'` was a block **read** is wrong — it is the single-byte **write**, and
@@ -239,28 +254,52 @@ Two opcodes write. Neither had a confirmed byte layout before; both are now read
 ### 14.1 `'8'` — single byte, additive checksum
 
 ```c
-/* 0x14EAC, request direction (the `internal` argument is 0) */
-hex_to_bin(&buf[3], &addrHi, 1);
-hex_to_bin(&buf[5], &addrLo, 1);
-hex_to_bin(&buf[7], &data,   1);
-hex_to_bin(&buf[9], &cksum,  1);
-if (((addrLo + addrHi + data) & 0xFF) != cksum) return NULL;      /* silently dropped */
-*(u8 *)(0x20000000 + (addrHi << 8 | addrLo)) = data;
-param_page_dirty(ptr, 1, 0);                                      /* 0x1B9DA */
+/* 0x14EDE, request direction (the `internal` argument is 0) */
+/* VERIFIED on ICAN-V4.29 191025 (2026-11-03): this layout is accepted, the
+ * earlier reading had one surplus "filler" digit which shifted every field
+ * and made the board drop the frame without a reply. */
+hex_to_bin(&buf[2], &addrHi, 1);
+hex_to_bin(&buf[4], &addrLo, 1);
+hex_to_bin(&buf[6], &data,   1);
+hex_to_bin(&buf[8], &cksum,  1);
+if ((((addrHi << 8) | addrLo) + data) & 0xFF != cksum) return NULL;  /* silent, no reply */
+if (!(*(u8 *)0x200008E8 & 1)) {                                   /* write enabled? */
+    *(u8 *)(0x20000000 + (addrHi << 8 | addrLo)) = data;
+    param_page_dirty(ptr, 1, 0);                                  /* 0x1B9DA */
+}
 ```
 
 Frame (hex, uppercase only):
 
 ```
-02 38 3x AH AL DH CS 03        38 = '8', 3x = filler digit (ignored, keep 0)
+02 38 30 AH AL DH CS 03        38 = '8', 30 = '0' (mode digit, must be '0')
 ```
 
-* **Checksum = `(addr_hi + addr_lo + data) & 0xFF`** — a plain 8-bit sum, no complement.
+* **Checksum = `(addr + data) & 0xFF`** — a plain 8-bit sum, no complement.
 * A bad checksum, a bad hex digit or an address outside `0x000–0x7FF` produces **no reply at all**.
   Inside the parameter area the byte is written and the 0x100-byte page is marked dirty
   (`param_page_dirty` → bitmap at `0x200011DA+4`), which is what schedules the EEPROM commit
   (`param_change_hook`, `0x1BA58`).
-* Reply on success: `02 '1' 03` (len 3); on refusal: `02 '2' 03`.
+* Reply on success: `02 '0' 03`; **no reply means the frame was rejected** (bad hex digit,
+  bad checksum, or the write-enable bit at `0x200008E8` set). There is no negative ack.
+* Proven on the board (`tmp\writecand.ps1`): `8000E15A3B` sets `LCDContrast` (`0x000E1`) to
+  `0x5A`; the doc's old 11-character layout `83000E15A3B` is dropped silently.
+
+### 14.1b A parameter change is invisible on CAN
+
+The obvious experiment, change a parameter over serial while sniffing CAN with the SLCAN
+dongle, was run on 2026-11-03 (`tmp\sertrace2.ps1`, log `tmp\sertrace2.txt`):
+
+| phase | frames seen |
+|---|---|
+| 3 s before the write | 19 frames, 8 identifiers |
+| `LCDContrast` 0x45 -> 0x5A, 6 s after | 37 frames, same identifiers, **same payloads** |
+| written back to 0x45, 2 s | 18 frames, same identifiers, same payloads |
+
+The bus carries a fixed periodic status stream (the same ID+payload cycle every ~2 s, plus a
+counter in `0x03D`). No frame carries the written value and no new identifier appears, so the
+parameter image is **not** mirrored on CAN. Any CAN access to parameters has to be a
+request/response exchange (the `0xF0..0xFF` transfer engine), never passive sniffing.
 
 ### 14.2 `'4'` — packed 32-bit record
 

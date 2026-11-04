@@ -369,7 +369,7 @@ Identifiers follow the firmware rule `id = base - 1 + node`, so `dev = 1` lands 
 | 6 | 7:0 | `ERCAN` | own CAN error counter (mirror of `ERCANV`/`ERCANH`) |
 | 7 | 7:0 | `ALIVE` | incremented on every transmission |
 
-#### V_CMD - `0x10F + dev` (`0x10F`..`0x11E`) - DLC 8 - controller -> device - on change, repeat 3x
+#### V_CMD - `0x10F + dev` (`0x110`..`0x11F`, dev 1..16) - DLC 8 - controller -> device - on change, repeat 3x
 
 | Byte | Bits | Field | Meaning |
 |---|---|---|---|
@@ -383,7 +383,7 @@ Identifiers follow the firmware rule `id = base - 1 + node`, so `dev = 1` lands 
 | 6 | 7:0 | `SEQ` | sequence number, wraps 255 -> 0 |
 | 7 | 7:0 | - | reserved |
 
-#### V_EVENT - `0x11F + dev` (`0x11F`..`0x12E`) - DLC 4 - device -> controller - on edge
+#### V_EVENT - `0x11F + dev` (`0x120`..`0x12F`, dev 1..16) - DLC 4 - device -> controller - on edge
 
 | Byte | Field | Meaning |
 |---|---|---|
@@ -512,3 +512,94 @@ node tools\can\ican-can.js --decode 300 05 02 00 34 12 0A 00
 
 The module is plain Node (same as `tools\disasm`), no dependencies, and is the reference the
 new firmware / gateway should be written against.
+
+---
+
+## 7. Which data crosses the bus: 2- and 3-board lifts
+
+### 7.1 Topology rule - every exchange transits the controller [verified]
+
+`can_v_task` (`0x18A26`) and `can_h_task` (`0x199F0`) hold the only transmit paths in the image;
+the receive handlers do nothing but refresh the bus image at `0x20001434`. Devices never address
+each other, so in a 2- or 3-board lift **every exchange is a pair of links `device <-> iCAN`**,
+never `device <-> device`. A car call and a landing call meet *inside* the controller, and a
+device can only learn another device's state if the controller re-sends it.
+
+| Link | Channel | Master -> slave | Slave -> master |
+|---|---|---|---|
+| iCAN -> vertical device | CAN0 | `V_CMD` `0x110`..`0x11F`, `V_HEARTBEAT` `0x1F0` | `V_STATUS` `0x100`..`0x10F`, `V_EVENT` `0x120`..`0x12F` |
+| iCAN -> landing node | CAN1 | `H_STATUS7` `0x300`..`0x30F`, `H_CMD5` `0x310`..`0x31F`, `H_AUX5` `0x380`..`0x38F` | `H_REG` `0x170`..`0x19F`, report classes `0x320`..`0x37F`, `0x390`..`0x3CF` |
+
+### 7.2 Two-board lift (controller + one device board)
+
+Device `dev = 1`: one board carries the whole plant (car box + doors + drive interface), i.e. the
+legacy `0x13`..`0x19` case. Proposed cycle 100 ms, timing taken from §4.1.
+
+| # | Data | Producer -> consumer | Frame / ID | DLC | Timing | Content (byte layout in §4.3) |
+|---|---|---|---|---|---|---|
+| 1 | plant state: `MVT`, `GV`, `MO`, `ZPV`, `ZAR`, `DOOR`, `FAULT` + `MODE` | device -> iCAN | `V_STATUS` `0x100` | 8 | 100 ms | b0 flags+parity, b1 mode, b2 level/valid, b3 speed, b4-5 position (cm), b6 `ERCAN`, b7 `ALIVE` |
+| 2 | orders: call up/down, door open/close, light, gong, inspection, recall (16-bit word) + level + speed setpoint | iCAN -> device | `V_CMD` `0x110` | 8 | on change, x3 | b0-1 command word, b2 level, b3 door, b4 speed, b5 light/gong, b6 `SEQ` |
+| 3 | edge events: door opened/closed, call pressed, fault, reset, learnt | device -> iCAN | `V_EVENT` `0x120` | 4 | on edge | b0 event, b1 param, b2 level, b3 `ALIVE` |
+| 4 | liveness of the master | iCAN -> bus | `V_HEARTBEAT` `0x1F0` | 2 | 1 s | b0 state (boot/normal/degraded/service), b1 `ALIVE` |
+| 5 | bus service start/stop (bus 1 and bus 2) | iCAN -> bus | `0x101`/`0x102`, `0x201`/`0x202` | 8 | on event | *[inferred]* queued through `sub_0E46` by `sub_19084` (`0x19208`, `0x1944C`, `0x192CE`, `0x194E0`) |
+| 6 | legacy device frame (4.23 itself) | both | `0x13`..`0x19` | 8 | event driven | *[inferred]* 16-bit command/status word + 6-bit node index (§3.3) |
+
+### 7.3 Three-board lift (controller + two device boards)
+
+Nothing new is added to the catalogue - a third board simply consumes the next node slot, with
+identical payloads, and `id = base - 1 + dev`:
+
+| dev | `V_STATUS` | `V_CMD` | `V_EVENT` | Typical board *[inferred]* |
+|---|---|---|---|---|
+| 1 | `0x100` | `0x110` | `0x120` | car box / main device board (doors 1-2, calls, display) |
+| 2 | `0x101` | `0x111` | `0x121` | second device: drive/VVVF interface, absolute position, or a second door board |
+| 3 | `0x102` | `0x112` | `0x122` | third device (e.g. landing box wired to the vertical channel, `BOUPAL = BUS 1B`) |
+| - | `0x13`..`0x19` | - | - | 7 legacy fixed slots kept by the 4.23 firmware |
+
+Consequences that matter when designing the exchange:
+
+* **No peer-to-peer data.** Board 2 cannot read board 1's `POSITION`; if it needs it, the
+  controller must repeat it in `V_CMD` (`LEVEL`/`SPEED` already exist for that purpose).
+* **Per-node commands, not broadcasts.** A landing call is distributed one node at a time
+  (`H_CMD5` carries a 16-level bitmap per node, `V_CMD` carries one level). There is no vertical
+  equivalent of the `0x3A0` broadcast alias.
+* **Absence is local.** 3 missed 100 ms frames -> node marked absent, `ERCAN` kept (§4.4); the
+  other nodes keep running, and no data is rerouted.
+* **Load is not the limit.** 3 nodes at 8 B/direction/100 ms is ~5 % of a 100 kbit/s bus; the
+  constraint is the fixed layouts, not bandwidth.
+
+### 7.4 What never travels on the bus [inferred from absence]
+
+The recovered image touches no safety-chain, motor power, brake supply, thermistor or door-zone
+discrete signal on either channel: `V_STATUS` mirrors `MVT/GV/MO/ZPV/ZAR/DOOR` only as *state*.
+Anything safety-rated stays hard-wired.
+
+### 7.5 The second channel and the grouping system - what this repo has
+
+* 4.23 uses channel 1 as a 16-node addressed bus with 13 classes `0x300`..`0x3CF` plus the
+  `0x170`..`0x19F` registration window (§2.2). The "vertical / horizontal" wording comes from
+  `ERCANV`/`ERCANH` (`iCan.vpc` `0x8D8`/`0x8D9`) and the board menu `Bus 1 bt` / `Bus 2 bt`.
+* **The role split is a wiring setting, not a fixed property of the channel**: `BOUPAL` (`0x000E`)
+  offers `BUS 1B` / `BUS 2B` / `FIL 1B` / `FIL 2B` for the landing boxes and `BOUCAB` (`0x000F`)
+  offers `BUS` / `FIL` / `UNPEND` for the car box. The same channel can therefore carry landing
+  boxes in one installation and something else in another.
+* **There is no group protocol in this repo.** `iCan.vpc` has no "groupe"/GRA parameter and the
+  firmware has no group frame. The only grouping evidence is a *status bit* in the lift files:
+  `AC01.VPC` `0391=WLGND,8,B(MHS,GROUPE,SUSDP,HSMULT,,GD,GM,MAN)` and
+  `ZAC010410.vpc` `509=MES1A2,...,GROUPE,...` - the lift reports "in a group" to VisuPC, but the
+  frames exchanged between grouped lifts are not described anywhere in the sources here.
+* Lead worth a capture: `PcCan2.par` lets the PC adapter accept `AMSR=FFAA`, `AMR0=000F`,
+  `AMR1=00FF` with `ID0..ID7 = 0010 0020 0030 00F0 0300 0400 0500 0F00`, i.e. `0x01x`..`0x03x`,
+  `0x0Fx`, and (low byte masked) `0x300`..`0x3FF`, `0x400`..`0x4FF`, `0x500`..`0x5FF`,
+  `0xF00`..`0xFFF`. Only `0x3xx` exists in the iCAN image, so `0x4xx`/`0x5xx`/`0xFxx` must belong
+  to other boards sharing a harness - candidate system/group traffic. `IDREL = 0x5F0` sits in the
+  same list and is never compared against in 4.23.
+* To turn either channel into a documented protocol, capture 60 s of both while (a) a car call is
+  given, (b) a landing call is given, (c) the doors cycle, (d) the lift moves one floor and
+  (e) a second lift of the group answers. That closes the per-class field meanings still missing
+  in §5 item 2.
+
+The capture tooling (`tools\can\cansniff.ps1`, `tools\can\can-capture.js`), the frame set as the
+image defines it, and the checklist that closes §5 on a live rig are in
+[`ican-can-h-map.md`](ican-can-h-map.md).
+

@@ -35,10 +35,10 @@ public class W4 {
     if (sb.Length == 0) { GetWindowTextW(h, sb, 65536); }
     return sb.ToString();
   }
-  public static int CbSel(IntPtr h) { return (int)SendMessageW(h, 0x0147, IntPtr.Zero, IntPtr.Zero); }
-  public static int CbCount(IntPtr h) { return (int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero); }
+  public static int CbSel(IntPtr h) { return unchecked((int)SendMessageW(h, 0x0147, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
+  public static int CbCount(IntPtr h) { return unchecked((int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
   public static string CbItem(IntPtr h, int i) { var sb = new StringBuilder(512); SendMessageW(h, 0x0148, (IntPtr)i, sb); return sb.ToString(); }
-  public static int TreeCount(IntPtr h) { return (int)SendMessageW(h, 0x1004, IntPtr.Zero, IntPtr.Zero); }
+  public static int TreeCount(IntPtr h) { return unchecked((int)SendMessageW(h, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
 }
 "@
 Add-Type -TypeDefinition $code
@@ -47,7 +47,7 @@ $dir = Join-Path $PSScriptRoot 'out'
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 $lines = New-Object System.Collections.Generic.List[string]
 
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Set-Content (Join-Path $dir $OutName) 'process not running'; Write-Output 'not running'; exit 1 }
 
 foreach ($top in [W4]::Tops([uint32]$p.Id)) {

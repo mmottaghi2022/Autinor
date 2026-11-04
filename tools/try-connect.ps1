@@ -10,7 +10,8 @@ if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null 
 $log = New-Object System.Collections.Generic.List[string]
 
 try {
-Get-Process gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
+# installed build = visupc32.exe, repo copy = gVisupc32.exe
+Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
 $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('software\autinor\Visupc', $true)
@@ -30,7 +31,7 @@ $held = $false
 try { $sp = New-Object System.IO.Ports.SerialPort $Device; $sp.Open(); $sp.Close() } catch { $held = $true }
 $log.Add('port ' + $Device + ' held by app = ' + $held)
 
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($p) { $log.Add('pid=' + $p.Id) } else { $log.Add('NOT RUNNING') }
 
 $log.Add('--- files modified in last 2 min ---')

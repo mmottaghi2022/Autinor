@@ -39,6 +39,15 @@
 !/tools/disasm/*.json
 !/tools/disasm/*.cmd
 
+# --- dongle firmware (firmware\can_dongle) ----------------------------------
+# The sources (CMakeLists.txt, sdkconfig.defaults, main\*) are versioned; the ESP-IDF
+# build tree and the generated configuration are not - `idf.py build` recreates them.
+/firmware/can_dongle/build/
+/firmware/can_dongle/sdkconfig
+/firmware/can_dongle/sdkconfig.old
+/firmware/can_dongle/managed_components/
+/firmware/can_dongle/dependencies.lock
+
 # --- compiled helpers ------------------------------------------------------
 *.exe
 *.dll
@@ -73,3 +82,23 @@ desktop.ini
 !/tools/out/ican-serial.pseudo.c
 !/tools/out/ican-vars.txt
 !/tools/out/visupc-enums.csv
+
+# --- local scratch / secrets (added 2026-11-04) -----------------------------
+# tmp\ is scratch: probe output, cookie jars, test scripts, captured responses.
+/tmp/
+/tmp_build.err
+/tmp_build.log
+/tmp_build.out
+/tmp_st2.txt
+# vendor hosting credentials (FTP/cPanel) - never versioned
+/cognika/
+# editor / language-server state
+/.vscode/
+/.clangd
+# downloaded tooling (cloudflared.exe and friends): re-downloadable, large
+/tools/bin/
+# tunnel runtime state: token, config, logs (see docs/internet-access.md)
+/tools/out/cloudflared-config.yml
+/tools/out/cf-tunnel-token.txt
+/tools/out/watchdog.log
+

@@ -32,7 +32,8 @@ public class H1 {
 Add-Type -TypeDefinition $code
 
 $l = New-Object System.Collections.Generic.List[string]
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+# installed build = visupc32.exe, repo copy = gVisupc32.exe
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Set-Content $out 'app not running'; exit }
 $l.Add('pid=' + $p.Id)
 

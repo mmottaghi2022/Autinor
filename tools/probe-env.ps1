@@ -5,7 +5,8 @@ $l.Add('csc x86: ' + (Test-Path 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\c
 $l.Add('csc x64: ' + (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'))
 $l.Add('powershell is64: ' + [Environment]::Is64BitProcess)
 
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+# installed build = visupc32.exe, repo copy = gVisupc32.exe
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($p) {
     $l.Add('pid=' + $p.Id + ' threads=' + $p.Threads.Count + ' ws=' + [int]($p.WorkingSet64/1MB) + 'MB')
     $l.Add('--- modules ---')

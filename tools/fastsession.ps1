@@ -5,7 +5,7 @@ $outDir = 'D:\Projects\Autinor\tools\out'
 $l = New-Object System.Collections.Generic.List[string]
 $l.Add("=== fastsession mode=$Mode at " + (Get-Date).ToString('HH:mm:ss.fff'))
 
-Get-Process gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2
 
 Remove-Item "$outDir\sertap.log" -ErrorAction SilentlyContinue

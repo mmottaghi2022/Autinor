@@ -25,7 +25,7 @@ public class C1 {
   }
   public static string Cls(IntPtr h) { var sb = new StringBuilder(256); GetClassNameW(h, sb, 256); return sb.ToString(); }
   public static string Txt(IntPtr h) { var sb = new StringBuilder(4096); GetWindowTextW(h, sb, 4096); return sb.ToString(); }
-  public static int Cnt(IntPtr h) { return (int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero); }
+  public static int Cnt(IntPtr h) { return unchecked((int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
   public static string Item(IntPtr h, int i) {
     var sb = new StringBuilder(512);
     SendMessageW(h, 0x0148, (IntPtr)i, sb);
@@ -35,7 +35,7 @@ public class C1 {
 "@
 Add-Type -TypeDefinition $code
 $l = New-Object System.Collections.Generic.List[string]
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Set-Content $out 'not running'; exit }
 $l.Add('pid=' + $p.Id)
 foreach ($h in [C1]::Tops([uint32]$p.Id)) {

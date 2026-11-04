@@ -1,4 +1,4 @@
-param([string]$ProcName = 'gVisupc32')
+param([string]$ProcName = '')
 
 Add-Type -AssemblyName System.Windows.Forms
 
@@ -64,8 +64,10 @@ public class Win {
 
 Add-Type -TypeDefinition $code -ReferencedAssemblies System.Windows.Forms
 
-$p = Get-Process $ProcName -ErrorAction SilentlyContinue
-if (-not $p) { Write-Output "process $ProcName not running"; exit 1 }
+# installed build = visupc32.exe, repo copy = gVisupc32.exe
+$names = if ($ProcName) { @($ProcName) } else { @('visupc32', 'gVisupc32') }
+$p = Get-Process -Name $names -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $p) { Write-Output ('process not running (' + ($names -join ', ') + ')'); exit 1 }
 
 $pid32 = [uint32]$p.Id
 $wins = [Win]::TopWindows($pid32)

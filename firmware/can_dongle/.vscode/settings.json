@@ -1,0 +1,42 @@
+{
+  // ESP-IDF settings for the CAN dongle firmware.
+  // IDF 5.4.1 (C:\Users\User\esp\esp-idf) is used on purpose: the legacy TWAI driver
+  //   #include "driver/twai.h"
+  // that main\slcan.c uses was replaced by esp_twai/esp_twai_onchip in IDF v6.x, so v6.1
+  // cannot build this project.
+  "idf.espIdfPath": "C:/Users/User/esp/esp-idf",
+  "idf.toolsPath": "C:/Users/User/.espressif",
+  "idf.pythonInstallPath": "C:/Users/User/.espressif/python_env/idf5.4_py3.12_env/Scripts/python.exe",
+
+  "idf.adapterTargetName": "esp32s3",
+  "idf.flashType": "UART",
+  "idf.port": "COM4",
+  "idf.flashBaudRate": "921600",
+  "idf.monitorBaudRate": "115200",
+
+  // The build tree must stay inside the project, otherwise idf.py looks for CMakeLists.txt
+  // in the workspace root (that was the "CMakeLists.txt not found in project directory
+  // D:\Projects\Autinor" error).
+  "idf.buildPath": "${workspaceFolder}/build",
+  "idf.sdkconfigFilePath": "${workspaceFolder}/sdkconfig",
+
+  // Silence "Your environment is not configured to handle Unicode characters." and keep
+  // the toolchain paths identical to the command line used by tools\can\flash-dongle.ps1.
+  "idf.customExtraVars": {
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8"
+  },
+  "terminal.integrated.env.windows": {
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8",
+    "IDF_TOOLS_PATH": "C:/Users/User/.espressif"
+  },
+
+  "cmake.sourceDirectory": "${workspaceFolder}",
+  "clangd.path": "C:/Espressif/tools/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd.exe",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=${workspaceFolder}/build"
+  ]
+}

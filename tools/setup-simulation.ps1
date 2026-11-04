@@ -12,7 +12,7 @@ $log.Add('=== start ' + (Get-Date -Format 'HH:mm:ss'))
 
 try {
     $log.Add('stopping running instances')
-    Get-Process gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 2
 
     $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('software\autinor\Visupc', $true)
@@ -28,7 +28,7 @@ try {
     Start-Process -FilePath $exe -WorkingDirectory $AppDir
     Start-Sleep -Seconds 6
 
-    $p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+    $p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($p) { $log.Add('running pid=' + $p.Id + ' title=' + $p.MainWindowTitle) } else { $log.Add('NOT RUNNING') }
 }
 catch {

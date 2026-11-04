@@ -1,5 +1,5 @@
 param(
-    [string]$ProcName = 'gVisupc32',
+    [string]$ProcName = '',
     [string]$OutFile  = ''
 )
 
@@ -42,13 +42,13 @@ public class W2 {
     return sb.ToString();
   }
   public static string Cls(IntPtr h) { var sb = new StringBuilder(256); GetClassNameW(h, sb, 256); return sb.ToString(); }
-  public static int CbCount(IntPtr h) { return (int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero); }
+  public static int CbCount(IntPtr h) { return unchecked((int)SendMessageW(h, 0x0146, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
   public static string CbItem(IntPtr h, int i) {
     var sb = new StringBuilder(512);
     SendMessageW(h, 0x0148, (IntPtr)i, sb);
     return sb.ToString();
   }
-  public static int LbCount(IntPtr h) { return (int)SendMessageW(h, 0x018B, IntPtr.Zero, IntPtr.Zero); }
+  public static int LbCount(IntPtr h) { return unchecked((int)SendMessageW(h, 0x018B, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
   public static string LbItem(IntPtr h, int i) {
     var sb = new StringBuilder(512);
     SendMessageW(h, 0x0189, (IntPtr)i, sb);
@@ -59,8 +59,10 @@ public class W2 {
 
 Add-Type -TypeDefinition $code
 
-$p = Get-Process $ProcName -ErrorAction SilentlyContinue
-if (-not $p) { Write-Output "process $ProcName not running"; exit 1 }
+# installed build = visupc32.exe, repo copy = gVisupc32.exe
+$names = if ($ProcName) { @($ProcName) } else { @('visupc32', 'gVisupc32') }
+$p = Get-Process -Name $names -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $p) { Write-Output ('process not running (' + ($names -join ', ') + ')'); exit 1 }
 
 $lines = New-Object System.Collections.Generic.List[string]
 

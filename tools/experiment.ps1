@@ -46,7 +46,7 @@ public class W5 {
   }
   public static long Msg(IntPtr h, uint msg) { return SendMessageW(h, msg, IntPtr.Zero, IntPtr.Zero).ToInt64(); }
   public static long Msg2(IntPtr h, uint msg, IntPtr wp) { return SendMessageW(h, msg, wp, IntPtr.Zero).ToInt64(); }
-  public static int TreeCount(IntPtr h) { return (int)SendMessageW(h, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64(); }
+  public static int TreeCount(IntPtr h) { return unchecked((int)SendMessageW(h, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
 }
 "@
 Add-Type -TypeDefinition $code
@@ -57,7 +57,7 @@ $log = New-Object System.Collections.Generic.List[string]
 
 try {
     if ($Simulation -eq 'NONE') { $Simulation = '' }
-    Get-Process gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 1
 
     $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('software\autinor\Visupc', $true)
@@ -77,7 +77,7 @@ try {
     }
     Start-Sleep -Seconds $WaitSec
 
-    $p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+    $p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $p) { throw 'app not running' }
 
     $main = [IntPtr]::Zero

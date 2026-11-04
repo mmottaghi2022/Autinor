@@ -24,7 +24,8 @@ public class W8 {
     IntPtr wp = (IntPtr)((1 << 16) | (id & 0xFFFF));                   // CBN_SELCHANGE
     SendMessageW(form, 0x0111, wp, combo);                             // WM_COMMAND to form
   }
-  public static int GetSel(IntPtr combo) { return (int)SendMessageW(combo, 0x0147, IntPtr.Zero, IntPtr.Zero); }
+  public static void Click(IntPtr h) { SendMessageW(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }   // BM_CLICK
+  public static int GetSel(IntPtr combo) { return unchecked((int)SendMessageW(combo, 0x0147, IntPtr.Zero, IntPtr.Zero).ToInt64()); }
   public static int GetParentH(IntPtr h) { return GetParent(h).ToInt32(); }
   [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
   public static List<IntPtr> Tops(uint pid) {
@@ -47,13 +48,13 @@ Add-Type -TypeDefinition $code
 $l = New-Object System.Collections.Generic.List[string]
 $l.Add("=== session mode=$Mode secs=$Secs at " + (Get-Date).ToString('HH:mm:ss'))
 
-Get-Process gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 800
 
 Start-Process -FilePath (Join-Path $appDir 'gVisupc32.exe') -WorkingDirectory $appDir
 Start-Sleep -Seconds 3
 
-$p = Get-Process gVisupc32 -ErrorAction SilentlyContinue
+$p = Get-Process visupc32, gVisupc32 -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { $l.Add('app failed to start'); Set-Content "$outDir\session.log" $l; exit }
 $l.Add('app pid=' + $p.Id)
 
