@@ -68,6 +68,7 @@ $script:NetStream = $null          # WiFi transport: socket stream to the dongle
 $script:NetClient = $null
 $script:NetIp     = ''
 $script:NetPort   = 8089
+$script:NetRetry  = $false          # guards Send-Frame's one-shot reconnect (no recursion)
 $script:CanStream = $null          # SLCAN over WiFi (TCP 8090)
 $script:CanClient = $null
 $script:CanLines  = New-Object 'System.Collections.Generic.List[string]'
@@ -224,8 +225,30 @@ function Send-Frame([string]$payload) {
         try {
             while ($script:NetClient -and $script:NetClient.Available -gt 0) { $null = $script:NetStream.ReadByte() }
         } catch { }
-        $script:NetStream.Write($bytes, 0, $bytes.Length)
-        $script:NetStream.Flush()
+        try {
+            $script:NetStream.Write($bytes, 0, $bytes.Length)
+            $script:NetStream.Flush()
+        } catch {
+            # The dongle's TCP server drops idle clients after ~30 s (SO_RCVTIMEO in the
+            # firmware), so a socket left open over a coffee break is already dead. Writing to it
+            # raised "Unable to write data to the transport connection: An established connection
+            # was aborted". Reconnect once and resend instead of failing the caller.
+            if ($script:NetRetry) { throw }
+            $script:NetRetry = $true
+            try {
+                try { $script:NetClient.Close() } catch { }
+                $script:NetStream = $null
+                $script:NetClient = $null
+                $script:Board     = $null
+                $oldVia = $script:BoardVia
+                $script:BoardVia = 'net'
+                $reconnected = Get-BoardLink          # re-probes the identity on the new socket
+                $script:BoardVia = $oldVia
+                if (-not $reconnected -or -not $script:NetStream) { throw }
+                $script:NetStream.Write($bytes, 0, $bytes.Length)
+                $script:NetStream.Flush()
+            } finally { $script:NetRetry = $false }
+        }
     } else {
         $script:Board.DiscardInBuffer()
         $script:Board.Write($bytes, 0, $bytes.Length)
@@ -550,7 +573,7 @@ function Get-BoardLink {
             $id = Get-Identity
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
             $script:Board = $null
-            $script:BoardErr = 'no answer on ' + $script:Dongle + ' bridge - check the dongle UART wiring (pads 36/37)'
+            $script:BoardErr = 'no answer on ' + $script:Dongle + ' bridge - check the dongle UART wiring (pads 21/22 = GPIO13/14) and that the board is powered'
             return $false
         } catch {
             $script:Board = $null
@@ -565,7 +588,15 @@ function Get-BoardLink {
         try {
             $client = New-Object System.Net.Sockets.TcpClient
             $client.NoDelay = $true          # small request/reply frames: do not wait for ACKs
-            $client.Connect($script:NetIp, $script:NetPort)
+            # bounded connect: TcpClient.Connect blocks ~20 s on an unreachable address, which made
+            # every write hang for the whole curl timeout
+            $ar = $client.BeginConnect($script:NetIp, $script:NetPort, $null, $null)
+            if (-not $ar.AsyncWaitHandle.WaitOne(3000)) {
+                try { $client.Close() } catch { }
+                $script:BoardErr = 'no TCP answer from the dongle at ' + $script:NetIp + ':' + $script:NetPort + ' (3 s) - is it powered and on WiFi?'
+                return $false
+            }
+            $client.EndConnect($ar)
             $script:NetClient = $client
             $script:NetStream = $client.GetStream()
             $script:NetStream.ReadTimeout = 1500
@@ -574,11 +605,15 @@ function Get-BoardLink {
             # let the dongle take its UART and settle before the first frame: the first request
             # is otherwise lost while the TCP server opens the bridge, which looked like a
             # failed read
-            Start-Sleep -Milliseconds 400
-            $id = Get-Identity
-            if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
-            Start-Sleep -Milliseconds 500
-            $id = Get-Identity                    # one retry before giving up
+            # The dongle needs a moment after a fresh TCP session: it has to take the UART and
+            # start its bridge. Give it up to ~2.5 s in small steps instead of one retry, so a
+            # server started straight onto the WiFi transport comes up without pressing anything.
+            $id = ''
+            for ($try = 1; $try -le 5; $try++) {
+                Start-Sleep -Milliseconds 500
+                $id = Get-Identity
+                if ($id) { break }
+            }
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
             Close-Board
             $script:BoardErr = 'no answer on ' + $script:BoardName
@@ -587,7 +622,15 @@ function Get-BoardLink {
             $script:Board = $null
             $script:NetStream = $null
             $script:NetClient = $null
-            $script:BoardErr = 'wifi link: ' + $_.Exception.Message
+            $m = ($_.Exception.Message.Split("`n")[0])
+            if ($m -match 'aborted by the software|transport connection|forcibly closed|broken pipe') {
+                # The dongle accepted the TCP connection and then dropped it on the first write:
+                # its UART bridge has nothing behind it (serial link to the board missing) or the
+                # USB side has taken the UART over.
+                $script:BoardErr = 'the dongle at ' + $script:NetIp + ':' + $script:NetPort + ' accepted the connection then dropped it: its UART bridge has no board behind it. Reconnect the serial link to the iCAN board (or plug the USB cable back in).'
+            } else {
+                $script:BoardErr = 'wifi link ' + $script:NetIp + ':' + $script:NetPort + ' failed (' + $m + ') - is the dongle powered and joined to the WiFi?'
+            }
             return $false
         }
     }
@@ -1030,6 +1073,13 @@ function Invoke-Route($stream, [string]$requestLine) {
             # data a moment later.
             $cached = $false
             $refresh = ($query -match 'refresh=1')
+            if (-not $refresh -and $null -ne $script:ParamsBuf) {
+                # Serve what we already hold WITHOUT probing the board. Probing costs seconds when
+                # the link is broken (connect attempt + identity timeout) and that stall was
+                # showing up as a slow page even though nothing needed the board.
+                Send-Json $stream @{ rows = (Get-DecodedRows 'Parametres' $script:ParamsBuf); bad = $script:ParamsBad; cached = $true; when = $script:ParamsWhen }
+                return
+            }
             if (Get-BoardLink) {
                 if ($refresh -or $null -eq $script:ParamsBuf) {
                     $r = Read-Page 0x000 0x400 'Parametres'
@@ -1057,6 +1107,10 @@ function Invoke-Route($stream, [string]$requestLine) {
             # tunnel to answer 502, which is exactly the "variables loaded, parameters read failed"
             # symptom. Serve the snapshot; refresh only when the page explicitly asks (refresh=1).
             $didRead = $false
+            if (($query -notmatch 'refresh=1') -and $null -ne $script:VarsBuf) {
+                Send-Json $stream @{ rows = (Get-DecodedRows 'Variables' $script:VarsBuf); bad = $script:VarsBad; cached = $true; when = $script:VarsWhen }
+                return
+            }
             if (Get-BoardLink) {
                 if ($null -eq $script:VarsBuf -or $query -match 'refresh=1') {
                     $r = Read-Page 0x800 0x1400 'Variables'
@@ -1408,7 +1462,7 @@ if (Test-Path -LiteralPath $wifiFile) {
 }
 if ($script:NetIp) { Write-Output ('dongle wifi  : ' + $script:NetIp + ':8089 (params) / :8090 (CAN)') }
 
-if ($script:BoardPort -or $script:BoardVia -eq 'dongle') {
+if ($script:BoardPort -or $script:BoardVia -eq 'dongle' -or $script:BoardVia -eq 'net') {
     if (Get-BoardLink) { Write-Output ('board on ' + $script:BoardName + ' : ' + $script:Identity) }
     else { Write-Output ('board unavailable: ' + $script:BoardErr) }
 } else {
@@ -1418,7 +1472,7 @@ if ($script:BoardPort -or $script:BoardVia -eq 'dongle') {
 if (-not $NoDongle) {
     Open-Dongle $Dongle
     if ($script:DongleSp) { Write-Output ('dongle open on ' + $Dongle + ' (100 kbit/s)') }
-    else { Write-Output 'dongle not available - the CAN tabs will stay empty' }
+    else { Write-Output ('dongle not available on ' + $Dongle + ' - CAN still works over WiFi (SLCAN tcp ' + $script:NetIp + ':8090) if that address is reachable') }
 }
 
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $HttpPort)
