@@ -66,7 +66,32 @@ powershell -ExecutionPolicy Bypass -File tools\icangui.ps1 -SelfTest   # headles
 | **Variables** `0x00800–0x01BFF` | the live page, same decoding |
 | **Live** | polls `0x00800` + `0x00810` every 700 ms: `DEFAUT` (spelled out from `@DEFAUT`), `POS`, `MOVE1`, `VITESSE`, `CPUMAX`, `CPUFREQ` |
 | **CAN bus (dongle)** | drives the ESP32‑S3 dongle over SLCAN (`C`, `S3`, `O`) and shows the frames — bus and board side by side |
+| **Menu (LCD)** | the board's parameter menu rebuilt from the firmware image: sections in the firmware's own table order, each item with its address, live value, a **LCD text / manual description** column (manual text where `tools\manual-desc.ps1` found the name, else the firmware wording candidate, else the engineering limit), and the enum options / bit flags; a searchable catalogue of the 640 LCD strings sits under it. Built by `tools\fw-menu.ps1` → `out\ican-menu.json`, served as `/api/menu`. The wording is **not** read from the board (the serial link only exposes RAM) and the `wording?` entries are candidates, not a decoded mapping. The tab also decodes the active faults of `DEFAUT` (0x00800) and `DEF1` (0x00822) — both are 7-bit **bitmaps**, so each set bit is a code (live `0x18` → codes `008` + `016`) — and the ten stored faults `D0…D9` at `0x00300 + 12·n` |
 | **Log** | detection, block counts, failures |
+
+**Language** — the header shows `board language: …` and two buttons, `FR` / `EN`, which write
+`LANGUE` (`0x0003D`, `000` = FRANCAIS … `008` = ROUMAIN) through the normal write path; the
+board redraws its own display in that language immediately. Next to them, `wording FR|EN|FA`
+picks the language of the **fault words shown in this page** and does not touch the board:
+FR is the vendor table (`visupc.vpc [@Defaut]`, 101 codes — `iCan.vpc` defines none), while
+EN and FA are our translations in `tools\i18n\ican-faults.csv`, published by
+`tools\faults-i18n.ps1`. **Farsi is GUI-only** — the board's `[@LANGUE]` table has no Persian
+entry, so the LCD cannot show it.
+
+The same `wording FR|EN|FA` choice also translates the **whole menu table** — section names,
+item labels, option words and the current value — from `tools\i18n\ican-menu-fa.csv`
+(`Kind,Key,FR,EN,FA`), validated and published by `tools\menu-i18n.ps1`. Edit that CSV to
+correct a translation, then run:
+
+```powershell
+powershell -File tools\menu-i18n.ps1 -Publish     # rewrites out\ican-menu-fr-en-fa.csv
+```
+
+Deep links: `/`, `/#menu`, `/#menu-fa`, `/#menu-en`, `/#menu-fr`.
+
+The **Menu (LCD)** tab also decodes the fault history: `D0…D9` at `0x00300 + 12·n`
+(code bitmap, level, packed date/time, altitude), ten entries with their wording in the
+selected language.
 
 **Browser version** — same views without WinForms, served locally:
 
@@ -75,9 +100,16 @@ powershell -ExecutionPolicy Bypass -File tools\icangui-web.ps1 -Open   # http://
 ```
 
 It owns the serial ports itself (plain `TcpListener`, no Node/Python/plugins) and exposes
-`/api/status`, `/api/params`, `/api/vars`, `/api/live`, `/api/can` as JSON, so the page and
-any other tool can use the same data. `-NoDongle` skips the CAN port, `-HttpPort` changes
-the port.
+`/api/status`, `/api/params`, `/api/vars`, `/api/live`, `/api/can`, `/api/menu`, `/api/health`
+as JSON, so the page and any other tool can use the same data. `-NoDongle` skips the CAN port,
+`-HttpPort` changes the port.
+
+`-WebMode` (auto-detected from `X-Forwarded-*` / `CF-Connecting-IP` / `CF-Ray`) adapts the
+server and the page to being reached through a tunnel or the cPanel proxy: answers over 2 KB
+are gzipped (`/api/menu` leaves the PC as 16 685 bytes instead of 90 240), the page retries
+12× instead of 6×, and it pings `/api/health` every 6 s so the tunnel stream never goes idle.
+`/api/health` answers in ~1 ms, needs no serial traffic, and reports `web`/`gzip`, which is how
+you tell "the proxy reached the server" from "the tunnel is down".
 
 `Detect boards` probes every COM port at 9600 with frame `02 35 30 03` and keeps the ones
 answering `ICAN…`; the dongle port (default `COM4`) is separate, so both links can run at
@@ -128,8 +160,15 @@ invisible on CAN** — sniffing the bus across a verified write shows byte-ident
 | `vpcflash.ps1` | audit devices: flash form (`TFFlash`), declared pages |
 | `inspect_image.ps1` | firmware-dump triage: entropy, strings, MCU signatures |
 | `icantalk.ps1` | send raw ASCII frames, print hex+ascii replies |
+| `ican-tap.ps1` | **passive tap** on an iCAN RS-232 line (UART1, or the board's second port UART2): STX/ETX framing, opcode decode (`'0'`…`'B'`), text-frame detector, `-Replay` / `-Selftest`; never transmits |
 | `icangui.ps1` | **WinForms GUI**: detects the board, reads both pages, decodes all 427 fields, live fault in words, CAN monitor via the dongle, CSV export; `-SelfTest` = headless check |
 | `param_desc.ps1` | joins `iCan.vpc` names/groups/enum tables into `out\ican-param-desc.{csv,md}` — the closest thing to parameter descriptions the vendor files have |
+| `fw-menutext.ps1` | extracts the **LCD menu labels + help texts** from the firmware image (`0x0389C8`–`0x03BFFF`) → `out\ican-fw-menutext.{csv,md}`; this text is *not* readable over the serial link |
+| `pdftext2.ps1` | text out of a **modern** PDF: inflates object streams, parses `beginbfchar`/`beginbfrange` CMaps and decodes literal *and* hex strings (font programs skipped); `pdftext.ps1` returns nothing on current Autinor manuals, this one returns readable text |
+| `manual-desc.ps1` | harvests the manual's `NAME: short description` lines (its I/O and signal glossary) → `out\ican-manual-desc.csv`, used by the GUI's **LCD text / manual description** column |
+| `menu-i18n.ps1` | validates/publishes the **whole-menu** translation table `tools\i18n\ican-menu-fa.csv` (kinds: section, label, option, ui × FR/EN/FA) against `out\ican-menu.json` → `out\ican-menu-fr-en-fa.csv`; with `-Skeleton` it re-creates a complete empty table when a new key appears |
+| `faults-i18n.ps1` | validates `tools\i18n\ican-faults.csv` (FR from the vendor table, EN + FA ours) against `visupc.vpc [@Defaut]` and publishes `out\ican-faults-fr-en-fa.{csv,md}`; exits 1 on any gap or drift |
+| `fw-menu.ps1` | joins the firmware parameter table (order, limits, units) with `iCan.vpc` (address, enum options, bit names) and the wording pool → `out\ican-menu.json`, which the web GUI serves as `/api/menu` (the **Menu (LCD)** tab) |
 | `icanwrite.ps1` | **write one parameter** over the serial link (`-Name -Value`, `-DryRun`, `-List -Filter`), verified frame `8 0 AH AL D CS` |
 | `pdftext.ps1` | extract text from a vendor PDF with no external tools (inflates FlateDecode streams, collects the text show operators); used for the VisuPC manual → `out\visupc-manual.txt` |
 | `dump.ps1` | simple 16-byte stepping hex dump (`-Start -Count`) |
@@ -156,6 +195,9 @@ node findlit.js                  # out\ican-fw.literals.csv (all PC-relative loa
 node linear.js 100 20000         # out\ican-fw.linear.dis (whole code area, 53093 insns)
 node map_params2.js              # out\ican-fw-regxref.csv (base-register dataflow)
 node map_params.js               # out\ican-fw-param-xref.csv (parameter -> functions)
+
+# LCD menu labels + parameter help texts (NOT reachable over the serial link)
+powershell -File fw-menutext.ps1  # out\ican-fw-menutext.csv / .md
 
 # look at one address (works on either listing)
 powershell -File ..\show_dis.ps1 -Addr 14C3E -Before 70 -After 120 -Dis ..\out\ican-fw.linear.dis

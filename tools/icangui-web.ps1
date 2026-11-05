@@ -15,6 +15,7 @@
 #      /api/vars                         decoded variable page    (~40 blocks, ~4 s)
 #      /api/live                         the few fields VisuPC polls
 #      /api/can                          CAN frames collected from the dongle
+#      /api/menu                         the LCD menu rebuilt by tools\fw-menu.ps1
 #
 #  Protocol and decoding are the ones proven in docs\ican-serial-protocol.md and
 #  docs\ican-parameter-map.md; the field rules mirror tools\icangui.ps1.
@@ -29,6 +30,8 @@ param(
     [string] $DefsCsv  = '',
     [string] $Auth     = '',          # 'user:pass' -> HTTP Basic auth on every route (use with a tunnel)
     [switch] $ReadOnly,               # refuse /api/write - recommended when reachable from the internet
+    [switch] $WebMode,                # the page is reached through a reverse proxy (tunnel/cPanel):
+                                      # gzip big answers, keep the link warm, be patient with retries
     [switch] $Open,
     [switch] $NoDongle
 )
@@ -51,6 +54,8 @@ $script:ReadOnly = [bool]$ReadOnly
 $script:LastHeaders = @{}
 $script:LastBody = ''
 $script:LastMethod = 'GET'
+$script:GzipOk = $false    # the client (or the proxy in front of us) accepts gzip
+$script:ViaWeb = $false    # this request came in through a reverse proxy, not from localhost
 $script:Sess = @{}          # session token -> expiry (login page + cookie, no browser dialog)
 
 $script:OutDir = Join-Path $PSScriptRoot 'out'
@@ -68,7 +73,6 @@ $script:NetStream = $null          # WiFi transport: socket stream to the dongle
 $script:NetClient = $null
 $script:NetIp     = ''
 $script:NetPort   = 8089
-$script:NetRetry  = $false          # guards Send-Frame's one-shot reconnect (no recursion)
 $script:CanStream = $null          # SLCAN over WiFi (TCP 8090)
 $script:CanClient = $null
 $script:CanLines  = New-Object 'System.Collections.Generic.List[string]'
@@ -81,6 +85,13 @@ $script:VarsCache   = Join-Path $script:OutDir 'ican-vars.cache.bin'
 $script:ParamsWhen  = ''
 $script:VarsWhen    = ''
 $script:VarsFromDisk = $false      # a snapshot buffer must be replaced by a live read
+$script:MenuDoc   = $null          # tools\out\ican-menu.json (built by tools\fw-menu.ps1)
+$script:MenuDocAt = ''
+$script:DefByName = @{}
+$script:FaultI18n = @{}            # code -> {FR,EN,FA}, from tools\i18n\ican-faults.csv
+$script:UiLang    = 'FR'           # display language of the fault wording (FR | EN | FA)
+$script:ManualDesc = @{}          # NAME(upper) -> short description, from out\ican-manual-desc.csv
+$script:MenuI18n   = @{}          # 'kind|key' -> {FR,EN,FA}, from out\ican-menu-fr-en-fa.csv
 
 # ---------------------------------------------------------------------------
 # definitions + decoding
@@ -147,6 +158,124 @@ function Get-RawValue($def, [byte[]]$buf) {
     return (Read-Field $buf $def.Addr $def.Bits)
 }
 
+function Import-ManualDesc {
+    # short descriptions harvested from the vendor manual by tools\manual-desc.ps1
+    # (MHS: out of service mode input. / FCH: Top limit switch (safety lane) input.)
+    $p = Join-Path $script:OutDir 'ican-manual-desc.csv'
+    if (-not (Test-Path -LiteralPath $p)) { return 0 }
+    try {
+        foreach ($r in (Import-Csv -LiteralPath $p -Encoding UTF8)) {
+            if ($r.Name -and $r.Description) { $script:ManualDesc[$r.Name.ToUpperInvariant()] = $r.Description }
+        }
+    } catch { return 0 }
+    return $script:ManualDesc.Count
+}
+
+function Import-MenuI18n {
+    # whole-menu translation table: kinds section / label / option / ui, FR / EN / FA
+    # (tools\menu-i18n.ps1 validates it, this only loads it)
+    $p = Join-Path $script:OutDir 'ican-menu-fr-en-fa.csv'
+    if (-not (Test-Path -LiteralPath $p)) { return 0 }
+    try {
+        foreach ($r in (Import-Csv -LiteralPath $p -Encoding UTF8)) {
+            $script:MenuI18n[$r.Kind + '|' + $r.Key] = $r
+        }
+    } catch { return 0 }
+    return $script:MenuI18n.Count
+}
+
+function T([string]$kind, [string]$key, [string]$fallback) {
+    # translated text for the current wording language, or the fallback unchanged
+    if ($script:UiLang -ne 'FA' -and $script:UiLang -ne 'EN') { return $fallback }
+    $r = $script:MenuI18n[$kind + '|' + $key]
+    if ($null -eq $r) { return $fallback }
+    $v = ''
+    if ($script:UiLang -eq 'FA') { $v = $r.FA } else { $v = $r.EN }
+    if ($v) { return $v }
+    return $fallback
+}
+
+function Get-ManualDesc([string]$label, [string]$name, [string]$flags) {
+    # EXACT matches only. A token sweep looked attractive but produced nonsense: "V_MOGV"
+    # matched the token "MO" and showed the electro-valve text, "O03_2" matched "ED".
+    foreach ($k in @($label, $name)) {
+        if (-not $k) { continue }
+        $u = $k.ToUpperInvariant()
+        if ($script:ManualDesc.ContainsKey($u)) { return $script:ManualDesc[$u] }
+    }
+    # segments of the firmware name (PORTES_OPTION_DSERVSEL -> DSERVSEL), 4 chars or more
+    if ($name) {
+        foreach ($tok in ($name -split '[^A-Za-z0-9]+')) {
+            if ($tok.Length -lt 4) { continue }
+            $u = $tok.ToUpperInvariant()
+            if ($script:ManualDesc.ContainsKey($u)) { return $script:ManualDesc[$u] }
+        }
+    }
+    # single bit name of a B(..) field, 3 chars or more
+    if ($flags) {
+        foreach ($tok in ($flags -split '[,\s]+')) {
+            if ($tok.Length -lt 3) { continue }
+            $u = $tok.ToUpperInvariant()
+            if ($script:ManualDesc.ContainsKey($u)) { return $script:ManualDesc[$u] }
+        }
+    }
+    return ''
+}
+
+function Get-FaultText([int]$code, [string]$lang) {
+    # FR is the vendor table (visupc.vpc [@Defaut]); EN and FA are our translations in
+    # tools\i18n\ican-faults.csv (checked by tools\faults-i18n.ps1). Farsi exists only here:
+    # the board's own [@LANGUE] table has no Persian entry.
+    if ($lang -and $lang -ne 'FR' -and $script:FaultI18n.ContainsKey($code)) {
+        $row = $script:FaultI18n[$code]
+        $t = ''
+        if ($lang -eq 'EN') { $t = $row.EN }
+        elseif ($lang -eq 'FA') { $t = $row.FA }
+        if ($t) { return $t }
+    }
+    $t = ''
+    if ($script:FaultI18n.ContainsKey($code)) { $t = $script:FaultI18n[$code].FR }
+    if (-not $t) { $t = Get-EnumText 'DEFAUT' $code }
+    if (-not $t) { $t = Get-EnumText 'Defaut' $code }
+    return $t
+}
+
+function Import-FaultI18n {
+    $p = Join-Path $PSScriptRoot 'i18n\ican-faults.csv'
+    if (-not (Test-Path -LiteralPath $p)) {
+        $p = Join-Path $script:OutDir 'ican-faults-fr-en-fa.csv'
+        if (-not (Test-Path -LiteralPath $p)) { return 0 }
+    }
+    try {
+        foreach ($r in (Import-Csv -LiteralPath $p -Encoding UTF8)) {
+            $c = 0
+            if ([int]::TryParse($r.Code, [ref]$c)) { $script:FaultI18n[$c] = $r }
+        }
+    } catch { return 0 }
+    return $script:FaultI18n.Count
+}
+
+function Get-FaultWords($def, [byte[]]$buf, [string]$lang = '') {
+    # DEFAUT (0x00800) and DEF1 (0x00822) are BITMAPS, not codes: each set bit *is* the
+    # fault code (its weight). docs\ican-parameter-map.md §3: raw 0xC0 -> mask 7 bits ->
+    # 0x40 -> bit 6 -> code 064. Looking the raw value up as a code returns nothing, which
+    # is why the Live tab used to show "24" with no words.
+    $raw = Get-RawValue $def $buf
+    if ($null -eq $raw) { return @() }
+    $bits = [int]$def.Bits
+    if ($bits -le 0 -or $bits -gt 16 -or $def.Bit -ge 0) { return @() }
+    $mask = [int64]$raw -band ((1 -shl $bits) - 1)
+    $out = @()
+    for ($i = 0; $i -lt $bits; $i++) {
+        if ((($mask -shr $i) -band 1) -eq 0) { continue }
+        $code = [int][math]::Pow(2, $i)
+        $text = Get-FaultText $code $lang
+        if (-not $text) { $text = '(no wording for code ' + $code + ')' }
+        $out += ('{0:000} {1}' -f $code, $text)
+    }
+    return $out
+}
+
 function Format-Value($def, [byte[]]$buf) {
     $raw = Get-RawValue $def $buf
     if ($null -eq $raw) { return '' }
@@ -162,6 +291,11 @@ function Format-Value($def, [byte[]]$buf) {
         }
         if ($set.Count) { return ($set -join '+') }
         return '0'
+    }
+    if ($def.Enum -and ($def.Enum.TrimStart('@') -ieq 'DEFAUT') -and $def.Bit -lt 0 -and $def.Bits -le 16) {
+        $w = Get-FaultWords $def $buf
+        if ($w.Count -gt 0) { return ($w -join ' | ') }
+        if ($null -ne (Get-RawValue $def $buf)) { return 'no fault' }
     }
     if ($def.Enum) {
         $t = Get-EnumText $def.Enum ([int]$raw)
@@ -225,30 +359,8 @@ function Send-Frame([string]$payload) {
         try {
             while ($script:NetClient -and $script:NetClient.Available -gt 0) { $null = $script:NetStream.ReadByte() }
         } catch { }
-        try {
-            $script:NetStream.Write($bytes, 0, $bytes.Length)
-            $script:NetStream.Flush()
-        } catch {
-            # The dongle's TCP server drops idle clients after ~30 s (SO_RCVTIMEO in the
-            # firmware), so a socket left open over a coffee break is already dead. Writing to it
-            # raised "Unable to write data to the transport connection: An established connection
-            # was aborted". Reconnect once and resend instead of failing the caller.
-            if ($script:NetRetry) { throw }
-            $script:NetRetry = $true
-            try {
-                try { $script:NetClient.Close() } catch { }
-                $script:NetStream = $null
-                $script:NetClient = $null
-                $script:Board     = $null
-                $oldVia = $script:BoardVia
-                $script:BoardVia = 'net'
-                $reconnected = Get-BoardLink          # re-probes the identity on the new socket
-                $script:BoardVia = $oldVia
-                if (-not $reconnected -or -not $script:NetStream) { throw }
-                $script:NetStream.Write($bytes, 0, $bytes.Length)
-                $script:NetStream.Flush()
-            } finally { $script:NetRetry = $false }
-        }
+        $script:NetStream.Write($bytes, 0, $bytes.Length)
+        $script:NetStream.Flush()
     } else {
         $script:Board.DiscardInBuffer()
         $script:Board.Write($bytes, 0, $bytes.Length)
@@ -385,10 +497,12 @@ function Get-DecodedRows([string]$region, [byte[]]$buf) {
 function Get-LiveRows {
     $b800 = Read-Block 0x00800
     $b810 = Read-Block 0x00810
+    $b820 = Read-Block 0x00820        # DEF1 lives at 0x00822, just past the 0x810 block
     # definitions use absolute addresses (0x00800...), so the buffer is indexed the same way
-    $buf = New-Object byte[] 0x0820
+    $buf = New-Object byte[] 0x0830
     if ($null -ne $b800) { [Array]::Copy($b800, 0, $buf, 0x800, 16) }
     if ($null -ne $b810) { [Array]::Copy($b810, 0, $buf, 0x810, 16) }
+    if ($null -ne $b820) { [Array]::Copy($b820, 0, $buf, 0x820, 16) }
 
     $rows = @()
     foreach ($name in @('DEFAUT', 'POS', 'POSPV', 'SECU', 'MOUVE1', 'MOUVE', 'VITESSE', 'ECRANS', 'CPUMAX', 'CPUFREQ')) {
@@ -398,15 +512,21 @@ function Get-LiveRows {
             break
         }
     }
-    foreach ($def in $script:Defs) {
-        if ($def.Name -ne 'DEFAUT') { continue }
-        $code = Get-RawValue $def $buf
-        if ($null -ne $code) {
-            $text = Get-EnumText '@DEFAUT' ([int]$code)
-            if (-not $text) { $text = Get-EnumText 'Defaut' ([int]$code) }
-            if ($text) { $rows += ,@('fault in words', $text, '', '') }
+    # fault words: DEFAUT and DEF1 are bitmaps, so a row per active code (docs §3)
+    foreach ($fname in @('DEFAUT', 'DEF1')) {
+        foreach ($def in $script:Defs) {
+            if ($def.Name -ne $fname) { continue }
+            $words = Get-FaultWords $def $buf
+            $label = 'fault ' + $fname + ' ' + ('0x{0:X5}' -f $def.Addr)
+            if ($null -eq (Get-RawValue $def $buf)) { break }
+            if ($words.Count -eq 0) {
+                $rows += ,@($label, 'no fault', (Format-Raw $def $buf), '')
+            }
+            else {
+                foreach ($w in $words) { $rows += ,@($label, $w, (Format-Raw $def $buf), '') }
+            }
+            break
         }
-        break
     }
     return $rows
 }
@@ -573,7 +693,7 @@ function Get-BoardLink {
             $id = Get-Identity
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
             $script:Board = $null
-            $script:BoardErr = 'no answer on ' + $script:Dongle + ' bridge - check the dongle UART wiring (pads 21/22 = GPIO13/14) and that the board is powered'
+            $script:BoardErr = 'no answer on ' + $script:Dongle + ' bridge - check the dongle UART wiring (pads 36/37)'
             return $false
         } catch {
             $script:Board = $null
@@ -588,15 +708,7 @@ function Get-BoardLink {
         try {
             $client = New-Object System.Net.Sockets.TcpClient
             $client.NoDelay = $true          # small request/reply frames: do not wait for ACKs
-            # bounded connect: TcpClient.Connect blocks ~20 s on an unreachable address, which made
-            # every write hang for the whole curl timeout
-            $ar = $client.BeginConnect($script:NetIp, $script:NetPort, $null, $null)
-            if (-not $ar.AsyncWaitHandle.WaitOne(3000)) {
-                try { $client.Close() } catch { }
-                $script:BoardErr = 'no TCP answer from the dongle at ' + $script:NetIp + ':' + $script:NetPort + ' (3 s) - is it powered and on WiFi?'
-                return $false
-            }
-            $client.EndConnect($ar)
+            $client.Connect($script:NetIp, $script:NetPort)
             $script:NetClient = $client
             $script:NetStream = $client.GetStream()
             $script:NetStream.ReadTimeout = 1500
@@ -605,15 +717,11 @@ function Get-BoardLink {
             # let the dongle take its UART and settle before the first frame: the first request
             # is otherwise lost while the TCP server opens the bridge, which looked like a
             # failed read
-            # The dongle needs a moment after a fresh TCP session: it has to take the UART and
-            # start its bridge. Give it up to ~2.5 s in small steps instead of one retry, so a
-            # server started straight onto the WiFi transport comes up without pressing anything.
-            $id = ''
-            for ($try = 1; $try -le 5; $try++) {
-                Start-Sleep -Milliseconds 500
-                $id = Get-Identity
-                if ($id) { break }
-            }
+            Start-Sleep -Milliseconds 400
+            $id = Get-Identity
+            if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
+            Start-Sleep -Milliseconds 500
+            $id = Get-Identity                    # one retry before giving up
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
             Close-Board
             $script:BoardErr = 'no answer on ' + $script:BoardName
@@ -622,15 +730,7 @@ function Get-BoardLink {
             $script:Board = $null
             $script:NetStream = $null
             $script:NetClient = $null
-            $m = ($_.Exception.Message.Split("`n")[0])
-            if ($m -match 'aborted by the software|transport connection|forcibly closed|broken pipe') {
-                # The dongle accepted the TCP connection and then dropped it on the first write:
-                # its UART bridge has nothing behind it (serial link to the board missing) or the
-                # USB side has taken the UART over.
-                $script:BoardErr = 'the dongle at ' + $script:NetIp + ':' + $script:NetPort + ' accepted the connection then dropped it: its UART bridge has no board behind it. Reconnect the serial link to the iCAN board (or plug the USB cable back in).'
-            } else {
-                $script:BoardErr = 'wifi link ' + $script:NetIp + ':' + $script:NetPort + ' failed (' + $m + ') - is the dongle powered and joined to the WiFi?'
-            }
+            $script:BoardErr = 'wifi link: ' + $_.Exception.Message
             return $false
         }
     }
@@ -673,6 +773,215 @@ function Load-Cache([string]$path, [int]$len) {
 }
 
 # ---------------------------------------------------------------------------
+# LCD menu (rebuilt from the firmware image by tools\fw-menu.ps1)
+#
+# The menu wording is NOT on the wire (docs\ican-firmware.md §2.1): the board keeps it in
+# flash and the serial protocol only exposes RAM. So the structure is loaded from the JSON
+# that fw-menu.ps1 builds, and only the *values* are read live from the snapshots below --
+# no extra serial traffic, so opening the tab stays instant even on the WiFi transport.
+# ---------------------------------------------------------------------------
+
+function Get-MenuDoc {
+    if ($null -ne $script:MenuDoc) { return $script:MenuDoc }
+    $p = Join-Path $script:OutDir 'ican-menu.json'
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    try {
+        $script:MenuDoc   = [System.IO.File]::ReadAllText($p) | ConvertFrom-Json
+        $script:MenuDocAt = (Get-Item -LiteralPath $p).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+    } catch {
+        $script:MenuDoc = $null
+        return $null
+    }
+    return $script:MenuDoc
+}
+
+function Get-LangInfo {
+    # LANGUE at 0x0003D selects the wording table: 000 = FRANCAIS, 001 = ANGLAIS,
+    # 002..008 = ALLEMAND / POLONAIS / NEERLANDAIS / ESPAGNOL / ITALIEN / PORTUGAIS / ROUMAIN.
+    # The board's display and its fault table follow this value; our text files only carry
+    # the FRENCH fault table (visupc.vpc [@Defaut] - iCan.vpc defines none) and the ENGLISH
+    # label pool extracted from the firmware image.
+    $def = $null
+    foreach ($d in $script:Defs) { if ($d.Name -eq 'LANGUE') { $def = $d; break } }
+    $code = -1
+    if ($null -ne $def -and $null -ne $script:ParamsBuf) {
+        $r = Read-Field $script:ParamsBuf $def.Addr $def.Bits
+        if ($null -ne $r) { $code = [int]$r }
+    }
+    $name = ''
+    if ($code -ge 0) { $name = Get-EnumText 'LANGUE' $code }
+    return [pscustomobject]@{ code = $code; name = $name; addr = '0x0003D' }
+}
+
+function Get-ActiveFaults {
+    # every active code of DEFAUT (0x00800) and DEF1 (0x00822), from the snapshot
+    $out = @()
+    foreach ($fname in @('DEFAUT', 'DEF1')) {
+        foreach ($def in $script:Defs) {
+            if ($def.Name -ne $fname) { continue }
+            if ($null -ne $script:VarsBuf) {
+                foreach ($w in (Get-FaultWords $def $script:VarsBuf $script:UiLang)) {
+                    $out += ,@($fname, ('0x{0:X5}' -f $def.Addr), $w)
+                }
+            }
+            break
+        }
+    }
+    return ,$out
+}
+
+function Format-PackedDateTime([int64]$v) {
+    # the packed 32-bit date/time of docs\ican-parameter-map.md §8.5:
+    # minute 0-5, hour 6-10, day 11-15, month 16-19, year 20-31
+    if ($v -le 0) { return '' }
+    $min  = [int]($v -band 0x3F)
+    $hour = [int](($v -shr 6) -band 0x1F)
+    $day  = [int](($v -shr 11) -band 0x1F)
+    $mon  = [int](($v -shr 16) -band 0x0F)
+    $year = [int](($v -shr 20) -band 0xFFF)
+    if ($year -lt 1990 -or $year -gt 2100 -or $mon -lt 1 -or $mon -gt 12 -or $day -lt 1 -or $day -gt 31) { return '' }
+    return ('{0:0000}-{1:00}-{2:00} {3:00}:{4:00}' -f $year, $mon, $day, $hour, $min)
+}
+
+function Get-FaultLog([string]$lang = '') {
+    # the board keeps the last 10 faults in the *parameter* page, 12 bytes each at 0x300+12n:
+    #   +0 CODE  7 bits, @DEFAUT bitmap      +1 POSITION 6 bits
+    #   +2 INFO 16 bits                      +4 DATEHEURE 32 bits (packed, see above)
+    #   +8 ALTITUDE 32 bits, 3 decimals, m
+    $rows = @()
+    if ($null -eq $script:ParamsBuf) { return ,$rows }
+    if ($script:DefByName.Count -eq 0) {
+        foreach ($d in $script:Defs) { if (-not $script:DefByName.ContainsKey($d.Name)) { $script:DefByName[$d.Name] = $d } }
+    }
+    for ($n = 0; $n -lt 10; $n++) {
+        $cd = $script:DefByName[('D{0}CODE' -f $n)]
+        $dd = $script:DefByName[('D{0}DATEHEURE' -f $n)]
+        if ($null -eq $cd -or $null -eq $dd) { continue }
+        $codeRaw = Read-Field $script:ParamsBuf $cd.Addr $cd.Bits
+        $whenRaw = Read-Field $script:ParamsBuf $dd.Addr $dd.Bits
+        if ($null -eq $codeRaw -or $null -eq $whenRaw) { continue }
+        if ([int64]$whenRaw -le 0) { continue }                      # empty slot
+        $words = Get-FaultWords $cd $script:ParamsBuf $lang
+        $pos = 0
+        $pd = $script:DefByName[('D{0}POSITION' -f $n)]
+        if ($null -ne $pd) {
+            $p = Read-Field $script:ParamsBuf $pd.Addr $pd.Bits
+            if ($null -ne $p) { $pos = [int]$p }
+        }
+        $alt = ''
+        $ad = $script:DefByName[('D{0}ALTITUDE' -f $n)]
+        if ($null -ne $ad) { $alt = Format-Value $ad $script:ParamsBuf }
+        $wordArr = @()
+        foreach ($w in $words) { $wordArr += $w }
+        $rows += ,([pscustomobject]@{
+            n     = $n
+            code  = [int64]$codeRaw
+            when  = (Format-PackedDateTime ([int64]$whenRaw))
+            pos   = $pos
+            alt   = $alt
+            words = $wordArr
+        })
+    }
+    return ,$rows
+}
+
+function Get-MenuRows {
+    $doc = Get-MenuDoc
+    if ($null -eq $doc) { return $null }
+
+    if ($script:DefByName.Count -eq 0) {
+        foreach ($d in $script:Defs) {
+            if (-not $script:DefByName.ContainsKey($d.Name)) { $script:DefByName[$d.Name] = $d }
+        }
+    }
+
+    $rows = @()
+    foreach ($s in $doc.sections) {
+        foreach ($it in $s.items) {
+            $value = ''
+            $raw   = ''
+            $def   = $null
+            if ($it.pname) { $def = $script:DefByName[[string]$it.pname] }
+            if ($null -ne $def) {
+                $buf = $null
+                if ($def.Region -eq 'Parametres') { $buf = $script:ParamsBuf } else { $buf = $script:VarsBuf }
+                if ($null -ne $buf) {
+                    $v = Read-Field $buf $def.Addr $def.Bits
+                    if ($null -ne $v) {
+                        $raw = ('0x{0:X}' -f [int64]$v)
+                        if ($it.kind -eq 'flag') {
+                            $bitVal = (([int64]$v -shr [int]$it.bit) -band 1)
+                            if ($bitVal -eq 1) { $value = 'ON' } else { $value = 'off' }
+                        }
+                        else {
+                            $value = Format-Value $def $buf
+                        }
+                    }
+                }
+            }
+
+            $candText = ''
+            if ($it.cand) { $candText = (@($it.cand | ForEach-Object { $_.text }) -join ' / ') }
+            $manual = Get-ManualDesc ([string]$it.label) ([string]$it.name) ([string]$it.flags)
+
+            # translated label and option words (FR is the fallback: the vendor wording)
+            $tlabel = T 'label' ([string]$it.label) ([string]$it.label)
+            $topts  = [string]$it.opts
+            if ($topts -and ($script:UiLang -eq 'FA' -or $script:UiLang -eq 'EN')) {
+                $tblName = ([string]$it.enum).TrimStart('@')
+                $parts = @()
+                foreach ($part in ($topts -split '\s*\|\s*')) {
+                    $eq = $part.IndexOf('=')
+                    if ($eq -lt 1) { continue }
+                    $code = $part.Substring(0, $eq).Trim()
+                    $txt  = $part.Substring($eq + 1).Trim()
+                    $parts += ($code + '=' + (T 'option' ($tblName + '.' + $code) $txt))
+                }
+                if ($parts.Count -gt 0) { $topts = ($parts -join ' | ') }
+                # the *current* value too, when it is one of those option words
+                if ($value -and $tblName) {
+                    foreach ($part in ([string]$it.opts -split '\s*\|\s*')) {
+                        $eq = $part.IndexOf('=')
+                        if ($eq -lt 1) { continue }
+                        $code = $part.Substring(0, $eq).Trim()
+                        $txt  = $part.Substring($eq + 1).Trim()
+                        if ($txt -eq $value) {
+                            $value = (T 'option' ($tblName + '.' + $code) $value)
+                            break
+                        }
+                    }
+                }
+            }
+
+            $rows += ,([pscustomobject]@{
+                s     = $s.name
+                ts    = (T 'section' ([string]$s.family) ([string]$s.name))
+                f     = $s.family
+                id    = [int]$it.id
+                label = $it.label
+                tlabel = $tlabel
+                pname = $it.pname
+                addr  = $it.addr
+                kind  = $it.kind
+                bit   = [int]$it.bit
+                bits  = [int]$it.bits
+                unit  = $it.unit
+                limit = $it.limit
+                opts  = $topts
+                flags = $it.flags
+                cand  = $candText
+                desc  = $manual
+                value = $value
+                raw   = $raw
+                write = [int]$it.w
+            })
+        }
+    }
+    return ,$rows
+}
+
+
+# ---------------------------------------------------------------------------
 # tiny HTTP server (no dependencies: TcpListener + hand-rolled responses)
 # ---------------------------------------------------------------------------
 
@@ -680,7 +989,23 @@ $script:ParamsBuf = $null
 $script:VarsBuf   = $null
 
 function Send-Http($stream, [string]$status, [string]$type, [byte[]]$body) {
-    $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+    # Over a tunnel the fragile hop is the workshop PC -> Cloudflare one, and /api/menu alone is
+    # ~90 KB of JSON. Compressing it (when the caller asked for gzip) turns that into ~10 KB, which
+    # is what makes the LCD menu load on a link that drops streams.
+    $extra = ''
+    if ($script:GzipOk -and $body.Length -gt 2048) {
+        try {
+            $ms = New-Object System.IO.MemoryStream
+            $gz = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionMode]::Compress, $true)
+            $gz.Write($body, 0, $body.Length)
+            $gz.Dispose()
+            $body = $ms.ToArray()
+            $ms.Dispose()
+            $extra = "Content-Encoding: gzip`r`nVary: Accept-Encoding`r`n"
+        } catch { $extra = '' }   # fall back to plain: a working page beats a clever one
+    }
+    $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`n$extra" +
+            "Content-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
     $hb = [System.Text.Encoding]::ASCII.GetBytes($head)
     $stream.Write($hb, 0, $hb.Length)
     $stream.Write($body, 0, $body.Length)
@@ -693,7 +1018,9 @@ function Send-Text($stream, [string]$status, [string]$type, [string]$text) {
 
 function Send-Json($stream, $payload) {
     $json = ConvertTo-Json -InputObject $payload -Depth 6 -Compress
-    Send-Text $stream '200 OK' 'application/json' $json
+    # charset matters: without it a client assumes Latin-1 and the Farsi wording comes out
+    # as mojibake (the browser's fetch()/json() guesses UTF-8, but curl and PowerShell do not)
+    Send-Text $stream '200 OK' 'application/json; charset=utf-8' $json
 }
 
 function Read-RequestLine($stream) {
@@ -726,6 +1053,11 @@ function Read-RequestLine($stream) {
     $script:LastHeaders = $hdrs
     $script:LastBody    = $body
     $script:LastMethod  = if ($line -match '^([A-Z]+)\s') { $matches[1] } else { 'GET' }
+    # who is asking: a browser on this PC (no proxy headers) or the outside world through the
+    # tunnel / the cPanel proxy (X-Forwarded-*, or Cloudflare's CF-Connecting-IP)?
+    $script:GzipOk = [bool]($hdrs['accept-encoding'] -match 'gzip')
+    $script:ViaWeb = [bool]($WebMode -or $hdrs['x-forwarded-proto'] -or $hdrs['x-forwarded-host'] -or
+                             $hdrs['cf-connecting-ip'] -or $hdrs['cf-ray'])
     return $line
 }
 
@@ -754,38 +1086,14 @@ function Get-LoginPage([string]$err) {
         border-radius:6px;cursor:pointer;font-size:14px}
  .err{color:#ffb4b4;font-size:12px;min-height:16px;margin-top:10px}
 </style></head><body>
-<form method="post" action="/login" id="lf">
+<form method="post" action="/login">
   <h1>Cognika iCAN</h1>
   <div class="sub">remote access to the dongle GUI</div>
-  <label>User</label><input id="lu" name="u" autocomplete="username" autofocus>
-  <label>Password</label><input id="lp" name="p" type="password" autocomplete="current-password">
+  <label>User</label><input name="u" autocomplete="username" autofocus>
+  <label>Password</label><input name="p" type="password" autocomplete="current-password">
   <button type="submit">Sign in</button>
-  <div class="err" id="lerr">{{ERR}}</div>
-</form>
-<script>
-// Submit with retries: over a tunnel the POST can land in a reconnect window and Cloudflare
-// would show a 502 page instead of letting us try again a second later.
-document.getElementById('lf').addEventListener('submit', async function(ev){
-  ev.preventDefault();
-  var u = document.getElementById('lu').value, p = document.getElementById('lp').value;
-  var msg = document.getElementById('lerr');
-  for (var a = 0; a < 6; a++) {
-    try {
-      var r = await fetch('/login', { method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'u=' + encodeURIComponent(u) + '&p=' + encodeURIComponent(p) });
-      if (r.status !== 200) { throw new Error('http ' + r.status); }
-      var t = await r.text();
-      if (t.indexOf('type="password"') >= 0) { msg.textContent = 'wrong user or password'; return; }
-      location.href = '/'; return;              // cookie set, open the GUI
-    } catch (e) {
-      msg.textContent = 'link lost - retry ' + (a + 1) + '/5 ...';
-      await new Promise(function(res){ setTimeout(res, 2000); });
-    }
-  }
-  msg.textContent = 'cannot reach the server - press Sign in again';
-});
-</script></body></html>
+  <div class="err">{{ERR}}</div>
+</form></body></html>
 '@
     return $html.Replace('{{ERR}}', $err)
 }
@@ -831,14 +1139,34 @@ function Invoke-Route($stream, [string]$requestLine) {
     if ($path -eq '/favicon.ico') { Send-Text $stream '204 No Content' 'text/plain' ''; return }
 
     switch ($path) {
-        '/' { Send-Text $stream '200 OK' 'text/html; charset=utf-8' $script:Html; return }
+        '/' {
+            $html = $script:Html
+            if ($script:ViaWeb) {
+                # tell the page it is behind a proxy: it then keeps the link warm and is more
+                # patient with retries (the tunnel drops idle streams and the next call waits)
+                $html = $html.Replace('<head><meta charset="utf-8">',
+                                      '<head><meta charset="utf-8"><script>window.ICAN_WEB=1;</script>')
+            }
+            Send-Text $stream '200 OK' 'text/html; charset=utf-8' $html; return
+        }
+
+        '/api/health' {
+            # tiny answer: the page's keep-alive uses it, and /gui/__ping can use it too.
+            # No serial traffic, so it is always fast even while the board is busy.
+            Send-Json $stream @{
+                ok    = $true
+                when  = (Get-Date).ToString('HH:mm:ss')
+                web   = $script:ViaWeb
+                gzip  = $script:GzipOk
+                ident = $script:Identity
+            }
+            return
+        }
 
         '/login' {
-            # a real form, so nobody ever sees the browser's credential dialog.
-            # GET with ?u=..&p=.. is also accepted: handy for a bookmark or a quick test
-            # (e.g. http://127.0.0.1:8088/login?u=ican&p=mehdi).
-            $u = ''; $pw = ''
+            # a real form, so nobody ever sees the browser's credential dialog
             if ($script:LastMethod -eq 'POST') {
+                $u = ''; $pw = ''
                 foreach ($kv in ($script:LastBody -split '&')) {
                     $i = $kv.IndexOf('=')
                     if ($i -lt 1) { continue }
@@ -846,11 +1174,6 @@ function Invoke-Route($stream, [string]$requestLine) {
                     $v = [Uri]::UnescapeDataString(($kv.Substring($i + 1) -replace '\+', ' '))
                     if ($k -eq 'u') { $u = $v } elseif ($k -eq 'p') { $pw = $v }
                 }
-            } elseif ($query -match 'u=([^&]*).*?p=([^&]*)') {
-                $u  = [Uri]::UnescapeDataString($matches[1])
-                $pw = [Uri]::UnescapeDataString($matches[2])
-            }
-            if ($u -ne '' -or $pw -ne '') {
                 if ($u -ceq $script:AuthUser -and $pw -ceq $script:AuthPass) {
                     $tok = [guid]::NewGuid().ToString('N')
                     $script:Sess[$tok] = (Get-Date).AddHours(12)
@@ -858,7 +1181,7 @@ function Invoke-Route($stream, [string]$requestLine) {
                     if ($script:LastHeaders['x-forwarded-proto'] -eq 'https') { $secure = '; Secure' }
                     Send-Redirect $stream '/' ("Set-Cookie: ican=$tok; Path=/; HttpOnly; SameSite=Lax" + $secure + "`r`n")
                 } else {
-                    Send-Text $stream '200 OK' 'text/html; charset=utf-8' (Get-LoginPage ('wrong user or password (got user "' + $u + '")'))
+                    Send-Text $stream '200 OK' 'text/html; charset=utf-8' (Get-LoginPage 'wrong user or password')
                 }
             } else {
                 Send-Text $stream '200 OK' 'text/html; charset=utf-8' (Get-LoginPage '')
@@ -1073,13 +1396,6 @@ function Invoke-Route($stream, [string]$requestLine) {
             # data a moment later.
             $cached = $false
             $refresh = ($query -match 'refresh=1')
-            if (-not $refresh -and $null -ne $script:ParamsBuf) {
-                # Serve what we already hold WITHOUT probing the board. Probing costs seconds when
-                # the link is broken (connect attempt + identity timeout) and that stall was
-                # showing up as a slow page even though nothing needed the board.
-                Send-Json $stream @{ rows = (Get-DecodedRows 'Parametres' $script:ParamsBuf); bad = $script:ParamsBad; cached = $true; when = $script:ParamsWhen }
-                return
-            }
             if (Get-BoardLink) {
                 if ($refresh -or $null -eq $script:ParamsBuf) {
                     $r = Read-Page 0x000 0x400 'Parametres'
@@ -1102,25 +1418,18 @@ function Invoke-Route($stream, [string]$requestLine) {
         }
 
         '/api/vars' {
-            # Never force a live read here. 320 blocks take ~25 s, and this server handles ONE
-            # connection at a time: that read blocked the parameters request long enough for the
-            # tunnel to answer 502, which is exactly the "variables loaded, parameters read failed"
-            # symptom. Serve the snapshot; refresh only when the page explicitly asks (refresh=1).
+            # tens of blocks is too slow to do on every poll, so the page caches; but a
+            # buffer that came from the snapshot file must be replaced by a live read once the
+            # serial link exists, otherwise the page silently shows stale values.
             $didRead = $false
-            if (($query -notmatch 'refresh=1') -and $null -ne $script:VarsBuf) {
-                Send-Json $stream @{ rows = (Get-DecodedRows 'Variables' $script:VarsBuf); bad = $script:VarsBad; cached = $true; when = $script:VarsWhen }
-                return
-            }
             if (Get-BoardLink) {
-                if ($null -eq $script:VarsBuf -or $query -match 'refresh=1') {
+                if ($null -eq $script:VarsBuf -or $script:VarsFromDisk -or $query -match 'refresh=1') {
                     $r = Read-Page 0x800 0x1400 'Variables'
                     $script:VarsBuf = $r.Buffer
                     $script:VarsBad = $r.Bad
                     $script:VarsFromDisk = $false
                     if ($r.Bad -eq 0) { $script:VarsWhen = Save-Cache $script:VarsCache $script:VarsBuf }
                     $didRead = $true
-                } elseif ($script:VarsFromDisk) {
-                    $script:VarsFromDisk = $false      # now held in memory; the file was only the seed
                 }
             } else {
                 if ($null -eq $script:VarsBuf) {
@@ -1140,6 +1449,34 @@ function Invoke-Route($stream, [string]$requestLine) {
             $lines = Drain-Can
             Update-CanIds
             Send-Json $stream @{ total = $script:CanTotal; lines = $lines; ids = $script:CanIds.Count }
+            return
+        }
+
+        '/api/menu' {
+            # structure from the firmware image, values from the snapshots already in memory.
+            # lang=FR|EN|FA picks the wording language of the fault codes (EN and FA are our
+            # translations; the board itself only knows the nine languages of [@LANGUE]).
+            if ($query -match 'lang=(FR|EN|FA)') { $script:UiLang = $matches[1] }
+            $doc = Get-MenuDoc
+            if ($null -eq $doc) {
+                Send-Json $stream @{ error = 'menu not built yet - run: powershell -File tools\fw-menu.ps1' }
+                return
+            }
+            $rows = Get-MenuRows
+            $pool = @()
+            foreach ($p in $doc.textPool) { $pool += ,@($p.at, $p.kind, $p.text) }
+            Send-Json $stream @{
+                when     = $script:MenuDocAt
+                counts   = $doc.counts
+                source   = $doc.source
+                lang     = (Get-LangInfo)
+                uiLang   = $script:UiLang
+                ui       = @{ max = (T 'ui' 'max' 'max'); flagof = (T 'ui' 'flag of' 'flag of'); nofault = (T 'ui' 'no fault' 'no fault') }
+                faults   = (Get-ActiveFaults)
+                faultLog = (Get-FaultLog $script:UiLang)
+                rows     = $rows
+                pool     = $pool
+            }
             return
         }
 
@@ -1170,6 +1507,11 @@ $script:Html = @'
  #msg{color:#8fb8ff;font-size:12px}
  input[type=search]{background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px;padding:6px 8px;width:220px}
  .fault td{color:#ffb4b4}
+ .sect td{background:#20262e;color:#9fc7ff;font-weight:600}
+ .bit{padding-left:24px !important;color:#c9d6e2}
+ .dim{color:#8fa3b8;white-space:normal}
+ .faultword{color:#ffb4b4;font-family:Consolas,monospace;font-size:12px}
+ .man{color:#c9d6e2;white-space:normal;max-width:460px}
  .wrap{max-height:calc(100vh - 190px);overflow:auto}
 </style></head><body>
 <header>
@@ -1186,8 +1528,12 @@ $script:Html = @'
   <button id="t2" onclick="tab(2)">Live</button>
   <button id="t3" onclick="tab(3)">CAN bus</button>
   <button id="t4" onclick="tab(4)">CAN live</button>
-  <input type="search" id="filter" placeholder="filter name or address" oninput="filterRows()">
+  <button id="t5" onclick="tab(5)">Menu (LCD)</button>
+  <input type="search" id="filter" name="ican-filter" placeholder="filter name or address" oninput="doFilter()"
+         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+         data-lpignore="true" data-1p-ignore="true" data-bwignore="true" aria-autocomplete="none">
   <button class="ghost" onclick="loadParams(true)">Reload parameters</button>
+  <button class="ghost" onclick="loadMenu()">Reload menu</button>
   <button class="ghost" onclick="loadVars(true)">Reload variables</button>
   <button class="ghost" onclick="connectSerial()">Connect serial</button>
   <button class="ghost" onclick="fetch('/api/connect?via=dongle').then(r=>r.json()).then(d=>{setMsg(d.ok?('board '+d.identity+' via dongle '+d.port):('dongle: '+d.error));status()})">Connect via dongle</button>
@@ -1195,6 +1541,13 @@ $script:Html = @'
   <button class="ghost" onclick="fetch('/api/connect?via=net').then(r=>r.json()).then(d=>{setMsg(d.ok?('board '+d.identity+' over WiFi'):('wifi link: '+d.error));status()})">Use WiFi link</button>
   <button class="ghost" onclick="disconnectSerial()">Serial off</button>
   <button class="ghost" onclick="location.href='/logout'">Sign out</button>
+  <span class="dim" id="langtxt" style="margin-left:auto">language -</span>
+  <button class="ghost" id="langFR" onclick="setLang(0)" title="set LANGUE 0x0003D = 0 (FRANCAIS)">FR</button>
+  <button class="ghost" id="langEN" onclick="setLang(1)" title="set LANGUE 0x0003D = 1 (ANGLAIS)">EN</button>
+  <span class="dim" style="margin-left:10px">wording</span>
+  <button class="ghost" id="wfFR" onclick="setUiLang('FR')" title="fault wording in French (vendor table)">FR</button>
+  <button class="ghost" id="wfEN" onclick="setUiLang('EN')" title="fault wording in English (our translation)">EN</button>
+  <button class="ghost" id="wfFA" onclick="setUiLang('FA')" title="fault wording in Farsi (our translation - the board's own display cannot show it)">FA</button>
 </nav>
 <main>
   <div id="p0" class="wrap"><table><thead><tr><th>Addr</th><th>Name</th><th>Bits</th><th>Raw</th><th>Value</th><th>Unit</th><th>Note</th></tr></thead><tbody id="b0"></tbody></table></div>
@@ -1202,33 +1555,49 @@ $script:Html = @'
   <div id="p2" class="wrap" style="display:none"><table><thead><tr><th>Field</th><th>Value</th><th>Raw</th><th></th></tr></thead><tbody id="b2"></tbody></table></div>
   <div id="p3" class="wrap" style="display:none"><table><thead><tr><th>CAN frames from the dongle</th></tr></thead><tbody id="b3"></tbody></table></div>
   <div id="p4" class="wrap" style="display:none"><table><thead><tr><th>ID</th><th>DLC</th><th>Frames</th><th>Distinct payloads</th><th>Last payload</th><th>Changed</th></tr></thead><tbody id="b4"></tbody></table></div>
+  <div id="p5" class="wrap" style="display:none">
+    <div id="mnote" class="dim" style="margin-bottom:8px"></div>
+    <div id="mfaults" style="margin-bottom:10px;font-size:13px"></div>
+    <div id="mfaultlog" style="margin-bottom:12px;font-size:13px"></div>
+    <table><thead><tr><th>Item</th><th>Addr</th><th>Value</th><th>LCD text / manual description</th><th>Options / flags</th></tr></thead><tbody id="b5"></tbody></table>
+    <details style="margin-top:16px">
+      <summary class="dim" style="cursor:pointer">Wording pool from the firmware image (4.23) - the filter box searches this list too</summary>
+      <table style="margin-top:8px"><thead><tr><th>offset</th><th>kind</th><th>text</th></tr></thead><tbody id="mpool"></tbody></table>
+    </details>
+  </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
+// set by the server when the page is reached through the tunnel / cPanel proxy (window.ICAN_WEB)
+const WEB = !!window.ICAN_WEB;
 let cur=0, liveTimer=null, canTimer=null, idsTimer=null;
 function tab(n){
   cur=n;
-  for(let i=0;i<5;i++){ $('p'+i).style.display=(i===n?'':'none'); $('t'+i).className=(i===n?'active':''); }
+  for(let i=0;i<6;i++){ $('p'+i).style.display=(i===n?'':'none'); $('t'+i).className=(i===n?'active':''); }
   if(n===2){ loadLive(); if(!liveTimer) liveTimer=setInterval(loadLive,1000); } else if(liveTimer){ clearInterval(liveTimer); liveTimer=null; }
   if(n===3){ loadCan(); if(!canTimer) canTimer=setInterval(loadCan,1000); } else if(canTimer){ clearInterval(canTimer); canTimer=null; }
   if(n===4){ loadCanIds(); if(!idsTimer) idsTimer=setInterval(loadCanIds,1000); } else if(idsTimer){ clearInterval(idsTimer); idsTimer=null; }
   if(n===0 && !$('b0').rows.length) loadParams(false);
   if(n===1 && !$('b1').rows.length) loadVars(false);
+  if(n===5 && !$('b5').rows.length) loadMenu();
 }
 async function j(u){
   // The link to the dongle PC drops for seconds at a time (tunnel reconnects, WiFi roam).
   // Six attempts with a 2 s gap covers a typical outage, so a gap no longer looks like
   // "read failed" -- it shows a retry counter and recovers by itself.
-  for(let attempt=0; attempt<6; attempt++){
+  // Over the web (window.ICAN_WEB) the first call after an idle period waits for Cloudflare to
+  // find a live connector (~20 s), so the same loop gets more attempts and a longer gap.
+  const tries = WEB ? 12 : 6, gap = WEB ? 2500 : 2000;
+  for(let attempt=0; attempt<tries; attempt++){
     try{
       const r=await fetch(u,{cache:'no-store'});
       const d=await r.json();
       if(d && d.error==='not signed in'){ location.href='/login'; }
       return d;
     }catch(e){
-      if(attempt>=5) throw e;
-      setMsg('link lost - retry '+(attempt+1)+'/5 ...');
-      await new Promise(res=>setTimeout(res,2000));
+      if(attempt>=tries-1) throw e;
+      setMsg('link lost - retry '+(attempt+1)+'/'+(tries-1)+' ...');
+      await new Promise(res=>setTimeout(res,gap));
     }
   }
 }
@@ -1252,23 +1621,30 @@ function fill(tb, rows, faultMark){
     body.appendChild(tr);
   }
 }
-let pTry=0;
+let pTry=0, pStale=0;
 async function loadParams(force){
   setMsg('reading parameters (64 blocks, ~5 s)');
   try{ const d=await j('/api/params'+(force?'?refresh=1':''));
     if(d.error || !d.rows || !d.rows.length){
-      // the bridge is often still opening right after the server starts:
-      // retry instead of leaving the table empty (an empty table cannot be clicked)
-      if(pTry < 4){ pTry++; setMsg((d.error||'no rows')+' - retry '+pTry+'/4 in 2 s'); setTimeout(function(){ loadParams(force); }, 2000); return; }
+      // the bridge is often still opening right after the server starts (and, through the
+      // tunnel, the first read can fail while the stream is cold): retry instead of leaving
+      // the table empty (an empty table cannot be clicked)
+      if(pTry < (WEB?8:4)){ pTry++; setMsg((d.error||'no rows')+' - retry '+pTry+'/'+(WEB?8:4)+' in '+(WEB?3:2)+' s');
+        setTimeout(function(){ loadParams(force); }, WEB?3000:2000); return; }
       setMsg(d.error||'no parameters'); return;
     }
     pTry = 0;
     fill('b0', d.rows, false);
-    // Serve what we hold and stop there. A live read costs ~4 s and blocks the single-threaded
-    // server, which over a tunnel turned into 502s for every other request. Live values are an
-    // explicit action ("Reload parameters"), not something a page load forces.
-    setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+
-           (d.cached?(' - snapshot from '+d.when+' - press "Reload parameters" for live values'):' - live from the board'));
+    setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+(d.cached?(' - snapshot from '+d.when+' (refreshing)'):' - live from the board'));
+    // the cPanel proxy answers from its last good copy while the tunnel is down for a moment;
+    // say so (instead of letting an old table look live) and try a fresh read once, shortly
+    if(d.stale){
+      setMsg('CACHED copy '+(d.staleAge||0)+' s old - '+d.rows.length+' fields (tunnel busy, refreshing)');
+      if(pStale<3){ pStale++; setTimeout(function(){ loadParams(true); }, 5000); }
+      return;
+    }
+    pStale=0;
+    if(d.cached && !force){ setMsg(d.rows.length+' fields - snapshot '+d.when+', reading live...'); loadParams(true); }
   }catch(e){ setMsg('read failed'); } finally { status(); }
 }
 async function loadVars(force){
@@ -1330,14 +1706,255 @@ function filterRows(){
   if(!body) return;
   for(const tr of body.rows){ tr.style.display=(!q||tr.textContent.toLowerCase().includes(q))?'':'none'; }
 }
-status(); setTimeout(function(){ loadParams(false); }, 1500);
+function doFilter(){ if(cur===5) filterMenu(); else filterRows(); }
+// ---------------------------------------------------------------------------
+// Menu (LCD) -- structure rebuilt from the firmware image (tools\fw-menu.ps1)
+// ---------------------------------------------------------------------------
+function setLang(n){
+  // LANGUE lives at 0x0003D; the board redraws its display in that language immediately.
+  // Our fault wording is the FRENCH table (iCan.vpc defines none, visupc.vpc has it), and the
+  // label pool we extracted from the image is the ENGLISH side -- the note under the table
+  // says which half is which, so nothing is silently mislabelled.
+  setMsg('setting board language to '+(n===0?'FRANCAIS':'ANGLAIS')+' (0x0003D='+n+') ...');
+  fetch('/api/write?name=LANGUE&value='+n).then(r=>r.json()).then(d=>{
+    if(d.ok){ setMsg('board language set to '+(n===0?'FRANCAIS':'ANGLAIS')+' - re-reading'); loadParams(true); loadMenu(); }
+    else { setMsg('language write refused: '+(d.error||'?')); }
+  }).catch(e=>setMsg('language write failed: '+e));
+}
+// ---------------------------------------------------------------------------
+// fault wording language: FR (vendor) | EN | FA (our translations, tools\i18n)
+// ---------------------------------------------------------------------------
+function uiLang(){ try { return localStorage.uiLang || 'FR'; } catch(e){ return 'FR'; } }
+function setUiLang(l){
+  try { localStorage.uiLang = l; } catch(e){}
+  markUiLang(l);
+  setMsg('fault wording in '+(l==='FR'?'French':(l==='EN'?'English':'Farsi')));
+  loadMenu();
+}
+function markUiLang(l){
+  for(const k of ['FR','EN','FA']){ const b=$('wf'+k); if(b) b.className=(k===l)?'':'ghost'; }
+}
+function renderFaultLog(d){
+  const box=$('mfaultlog'); box.innerHTML='';
+  const list=(d.faultLog||[]);
+  const h=document.createElement('div'); h.style.fontWeight='600';
+  h.textContent=list.length? ('Fault log - the last '+list.length+' stored fault(s), D0..D9 at 0x00300 + 12*n:')
+                           : 'Fault log: no stored fault (D0..D9 are empty).';
+  if(!list.length) h.className='dim';
+  box.appendChild(h);
+  if(!list.length) return;
+  const tb=document.createElement('table');
+  const th=document.createElement('thead');
+  th.innerHTML='<tr><th>#</th><th>when</th><th>code</th><th>wording</th><th>level</th><th>altitude</th></tr>';
+  tb.appendChild(th);
+  const body=document.createElement('tbody');
+  for(const e of list){
+    const tr=document.createElement('tr');
+    const cells=[e.n, e.when, e.code, (e.words||[]).join(' | '), e.pos, e.alt];
+    for(let i=0;i<cells.length;i++){
+      const td=document.createElement('td');
+      td.textContent=(cells[i]===null||cells[i]===undefined)?'':cells[i];
+      if(i===2) td.className='mono';
+      if(i===3){ td.className='faultword'; td.setAttribute('dir','auto'); }
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+  tb.appendChild(body); box.appendChild(tb);
+}
+function renderFaults(d){
+  const box=$('mfaults'); box.innerHTML='';
+  const langName=(d.lang && d.lang.name)?d.lang.name:'';
+  if(d.lang && d.lang.code>=0){
+    $('langtxt').textContent='board language: '+langName+' (0x0003D='+d.lang.code+')';
+    $('langFR').className=(d.lang.code===0)?'':'ghost';
+    $('langEN').className=(d.lang.code===1)?'':'ghost';
+  }
+  const wl = d.uiLang || 'FR';
+  const notFrench = !(d.lang && d.lang.code===0);
+  const list=(d.faults||[]);
+  const head=document.createElement('div');
+  head.style.fontWeight='600';
+  if(list.length){
+    head.textContent='Active faults (DEFAUT 0x00800 / DEF1 0x00822), wording: '+wl+':';
+  } else {
+    head.textContent='Active faults: none on DEFAUT 0x00800 / DEF1 0x00822.';
+    head.className='dim';
+  }
+  box.appendChild(head);
+  for(const f of list){
+    const row=document.createElement('div');
+    row.className='faultword';
+    row.setAttribute('dir','auto');
+    row.textContent=f[0]+' @'+f[1]+'   ->   '+f[2];
+    box.appendChild(row);
+  }
+  const note=document.createElement('div');
+  note.className='dim';
+  if(wl==='FA'){
+    note.textContent='Farsi is a page-only language: the board\'s LANGUE table (0x0003D) has no Persian '+
+                     'entry, so its own LCD keeps its language while this page shows Farsi.';
+  } else if(list.length && wl==='FR' && notFrench){
+    note.textContent='The board is set to '+langName+' while this page shows the French vendor table '+
+                     '(visupc.vpc @Defaut). Press EN for our English translation, FA for Farsi.';
+  } else if(list.length && wl==='EN'){
+    note.textContent='English wording = our translation of the French vendor table (tools\\i18n\\ican-faults.csv), '+
+                     'not yet the board\'s own English strings.';
+  }
+  if(note.textContent) box.appendChild(note);
+}
+let menuLoaded=false, uiText={};
+function manualOf(r){
+  // order of preference, and never empty:
+  //   1. the short description harvested from the vendor manual (tools\manual-desc.ps1)
+  //   2. the LCD wording we extracted from the firmware image (candidate)
+  //   3. what the definition itself says: the engineering limit, or "flag of <parent>"
+  if(r.desc) return r.desc;
+  if(r.cand) return 'wording? '+r.cand;
+  if(r.kind==='flag') return (uiText.flagof||'flag of')+' '+(r.pname||'');
+  if(r.limit!==''&&r.limit!==null&&r.limit!==undefined) return (uiText.max||'max')+' '+r.limit+(r.unit?(' '+r.unit):'');
+  return '';
+}
+function detailOf(r){
+  if(r.opts)  return r.opts;
+  if(r.flags) return 'flags: '+r.flags;
+  return '';
+}
+async function loadMenu(){
+  const note=$('mnote');
+  if(note) note.textContent='loading menu...';
+  setMsg('loading the reconstructed menu...');
+  try{
+    const d=await j('/api/menu?lang='+uiLang());
+    if(d.error){ setMsg(d.error); if(note) note.textContent=d.error; return; }
+    uiText=d.ui||{};
+    markUiLang(d.uiLang||uiLang());
+    renderFaults(d);
+    renderFaultLog(d);
+    const body=$('b5'); body.innerHTML='';
+    let sect=null;
+    for(const r of d.rows){
+      if(r.s!==sect){
+        sect=r.s;
+        const h=document.createElement('tr'); h.className='sect';
+        const hd=document.createElement('td'); hd.colSpan=5;
+        const title=(r.ts||r.s);
+        hd.textContent=(r.f && r.f!=='GENERAL')?(title+'   ('+r.f+')'):title;
+        h.setAttribute('dir','auto');
+        h.appendChild(hd); body.appendChild(h);
+      }
+      const tr=document.createElement('tr');
+      const tdL=document.createElement('td');
+      const lbl=(r.tlabel||r.label);
+      if(r.kind==='flag'){ tdL.className='bit'; tdL.textContent='- '+lbl; }
+      else { tdL.textContent=lbl; }
+      if(r.tlabel && r.tlabel!==r.label) tdL.title=r.label;
+      tdL.setAttribute('dir','auto');
+      const tdA=document.createElement('td'); tdA.className='mono'; tdA.textContent=r.addr;
+      const tdV=document.createElement('td');
+      tdV.textContent=(r.value===''?'':(r.value+(r.unit?(' '+r.unit):'')));
+      const tdD=document.createElement('td'); tdD.className='dim'; tdD.textContent=detailOf(r);
+      const tdM=document.createElement('td'); tdM.className='man'; tdM.textContent=manualOf(r);
+      tr.appendChild(tdL); tr.appendChild(tdA); tr.appendChild(tdV); tr.appendChild(tdM); tr.appendChild(tdD);
+      if(r.write && r.value!==''){ tr.style.cursor='pointer'; tr.title='click to write '+r.label;
+        tr.onclick=(function(rr){ return function(){ openWrite(rr.pname||rr.label, rr.addr, rr.raw, rr.value, rr.unit); }; })(r); }
+      body.appendChild(tr);
+    }
+    const pool=$('mpool'); pool.innerHTML='';
+    for(const p of d.pool){
+      const tr=document.createElement('tr');
+      for(const c of p){ const td=document.createElement('td'); td.textContent=c; tr.appendChild(td); }
+      pool.appendChild(tr);
+    }
+    $('mnote').textContent='Menu rebuilt from '+d.source.image+' on '+d.when+' - '+d.counts.items+
+      ' items in '+d.counts.sections+' sections, '+d.counts.poolStrings+' wording strings. '+
+      d.source.note+'. Options come from iCan.vpc (exact); "wording?" entries are candidates only. '+
+      d.source.board+'.';
+    menuLoaded=true;
+    setMsg(d.counts.items+' menu items - values from the '+(d.when?'current snapshot':'board'));
+    doFilter();
+  }catch(e){
+    // never fail silently: an exception here used to leave the tab completely empty
+    const m='menu render failed: '+e.message;
+    setMsg(m);
+    if(note) note.textContent=m+'  (press Ctrl+F5 to reload the page, then "Reload menu")';
+  }
+}
+function filterMenu(){
+  const q=$('filter').value.toLowerCase(), body=$('b5');
+  if(!body) return;
+  let sectRow=null, sectHit=false;
+  const rows=Array.prototype.slice.call(body.rows);
+  for(const tr of rows){
+    if(tr.className==='sect'){ if(sectRow) sectRow.style.display=sectHit?'':'none'; sectRow=tr; sectHit=false; continue; }
+    const hit=(!q||tr.textContent.toLowerCase().includes(q));
+    tr.style.display=hit?'':'none';
+    if(hit) sectHit=true;
+  }
+  if(sectRow) sectRow.style.display=sectHit?'':'none';
+  const pool=$('mpool');
+  if(pool) for(const tr of pool.rows){ tr.style.display=(!q||tr.textContent.toLowerCase().includes(q))?'':'none'; }
+}
+// The filter box is empty by design, but Chrome's password manager sometimes fills it with the
+// saved login for this site (autocomplete="off" is only a hint there). If nothing was typed
+// within a second of load, empty it again -- twice, because Chrome can fill it late.
+(function(){
+  const f=$('filter'); if(!f) return;
+  let typed=false;
+  ['keydown','paste','input','drop'].forEach(function(ev){ f.addEventListener(ev, function(){ typed=true; }, true); });
+  [900, 2600].forEach(function(ms){
+    setTimeout(function(){ if(!typed && f.value!==''){ f.value=''; try{ doFilter(); }catch(e){} } }, ms);
+  });
+})();
+// Web mode: the tunnel is cold until something uses it -- the *first* request after a pause
+// takes ~20 s (and sometimes dies with cloudflared's "error code: 502"), while the request right
+// after it answers in ~1 s. So warm the stream with the tiny /api/health answer before asking
+// for the 18 KB parameter page; otherwise that first read starts cold and the table stays empty.
+async function warm(){
+  for(let i=0;i<16;i++){
+    try{
+      const r=await fetch('/api/health',{cache:'no-store'});
+      const d=await r.json();
+      if(d && d.ok) return true;
+    }catch(e){}
+    setMsg('waiting for the tunnel ('+(i+1)+'/16) ...');
+    await new Promise(res=>setTimeout(res,1500));
+  }
+  return false;
+}
+(async function(){
+  if(WEB){ setMsg('connecting through the tunnel ...'); await warm(); }
+  status();
+  setTimeout(function(){ loadParams(false); }, WEB?300:1500);
+})();
+// Web mode: Cloudflare tears an idle tunnel stream down after a few seconds, and the next
+// request then waits ~20 s for the connector to be found again -- which is what made the page
+// say "link lost" and the LCD menu look empty. A 6 s ping of /api/health (tiny, no serial
+// traffic) keeps the stream warm, so clicking a tab answers immediately.
+if(WEB){
+  setInterval(function(){
+    if(document.hidden) return;
+    fetch('/api/health',{cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(d){ if(d && d.ok && $('ident').textContent==='connecting') status(); })
+      .catch(function(){});
+  }, 6000);
+}
+// deep link: /#menu opens the LCD menu tab straight away (bookmarkable, and it makes the
+// tab testable from a headless browser). #menu-fa / #menu-en / #menu-fr also preselect the
+// wording language, so a link can be shared that already shows the wanted language.
+if(location.hash.indexOf('#menu')===0){
+  // anchored on purpose: a loose /(fa|fr|en)/ match picked up the "en" inside "#menu-fa"
+  const mh=location.hash.match(/^#menu(?:[-_](fr|en|fa))?$/i);
+  if(mh && mh[1]){ try{ localStorage.uiLang=mh[1].toUpperCase(); }catch(e){} }
+  setTimeout(function(){ tab(5); }, 200);
+}
 </script>
 <div id="wpop2" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#000a;align-items:center;justify-content:center;z-index:21">
   <div style="background:#1e2329;border:1px solid #33475e;border-radius:8px;padding:16px;min-width:320px">
     <div id="wpTitle" style="font-weight:600;margin-bottom:6px"></div>
     <div id="wpCur" style="font-size:12px;color:#9fb4c8;margin-bottom:10px"></div>
     <label style="font-size:12px">New value<br>
-      <input id="wpVal" type="text" autocomplete="off" style="width:100%;padding:6px;margin:4px 0 10px;background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px">
+      <input id="wpVal" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" style="width:100%;padding:6px;margin:4px 0 10px;background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px">
     </label>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" onclick="closeW()">Cancel</button>
@@ -1353,7 +1970,7 @@ status(); setTimeout(function(){ loadParams(false); }, 1500);
       <input id="wssid" type="text" autocomplete="off" style="width:100%;padding:6px;margin:4px 0 10px;background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px">
     </label>
     <label style="font-size:12px">Password<br>
-      <input id="wpass" type="password" autocomplete="off" style="width:100%;padding:6px;margin:4px 0 10px;background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px">
+      <input id="wpass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" style="width:100%;padding:6px;margin:4px 0 10px;background:#11151a;border:1px solid #2c343d;color:#e6e6e6;border-radius:6px">
     </label>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" onclick="wifiClose()">Cancel</button>
@@ -1445,6 +2062,12 @@ try { if (localStorage.wifiIp) { var wb0 = document.getElementById('wifi');
 
 $count = Import-Definitions
 Write-Output ('definitions: ' + $count + ' fields, ' + $script:Enums.Count + ' enum tables')
+$i18nCount = Import-FaultI18n
+Write-Output ('fault i18n : ' + $i18nCount + ' codes in FR/EN/FA (tools\i18n\ican-faults.csv)')
+$descCount = Import-ManualDesc
+Write-Output ('manual txt : ' + $descCount + ' short descriptions (out\ican-manual-desc.csv)')
+$menuI18nCount = Import-MenuI18n
+Write-Output ('menu i18n  : ' + $menuI18nCount + ' texts FR/EN/FA (tools\menu-i18n.ps1)')
 
 # last snapshots, so the tables still work without the serial cable
 $script:ParamsBuf = Load-Cache $script:ParamsCache 0x400
@@ -1462,7 +2085,7 @@ if (Test-Path -LiteralPath $wifiFile) {
 }
 if ($script:NetIp) { Write-Output ('dongle wifi  : ' + $script:NetIp + ':8089 (params) / :8090 (CAN)') }
 
-if ($script:BoardPort -or $script:BoardVia -eq 'dongle' -or $script:BoardVia -eq 'net') {
+if ($script:BoardPort -or $script:BoardVia -eq 'dongle') {
     if (Get-BoardLink) { Write-Output ('board on ' + $script:BoardName + ' : ' + $script:Identity) }
     else { Write-Output ('board unavailable: ' + $script:BoardErr) }
 } else {
@@ -1472,7 +2095,7 @@ if ($script:BoardPort -or $script:BoardVia -eq 'dongle' -or $script:BoardVia -eq
 if (-not $NoDongle) {
     Open-Dongle $Dongle
     if ($script:DongleSp) { Write-Output ('dongle open on ' + $Dongle + ' (100 kbit/s)') }
-    else { Write-Output ('dongle not available on ' + $Dongle + ' - CAN still works over WiFi (SLCAN tcp ' + $script:NetIp + ':8090) if that address is reachable') }
+    else { Write-Output 'dongle not available - the CAN tabs will stay empty' }
 }
 
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $HttpPort)

@@ -69,6 +69,36 @@ interface must (a) mask to `BITS` and (b) list **every** set bit (several faults
 active at once). Small non-bitmap enums (`CAPTEUR`, `TRACTION`, `PROCEDURE`, …) are plain
 3-digit decimal codes (`003` = `BANDE`).
 
+The two bitmap fields are `DEFAUT` (`0x00800`) and `DEF1` (`0x00822`), both 7 bits; a real
+board reading `0x18` on both means codes **008** (`SUSPENSION DEPART.`) **and 016**
+(`FIN DE COURSE EN REVISION (FREV)`). `tools\icangui-web.ps1` (`Get-FaultWords`) and the
+**Menu (LCD)** tab decode them this way, one row per active code.
+
+**Where the words come from matters.** `iCan.vpc` *references* `@DEFAUT` but **defines no
+such table**; the only complete fault wording in this repo is the master
+`visupc.vpc [@Defaut]` — **101 French entries**, which is what `out\visupc-enums.csv`
+holds. The **English** sentences for the same codes live only inside the firmware image
+(`out\ican-fw-menutext.csv`, pool `0x03A481`/`0x03AE76`) and are not mapped to codes yet.
+`LANGUE` (`0x0003D`) selects which table the board itself shows.
+
+### 3.1 The last ten faults: `D0…D9` at `0x00300 + 12·n`
+
+The parameter page carries a **fault history**, ten entries of five fields each:
+
+| offset | field | bits | notes |
+|---|---|---|---|
+| `+0` | `DnCODE` | 7 | same `@DEFAUT` bitmap as `DEFAUT` |
+| `+1` | `DnPOSITION` | 6 | level at which it happened |
+| `+2` | `DnINFO` | 16 | bit list (`DIX,HUIT,SIX,ZAR,ZPV,ZPO,GV,MO,MVT,PARBANDE`) |
+| `+4` | `DnDATEHEURTE` | 32 | packed: min 0-5, hour 6-10, day 11-15, month 16-19, year 20-31 |
+| `+8` | `DnALTITUDE` | 32 | `###.###m` |
+
+Cross-checked against a real dump (`board_param\ICAN\…\seydani 1door.par`): `D0DATEHEURE =
+7DF762CA` decodes to **2015-07-12 11:10**, and the same dump stores the codes as plain
+decimals when several bits are set (`024` = 8+16) and as the decoded sentence when only one
+is. `tools\icangui-web.ps1` (`Get-FaultLog`) shows the ten entries with wording in FR, EN or
+FA.
+
 Scope of the table: `[@Defaut]` holds **101 entries, `001`–`108`**. Only weights ≤ `064` are
 reachable from the 7-bit `DEFAUT` / `DEF1` fields; the higher codes must belong to another
 fault word — the 32-bit `Fault` at `0x008C8` (reads `0x7FFF0003`). That mapping is **not yet

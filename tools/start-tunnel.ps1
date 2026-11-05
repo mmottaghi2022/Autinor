@@ -25,8 +25,11 @@ param(
     [switch] $Replace,                         # stop an existing (unprotected) local GUI instead of refusing
     [string] $Protocol   = 'http2',            # http2 = TCP/443, works when UDP 7844 (QUIC) is blocked
     [string] $EdgeIp     = '4',                # force IPv4 to the edge: a broken IPv6 path drops http2 streams every ~2 min
-    [int]    $HaConnections = 2,               # parallel connectors: 1 drop does not interrupt service,
-                                               # but too many starve a single-threaded origin server
+    [int]    $HaConnections = 1,               # 1 on purpose: with 2+ a half-dead connector keeps
+                                               # /ready at 200 while requests through it fail with
+                                               # cloudflared's 16-byte "error code: 502"; the watchdog
+                                               # restarts the single one in ~10 s when it drops
+    [int]    $Retries    = 10,                 # cloudflared's own edge-connect retries
     [string] $TunnelName = 'cognika-dongle',
     [string] $Hostname   = 'gui.cognika.tech',
     [string] $Dongle     = 'COM4',
@@ -143,7 +146,7 @@ if ($Quick) {
         '  - service: http_status:404'
     ) | Set-Content -LiteralPath $cfg -Encoding utf8
     Note ('config         : ' + $cfg)
-    Start-Process -FilePath $exe -ArgumentList @('tunnel', '--config', $cfg, '--no-autoupdate', '--protocol', $Protocol, '--edge-ip-version', $EdgeIp, '--ha-connections', $HaConnections, 'run', $TunnelName) `
+    Start-Process -FilePath $exe -ArgumentList @('tunnel', '--config', $cfg, '--no-autoupdate', '--protocol', $Protocol, '--edge-ip-version', $EdgeIp, '--ha-connections', $HaConnections, '--retries', $Retries, 'run', $TunnelName) `
         -RedirectStandardError $cfLog -RedirectStandardOutput $cfOut -WindowStyle Hidden
     Start-Sleep -Seconds 6
     Note ('PUBLIC URL     : https://' + $Hostname)

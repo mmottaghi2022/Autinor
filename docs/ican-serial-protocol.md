@@ -327,3 +327,44 @@ setpoint). Reply: `02 '0' 03`.
 
 Both were previously described as "variant / scratch"; the decompiler settles them.
 
+
+---
+
+## 15. The second serial port (UART2) and how to tap either one
+
+The board runs **two** polled UARTs, both 9600 8N1 with the framing of §2
+(`0x1F51A` / `0x1F546`): UART1 `0x4000D000` is the link documented above, UART2 `0x4000E000`
+is only served by `serial_rx_poll_ports` (`0x148FC`) and nothing in the vendor files says
+what is wired to it. A physical tool with its own display, if it talks to the controller at
+all, talks there — or on CAN, which cannot carry wording (§14.1b).
+
+`tools\ican-tap.ps1` listens on a port and **never transmits**, so it cannot change a
+parameter or disturb a tool that is already talking:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Port COM2 -Seconds 300
+powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Replay tools\out\ican-tap.log
+powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Selftest
+```
+
+Each frame is decoded with the opcode table of §13 (`'0'` ack, `'1'` status record, `'2'` read
+2 B, `'3'` read 16 B, `'4'` packed record, `'5'` identify, `'8'` write byte, `'B'` history)
+and the summary answers the question directly:
+
+| summary line | meaning |
+|---|---|
+| `frames 0` + `PORT SILENT` | nothing is transmitted on that pair: wrong port, the partner only answers when polled, or the tap sits on the pair the PC already drives |
+| `TEXT ON THIS PORT: n` | printable text crosses that port — the only way wording can reach a display, so the menu labels/descriptions are capturable there |
+| `ABOVE 0x01FFF: …` | the other side is asking for an address the firmware does not serve as RAM; a protocol variant, not a read §3 implements |
+
+Measured on this bench (2026-11-05): a tap on **COM1** with the board powered but idle
+returns **0 bytes** (`tools\out\ican-tap-com1.log`), which is exactly what §1 predicts — the
+link is strictly request/response and no master was driving it. A tap is only informative
+while VisuPC, the GUI or the tool is actually using the line: start the capture first, then
+operate the display.
+
+The decoder itself is covered without hardware: `tools\out\tap-synthetic.log` (fixture) and
+`tap-replay.txt` (expected decode) exercise every opcode plus the text detector via
+`-Replay`. Start long captures from a normal terminal window — a background job launched from
+an automation shell can be reaped mid-run.
+

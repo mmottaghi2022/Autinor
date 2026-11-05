@@ -209,3 +209,24 @@ docs/HANDOFF.md              this document
 * Over CAN the same ASCII protocol is tunnelled in 6-byte chunks via `0xF0` → `0x0F8`
   (`docs/ican-serial-protocol.md` §14.1); that is how VisuPC reaches the controller.
 
+## 9. Session 2026-11-05: why the remote page stayed empty (and what fixed it)
+
+The tunnel on this link is not merely slow, it **loses bodies and drops requests**; three
+independent faults were measured and fixed (details and numbers in `docs/internet-access.md`,
+§"Fallback when the tunnel hostname fails"):
+
+| symptom the user saw | cause | fix |
+|---|---|---|
+| `Connect lost` in the status line | the 18 KB parameter read started on a *cold* tunnel: ~20 s, often killed with cloudflared's 16-byte `error code: 502` | page pings `/api/health` until the tunnel answers before the first big read; retries 12× (8× for params); `/api/health` pings every 6 s keep the stream warm |
+| LCD menu tab stayed empty | `/api/menu` is 90 240 bytes and arrived **truncated at 4 733** while the HTTP/2 stream died, so `JSON.parse` threw | `Send-Http` gzips >2 KB when `Accept-Encoding: gzip` (90 240 → **16 685** on the wire) |
+| tables sometimes empty / stale | origin read failed for a moment | proxy v1.6 retries 3× (30/25/25 s), otherwise answers the last good copy labelled `X-Proxy-Stale` / `"stale":true,"staleAge"`; the page then says *CACHED copy N s old* and re-reads once |
+| intermittent `error code: 502` while `/ready` said 200 | `--ha-connections 4`: /ready answers 200 as long as *one* stream lives, so requests kept going to dead ones | watchdog now runs **one** connector (`--ha-connections 1 --retries 10`), waits 12 s, and only restarts after asking the public hostname (`/ready` also reported 0 while requests still worked — a restart then only added a cold start) |
+
+New switch: `icangui-web.ps1 -WebMode` (auto-detected from `X-Forwarded-*` / `CF-Connecting-IP` /
+`CF-Ray`) — gzip, warm-up, patience, and `window.ICAN_WEB=1` injected into the page. The page
+itself is unchanged for the local case, and the base URL never moved.
+
+Also: the search box now carries `autocomplete="off"` + `data-lpignore`/`data-1p-ignore` and is
+cleared twice after load, because Chrome's password manager was typing the site login into
+"filter name or address".
+

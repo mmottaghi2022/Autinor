@@ -192,7 +192,79 @@ UDP/7844 is blocked here). They last a few seconds and are now absorbed by the p
 Note that earlier measurements of "16 registered / 17 terminated" were inflated by the test
 scripts themselves restarting `cloudflared` between probes.
 
-## Stopping things
+## Fallback when the tunnel hostname fails: the cPanel proxy
+
+Measured 2026-11-05: `https://gui.cognika.tech` alternates between working and **Cloudflare
+error 1033** ("configured as a Cloudflare Tunnel, unable to resolve it") because the HTTP/2
+connector on this link is torn down every ~40 s (`UDP/7844` blocked, see the network findings
+above). For that reason a small reverse proxy is published from the hosting account:
+
+```
+https://www.cognika.tech/gui/...   ->  public_html/gui/index.php  ->  https://gui.cognika.tech  ->  127.0.0.1:8088
+```
+
+Sources are kept in `cognika\cpanel\gui\` (`index.php`, `config.php`, `.htaccess`) and are
+uploaded to `public_html/gui/`. `index.php` forwards the method, body, cookies and headers and
+rewrites the GUI's absolute paths (`/api/…`, `/login`, `/logout`) so they stay under `/gui/`.
+`/gui/__ping` reports whether the target answers, which separates "cPanel is fine, the tunnel
+is down" from a proxy problem.
+
+Verified: `GET https://www.cognika.tech/gui/api/status` → **200**, `/gui/__ping` → `ok:true`
+with the board identity. Keep the connector healthy with
+`tools\tunnel-watchdog.ps1 -HaConnections 4`.
+
+### Why the page said "link lost" and the LCD menu stayed empty (proxy v1.3)
+
+Measured 2026-11-05 from the workshop PC — the uplink is not just slow, it breaks bodies:
+
+| test | result |
+|---|---|
+| TCP `1.1.1.1:443`, ICMP (80 ms), DF-ping 1472 B | fine — no MTU black hole, no loss |
+| `https://www.cloudflare.com/cdn-cgi/trace` | timed out after 10 s |
+| `GET /api/status`, straight to the tunnel | **502** from the edge after 18 s, 200 a second later |
+| `GET /api/menu` (90 240 B), straight to the tunnel | **HTTP 200 carrying 4 733 of 90 240 bytes** |
+
+So while the HTTP/2 stream dies the edge can answer 200 with a **truncated body**. The page
+asked for `/api/menu`, received half a JSON document, `JSON.parse` threw, and the LCD tab
+stayed empty — the same gap showed up as *link lost* in the status line.
+
+A second, separate effect: the tunnel is **cold** until something uses it. The first request
+after ~30 s of silence costs **~20 s**, and often dies with cloudflared's 16-byte plain-text
+`error code: 502`; the request right after it answers in **~1 s**. Measured on `/api/params`:
+`502` at 9.2 s, then `200` at 3.7 s; `200` at 21.6 s, then `200` at 1.3 s. Because the page's
+first job after loading is reading the 18 KB parameter table, that cold start looked exactly
+like "the page loads but no data arrives".
+
+Three changes remove the failure mode:
+
+- `icangui-web.ps1` gzips every answer over 2 KB when the caller sent `Accept-Encoding: gzip`:
+  `/api/menu` leaves the PC as **16 685 instead of 90 240 bytes**.
+- **Web mode** (`window.ICAN_WEB`, injected by the server when the request carries
+  `X-Forwarded-*` / `CF-Connecting-IP` / `CF-Ray`, or forced with `-WebMode`): the page pings
+  `/api/health` until the tunnel answers **before** asking for the parameter table, retries 12×
+  instead of 6× (8× for the parameter page), and keeps pinging `/api/health` every 6 s so the
+  stream never goes cold — an idle stream costs ~20 s on the next click. `/api/health` is tiny
+  and touches no serial traffic.
+- The proxy (v1.9) retries a failed GET **once** with 10 s per attempt — measured, the hosting
+  kills PHP at ~20-25 s and Cloudflare then shows its own error page, so long retries are worse
+  than none. Warm endpoints answer in 1-3 s. When both attempts fail it answers from its **last
+  good copy** (`X-Proxy-Stale: 1`, plus `"stale":true,"staleAge":N` in the JSON, HTML cached only
+  180 s, JSON 900 s) so the table fills and says *CACHED copy N s old* instead of staying empty.
+  `/api/health` is never cached — the page uses it to decide whether the tunnel is really up.
+  `Content-Encoding` is dropped because cURL has already decoded the body, and the cache key
+  carries the proxy version so a deploy never serves the previous build's page.
+- The watchdog now keeps **one** connector (`--ha-connections 1 --retries 10`), waits **12 s**
+  (4 failed `/ready` checks 3 s apart) before restarting it, and — before restarting — asks the
+  public hostname (`/api/health`) once: `/ready` reported 0 while the hostname still answered 200
+  in the same second, and killing a working connector only added a cold start. With 4 connectors
+  `/ready` answered 200 while individual streams were already dead — that is where the plain-text
+  `error code: 502` came from: a healthy-looking tunnel that silently lost requests.
+
+Verified through `https://www.cognika.tech/gui/`: `/gui/api/health` →
+`{"ok":true,"gzip":true,"web":true,...}`, and the page carries `window.ICAN_WEB=1` with every
+`'/api/…'` rewritten to `'/gui/api/…'`.
+
+
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\stop-gui.ps1   # stop icangui-web.ps1 instances

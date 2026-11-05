@@ -57,6 +57,48 @@ the signature of an **uninitialised/stale reply buffer** (or a deliberate scramb
 of program memory. Conclusion: the serial handler exposes **data memory only**; the code
 space is unreachable through it, and there is no command to ask for it.
 
+### 2.1 The LCD menu text is in the image, not on the wire
+
+The controller's own display shows the parameters as a menu of labels with a description
+line under them. That text ships inside the same image, and it is now extracted:
+
+| what | where (4.23 image) | extracted by |
+|---|---|---|
+| label pool: menu labels, status words, language names | `0x0389C8` | `tools\fw-menutext.ps1` |
+| parameter help texts (`Door open parking time`, `Time OU/FE`, …) | `0x039338`, `0x0399C8` | same |
+| operator messages (inspection, SD card, restore point) | `0x03A481` | same |
+| CAN menu / fault texts (`Bus 1 bt`, `CAN-V errors`, `CAN bus test`) | `0x03AE76`, `0x03B6CB` | same |
+| parameter descriptors: name, RAM address, width, decimals, engineering limit, unit | `0x212D4` (190 x `0x24`) | `tools\fw-nametable.ps1` |
+
+`tools\fw-menutext.ps1` writes `tools\out\ican-fw-menutext.csv` and `.md` — 647 strings,
+226 of them multi-word descriptions. The pool is one concatenated char run with no NULs
+between labels, so the script cuts it a second time at every lower→UPPER transition; that
+recovers the label boundaries ("ModeInspectionMachineroom inspection" -> `Mode` /
+`Inspection` / `Machineroom inspection`) but merges a few neighbours, so read it as a
+draft, not as the exact table.
+
+None of it is reachable **over the serial link**: the pool holds no absolute pointers
+(the whole image contains only 20 words pointing into `0x38000`–`0x3FFFF` and none of them
+forms a table), so the firmware reaches a label by base+offset arithmetic, and §2 above
+shows the wire stops at `0x01FFF`. Only the *selectors* are on the wire:
+
+| vpc address | field | meaning |
+|---|---|---|
+| `003D` | `LANGUE,8,D(@LANGUE)` | `000` FRANCAIS, `001` ANGLAIS, `002` ALLEMAND, `003` POLONAIS, `004` NEERLANDAIS, `005` ESPAGNOL, `006` ITALIEN, `007` PORTUGAIS, `008` ROUMAIN |
+| `00E0` | `LCDCouleur,8,D` | display colour |
+| `00E1` | `LCDContrast,8,D` | display contrast |
+
+So a replacement interface can reproduce the values and the language index, never the
+wording. The image is 4.23 while the bench board reports 4.29 — wording may differ; only a
+dump of the running chip (§3) settles 4.29 exactly.
+
+`tools\fw-menu.ps1` turns the two halves into one document the GUI can render: the
+firmware's parameter table supplies the **section order, labels, bit offsets, decimals,
+limits and units**, `iCan.vpc` the **wire address and the exact option words** of every
+enumerated field, and the text pool the **candidates** for a description. The web GUI serves
+it as `/api/menu` and shows it in the **Menu (LCD)** tab, with live values read from the
+parameter/variable snapshots — no extra serial traffic.
+
 ## 3. Routes that can produce a firmware image
 
 | Route | What you need | Notes |
