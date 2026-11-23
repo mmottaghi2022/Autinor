@@ -1,0 +1,344 @@
+# Net list extracted from 5inch display ips/PCB-IPS-5.0inch-v1.5/kicad/Display.kicad_sch
+# by docs/hw/pinout_check.py. Do not edit by hand.
+#
+# 480 symbol pins, 375/480 pins anchored to a wire or label, 64/64 U1 pins anchored.
+
+== U1 (STM32F103R8T6) ==
+U1.1   VBAT             VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.13  VDDA             VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.19  VDD_4            VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.32  VDD_1            VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.48  VDD_2            VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.64  VDD_3            VDD        C10.2(2), C38.2(2), C16.2(2), R26.1(1), R21.1(1), R47.1(1), CE3.1(1), R10.2(2), C15.2(2), C14.2(2), R25.2(2), C11.2(2), R17.2(2), R16.2(2), U4.2(OUT), U4.4(TAB), C2.2(2), C12.2(2), R9.2(2), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), R6.2(2), LCD.2(VCC), LCD.3(VCC)
+U1.2   PC13-TAMPER-RTC  (unnamed: U1.2) 
+U1.3   PC14-OSC32_IN    (unnamed: U1.3) 
+U1.4   PC15-OSC32_OUT   (unnamed: U1.4) 
+U1.5   OSC_IN/PD0       XTAL1+     C17.2(2), Y1.2(OSC2)
+U1.6   OSC_OUT/PD1      XTAL1-     C18.2(2), Y1.1(OSC1)
+U1.7   NRST             RESET      R26.2(2), C19.2(2), PROGRAM.5(5)
+U1.8   PC0              DB_0       U3.29(IO0), LCD.15(DB0)
+U1.9   PC1              DB_1       U3.30(IO1), LCD.16(DB1)
+U1.10  PC2              DB_2       U3.31(IO2), LCD.17(DB2)
+U1.11  PC3              DB_3       U3.32(IO3), LCD.18(DB3)
+U1.12  VSSA             GND        CE2.2(2), U10.3(E), R20.1(1), R29.1(1), CE4.2(2), C1.2(2), C10.1(1), C17.1(1), C9.1(1), U9.3(E), DB1.1(V-), R15.1(1), C38.1(1), C16.1(1), DZ4.1(A), RGLOW1.2(2), Q1.2(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S), K2.2A(2A), K2.2B(2B), R5.2(2), U6.1(GND), U6.19(~{OE}), DZ2.1(A), R13.1(1), CE3.2(2), C8.1(1), RGLOW2.2(2), C15.1(1), CE1.2(2), C20.1(1), R22.2(2), DZ3.1(A), C14.1(1), C18.1(1), C7.1(1), R1.1(1), C3.1(1), C4.1(1), R8.1(1), DB2.1(V-), Q3.2(E), C5.1(1), U11.1(GND), DS1.2(K), D1.1(A), BTN.4(4), U5.4(GND), K1.2A(2A), K1.2B(2B), C13.1(1), C19.1(1), C11.1(1), CE5.2(2), PROGRAM.1(1), R49.2(2), U4.1(GND), C2.1(1), C6.1(1), U8.3(E), C12.1(1), R23.2(2), DS2.2(K), U7.2(GND), Q2.2(E), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), LCD.1(GND), LCD.4(IM0), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC)
+U1.18  VSS_4            GND        CE2.2(2), U10.3(E), R20.1(1), R29.1(1), CE4.2(2), C1.2(2), C10.1(1), C17.1(1), C9.1(1), U9.3(E), DB1.1(V-), R15.1(1), C38.1(1), C16.1(1), DZ4.1(A), RGLOW1.2(2), Q1.2(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S), K2.2A(2A), K2.2B(2B), R5.2(2), U6.1(GND), U6.19(~{OE}), DZ2.1(A), R13.1(1), CE3.2(2), C8.1(1), RGLOW2.2(2), C15.1(1), CE1.2(2), C20.1(1), R22.2(2), DZ3.1(A), C14.1(1), C18.1(1), C7.1(1), R1.1(1), C3.1(1), C4.1(1), R8.1(1), DB2.1(V-), Q3.2(E), C5.1(1), U11.1(GND), DS1.2(K), D1.1(A), BTN.4(4), U5.4(GND), K1.2A(2A), K1.2B(2B), C13.1(1), C19.1(1), C11.1(1), CE5.2(2), PROGRAM.1(1), R49.2(2), U4.1(GND), C2.1(1), C6.1(1), U8.3(E), C12.1(1), R23.2(2), DS2.2(K), U7.2(GND), Q2.2(E), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), LCD.1(GND), LCD.4(IM0), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC)
+U1.31  VSS_1            GND        CE2.2(2), U10.3(E), R20.1(1), R29.1(1), CE4.2(2), C1.2(2), C10.1(1), C17.1(1), C9.1(1), U9.3(E), DB1.1(V-), R15.1(1), C38.1(1), C16.1(1), DZ4.1(A), RGLOW1.2(2), Q1.2(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S), K2.2A(2A), K2.2B(2B), R5.2(2), U6.1(GND), U6.19(~{OE}), DZ2.1(A), R13.1(1), CE3.2(2), C8.1(1), RGLOW2.2(2), C15.1(1), CE1.2(2), C20.1(1), R22.2(2), DZ3.1(A), C14.1(1), C18.1(1), C7.1(1), R1.1(1), C3.1(1), C4.1(1), R8.1(1), DB2.1(V-), Q3.2(E), C5.1(1), U11.1(GND), DS1.2(K), D1.1(A), BTN.4(4), U5.4(GND), K1.2A(2A), K1.2B(2B), C13.1(1), C19.1(1), C11.1(1), CE5.2(2), PROGRAM.1(1), R49.2(2), U4.1(GND), C2.1(1), C6.1(1), U8.3(E), C12.1(1), R23.2(2), DS2.2(K), U7.2(GND), Q2.2(E), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), LCD.1(GND), LCD.4(IM0), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC)
+U1.47  VSS_2            GND        CE2.2(2), U10.3(E), R20.1(1), R29.1(1), CE4.2(2), C1.2(2), C10.1(1), C17.1(1), C9.1(1), U9.3(E), DB1.1(V-), R15.1(1), C38.1(1), C16.1(1), DZ4.1(A), RGLOW1.2(2), Q1.2(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S), K2.2A(2A), K2.2B(2B), R5.2(2), U6.1(GND), U6.19(~{OE}), DZ2.1(A), R13.1(1), CE3.2(2), C8.1(1), RGLOW2.2(2), C15.1(1), CE1.2(2), C20.1(1), R22.2(2), DZ3.1(A), C14.1(1), C18.1(1), C7.1(1), R1.1(1), C3.1(1), C4.1(1), R8.1(1), DB2.1(V-), Q3.2(E), C5.1(1), U11.1(GND), DS1.2(K), D1.1(A), BTN.4(4), U5.4(GND), K1.2A(2A), K1.2B(2B), C13.1(1), C19.1(1), C11.1(1), CE5.2(2), PROGRAM.1(1), R49.2(2), U4.1(GND), C2.1(1), C6.1(1), U8.3(E), C12.1(1), R23.2(2), DS2.2(K), U7.2(GND), Q2.2(E), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), LCD.1(GND), LCD.4(IM0), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC)
+U1.63  VSS_3            GND        CE2.2(2), U10.3(E), R20.1(1), R29.1(1), CE4.2(2), C1.2(2), C10.1(1), C17.1(1), C9.1(1), U9.3(E), DB1.1(V-), R15.1(1), C38.1(1), C16.1(1), DZ4.1(A), RGLOW1.2(2), Q1.2(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S), K2.2A(2A), K2.2B(2B), R5.2(2), U6.1(GND), U6.19(~{OE}), DZ2.1(A), R13.1(1), CE3.2(2), C8.1(1), RGLOW2.2(2), C15.1(1), CE1.2(2), C20.1(1), R22.2(2), DZ3.1(A), C14.1(1), C18.1(1), C7.1(1), R1.1(1), C3.1(1), C4.1(1), R8.1(1), DB2.1(V-), Q3.2(E), C5.1(1), U11.1(GND), DS1.2(K), D1.1(A), BTN.4(4), U5.4(GND), K1.2A(2A), K1.2B(2B), C13.1(1), C19.1(1), C11.1(1), CE5.2(2), PROGRAM.1(1), R49.2(2), U4.1(GND), C2.1(1), C6.1(1), U8.3(E), C12.1(1), R23.2(2), DS2.2(K), U7.2(GND), Q2.2(E), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), LCD.1(GND), LCD.4(IM0), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC)
+U1.14  PA0-WKUP         CREPI      U8.4(C), R6.1(1)
+U1.15  PA1              KEY1       R10.1(1), C7.2(2), K1.1A(1A), K1.1B(1B)
+U1.16  PA2              BTN2O      R18.2(2)
+U1.17  PA3              BTN2I      U10.4(C), R17.1(1)
+U1.20  PA4              KEY2       K2.1A(1A), K2.1B(1B), C8.2(2), R16.1(1)
+U1.21  PA5              BTN1O      R11.2(2)
+U1.22  PA6              BTN1I      U9.4(C), R9.1(1)
+U1.23  PA7              BUZZO      R14.2(2)
+U1.24  PC4              DB_4       U3.41(IO4), LCD.19(DB4)
+U1.25  PC5              DB_5       U3.42(IO5), LCD.20(DB5)
+U1.26  PB0              LCD_WR     LCD.11(WR)
+U1.27  PB1              FL_RE      U3.8(RE#)
+U1.28  PB2/BOOT1        FL_WP      R22.1(1), U3.19(WP#)
+U1.29  PB10             FL_WE      U3.18(WE#)
+U1.30  PB11             FL_CLE     U3.16(CLE)
+U1.33  PB12             FL_ALE     U3.17(ALE)
+U1.34  PB13             LCD_RS     LCD.10(RS)
+U1.35  PB14             LCD_RD     LCD.12(RD)
+U1.36  PB15             LCD_CS     LCD.9(CS)
+U1.37  PC6              DB_6       U3.43(IO6), LCD.21(DB6)
+U1.38  PC7              DB_7       U3.44(IO7), LCD.22(DB7)
+U1.39  PC8              (unnamed: U1.39) 
+U1.40  PC9              (unnamed: U1.40) 
+U1.41  PA8              (unnamed: U1.41) 
+U1.42  PA9              TXD        PROGRAM.3(3)
+U1.43  PA10             RXD        PROGRAM.2(2)
+U1.44  PA11             USB_DM     R45.2(2)
+U1.45  PA12             USB_DP     R48.2(2), R47.2(2)
+U1.46  PA13/JTMS/SWDIO  (unnamed: U1.46) 
+U1.49  PA14/JTCK/SWCLK  (unnamed: U1.49) 
+U1.50  PA15/JTDI        LED        R24.2(2)
+U1.51  PC10             OPT1       
+U1.52  PC11             OPT2       
+U1.53  PC12             (unnamed: U1.53) 
+U1.54  PD2              (unnamed: U1.54) 
+U1.55  PB3/JTDO         (unnamed: U1.55) 
+U1.56  PB4/JNTRST       FL_CE      R21.2(2), U3.9(CE#)
+U1.57  PB5              FL_RB      U3.7(R/B#)
+U1.58  PB6              LCD_RST    LCD.13(REST)
+U1.59  PB7              BL_PWM     
+U1.60  BOOT0            BOOT0      PROGRAM.4(4), R23.1(1)
+U1.61  PB8              CAN_RX     U7.4(RXD)
+U1.62  PB9              CAN_TX     U7.1(TXD)
+
+== named nets ==
+BL_K       C20.2(2), LCD.47(K3), LCD.48(K4), LCD.49(K5), U11.3(IN), U6.10(~{OUT7}), U6.12(~{OUT7}), U6.9(~{OUT6})
+BL_PWM     U1.59(PB7)
+BOOT0      PROGRAM.4(4), R23.1(1), U1.60(BOOT0)
+BTN1       BTN.1(1), R12.2(2), R27.1(1), RGLOW1.1(1)
+BTN1I      R9.1(1), U1.22(PA6), U9.4(C)
+BTN1O      R11.2(2), U1.21(PA5)
+BTN2       BTN.2(2), R19.2(2), R28.1(1), RGLOW2.1(1)
+BTN2I      R17.1(1), U1.17(PA3), U10.4(C)
+BTN2O      R18.2(2), U1.16(PA2)
+BUZZO      R14.2(2), U1.23(PA7)
+CANH       DZ4.2(K), Supply.2(2), U7.7(CANH)
+CANL       DZ3.2(K), Supply.3(3), U7.6(CANL)
+CAN_RX     U1.61(PB8), U7.4(RXD)
+CAN_TX     U1.62(PB9), U7.1(TXD)
+CREP       R7.2(2), Supply.1(1)
+CREPI      R6.1(1), U1.14(PA0-WKUP), U8.4(C)
+DB_0       LCD.15(DB0), U1.8(PC0), U3.29(IO0)
+DB_1       LCD.16(DB1), U1.9(PC1), U3.30(IO1)
+DB_2       LCD.17(DB2), U1.10(PC2), U3.31(IO2)
+DB_3       LCD.18(DB3), U1.11(PC3), U3.32(IO3)
+DB_4       LCD.19(DB4), U1.24(PC4), U3.41(IO4)
+DB_5       LCD.20(DB5), U1.25(PC5), U3.42(IO5)
+DB_6       LCD.21(DB6), U1.37(PC6), U3.43(IO6)
+DB_7       LCD.22(DB7), U1.38(PC7), U3.44(IO7)
+Earth      D2.1(A), DB1.4(AC), R4.1(1), U8.2(K)
+FL_ALE     U1.33(PB12), U3.17(ALE)
+FL_CE      R21.2(2), U1.56(PB4/JNTRST), U3.9(CE#)
+FL_CLE     U1.30(PB11), U3.16(CLE)
+FL_RB      U1.57(PB5), U3.7(R/B#)
+FL_RE      U1.27(PB1), U3.8(RE#)
+FL_WE      U1.29(PB10), U3.18(WE#)
+FL_WP      R22.1(1), U1.28(PB2/BOOT1), U3.19(WP#)
+GND        BTN.4(4), C1.2(2), C10.1(1), C11.1(1), C12.1(1), C13.1(1), C14.1(1), C15.1(1), C16.1(1), C17.1(1), C18.1(1), C19.1(1), C2.1(1), C20.1(1), C3.1(1), C38.1(1), C4.1(1), C5.1(1), C6.1(1), C7.1(1), C8.1(1), C9.1(1), CE1.2(2), CE2.2(2), CE3.2(2), CE4.2(2), CE5.2(2), D1.1(A), DB1.1(V-), DB2.1(V-), DS1.2(K), DS2.2(K), DZ2.1(A), DZ3.1(A), DZ4.1(A), K1.2A(2A), K1.2B(2B), K2.2A(2A), K2.2B(2B), LCD.1(GND), LCD.14(GND), LCD.23(DB8), LCD.24(DB9), LCD.25(DB10), LCD.26(DB11), LCD.27(DB12), LCD.28(DB13), LCD.29(DB14), LCD.30(DB15), LCD.31(DB16), LCD.32(DB17), LCD.33(DB18), LCD.34(DB19), LCD.35(DB20), LCD.36(DB21), LCD.37(DB22), LCD.38(DB23), LCD.39(GND), LCD.4(IM0), LCD.40(DE), LCD.41(PCLK), LCD.42(HSYNC), LCD.43(VSYNC), LCD.5(IM1), LCD.6(IM2), LCD.8(SDI), PROGRAM.1(1), Q1.2(E), Q2.2(E), Q3.2(E), R1.1(1), R13.1(1), R15.1(1), R20.1(1), R22.2(2), R23.2(2), R29.1(1), R49.2(2), R5.2(2), R8.1(1), RGLOW1.2(2), RGLOW2.2(2), U1.12(VSSA), U1.18(VSS_4), U1.31(VSS_1), U1.47(VSS_2), U1.63(VSS_3), U10.3(E), U11.1(GND), U3.1(NC), U3.13(VSS), U3.24(NC), U3.25(VSSq), U3.36(VSS), U3.48(VSSq), U4.1(GND), U5.4(GND), U6.1(GND), U6.19(~{OE}), U7.2(GND), U8.3(E), U9.3(E), USB.5(GND), USB.6(S), USB.7(S), USB.8(S), USB.9(S)
+KEY1       C7.2(2), K1.1A(1A), K1.1B(1B), R10.1(1), U1.15(PA1)
+KEY2       C8.2(2), K2.1A(1A), K2.1B(1B), R16.1(1), U1.20(PA4)
+LCD_CS     LCD.9(CS), U1.36(PB15)
+LCD_RD     LCD.12(RD), U1.35(PB14)
+LCD_RS     LCD.10(RS), U1.34(PB13)
+LCD_RST    LCD.13(REST), U1.58(PB6)
+LCD_WR     LCD.11(WR), U1.26(PB0)
+LED        R24.2(2), U1.50(PA15/JTDI)
+OPT1       U1.51(PC10)
+OPT2       U1.52(PC11)
+RESET      C19.2(2), PROGRAM.5(5), R26.2(2), U1.7(NRST)
+RXD        PROGRAM.2(2), U1.43(PA10)
+TXD        PROGRAM.3(3), U1.42(PA9)
+USB_DM     R45.2(2), U1.44(PA11)
+USB_DP     R47.2(2), R48.2(2), U1.45(PA12)
+VCC        BUZZER.1(1), C4.2(2), C5.2(2), C9.2(2), CE2.1(1), D4.2(K), D6.2(K), DZ2.2(K), L1.2(2), R2.1(1), U4.3(IN), U6.20(VDD), U7.3(VCC)
+VDD        C10.2(2), C11.2(2), C12.2(2), C14.2(2), C15.2(2), C16.2(2), C2.2(2), C38.2(2), CE3.1(1), LCD.2(VCC), LCD.3(VCC), R10.2(2), R16.2(2), R17.2(2), R21.1(1), R25.2(2), R26.1(1), R47.1(1), R6.2(2), R9.2(2), U1.1(VBAT), U1.13(VDDA), U1.19(VDD_4), U1.32(VDD_1), U1.48(VDD_2), U1.64(VDD_3), U3.12(VCC), U3.34(VCCq), U3.37(VCC), U3.39(VCCq), U4.2(OUT), U4.4(TAB)
+VHH        BTN.3(3), C3.2(2), CE1.1(1), D3.2(K), D5.2(K), DB1.2(V+), JBL.2(2), R3.2(2), U10.1(A), U2.6(VCC_IN), U9.1(A)
+VLED       CE5.1(1), JBL.1(1), LCD.50(A), LCD.51(A), U5.3(OUT)
+VUSB       C13.2(2), D6.1(A), PROGRAM.6(6), R49.1(1), USB.1(VBUS)
+XTAL1+     C17.2(2), U1.5(OSC_IN/PD0), Y1.2(OSC2)
+XTAL1-     C18.2(2), U1.6(OSC_OUT/PD1), Y1.1(OSC1)
+
+== connectors ==
+BTN       pin 1   1        BTN1
+BTN       pin 2   2        BTN2
+BTN       pin 3   3        VHH
+BTN       pin 4   4        GND
+BUZZER    pin 1   1        VCC
+BUZZER    pin 2   2        (unnamed: BUZZER.2, D4.1, Q2.3)
+Backlight pin 1   1        (unnamed: Backlight.1, DB2.4)
+Backlight pin 2   2        (unnamed: Backlight.2, DB2.3)
+K1        pin 1A  1A       KEY1
+K1        pin 1B  1B       KEY1
+K1        pin 2A  2A       GND
+K1        pin 2B  2B       GND
+K2        pin 1A  1A       KEY2
+K2        pin 1B  1B       KEY2
+K2        pin 2A  2A       GND
+K2        pin 2B  2B       GND
+PROGRAM   pin 1   1        GND
+PROGRAM   pin 2   2        RXD
+PROGRAM   pin 3   3        TXD
+PROGRAM   pin 4   4        BOOT0
+PROGRAM   pin 5   5        RESET
+PROGRAM   pin 6   6        VUSB
+Supply    pin 1   1        CREP
+Supply    pin 2   2        CANH
+Supply    pin 3   3        CANL
+Supply    pin 4   4        (unnamed: DB1.3, Supply.4)
+Supply    pin 5   5        (unnamed: R4.2, Supply.5)
+USB       pin 1   VBUS     VUSB
+USB       pin 2   D-       (unnamed: R45.1, USB.2)
+USB       pin 3   D+       (unnamed: R48.1, USB.3)
+USB       pin 4   NC       (unnamed: USB.4)
+USB       pin 5   GND      GND
+USB       pin 6   S        GND
+USB       pin 7   S        GND
+USB       pin 8   S        GND
+USB       pin 9   S        GND
+
+== placement audit ==
+#PWR?     Display-altium-import:Earth_EARTH          declared=0        used=0        1/1
+#PWR?     Display-altium-import:Earth_EARTH          declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=0        used=0        1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=270      used=270      1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=270      used=270      1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=270      used=270      1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=270      used=270      1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=90       used=90       1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=90       used=90       1/1
+#PWR?     Display-altium-import:GND_POWER_GROUND     declared=90       used=90       1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VCC_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=270      used=270      1/1
+#PWR?     Display-altium-import:VDD_BAR              declared=270      used=270      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=180      used=180      1/1
+#PWR?     Display-altium-import:VHH_BAR              declared=270      used=270      1/1
+#PWR?     Display-altium-import:VLED_BAR             declared=180      used=180      1/1
+#PWR?     Display-altium-import:VLED_BAR             declared=90       used=90       1/1
+#PWR?     Display-altium-import:VUSB_BAR             declared=180      used=180      1/1
+#PWR?     Display-altium-import:VUSB_BAR             declared=180      used=180      1/1
+BTN       Miscellaneous Connectors:Header 4          declared=0        used=0        4/4
+BUZZER    Miscellaneous Devices:Speaker              declared=0        used=0        2/2
+Backlight Miscellaneous Connectors:Header 2          declared=180      used=180      2/2
+C1        Miscellaneous Devices:Cap                  declared=0        used=0        2/2
+C10       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C11       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C12       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C13       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C14       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C15       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C16       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C17       Miscellaneous Devices:Cap                  declared=0        used=0        2/2
+C18       Miscellaneous Devices:Cap                  declared=0        used=0        2/2
+C19       Miscellaneous Devices:Cap                  declared=0        used=0        2/2
+C2        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C20       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C3        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C38       Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C4        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C5        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C6        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C7        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C8        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+C9        Miscellaneous Devices:Cap                  declared=90       used=90       2/2
+CE1       Miscellaneous Devices:Cap Pol1             declared=270      used=270      2/2
+CE2       Miscellaneous Devices:Cap Pol1             declared=270      used=270      2/2
+CE3       Miscellaneous Devices:Cap Pol1             declared=270      used=270      2/2
+CE4       Miscellaneous Devices:Cap Pol3             declared=270      used=270      2/2
+CE5       Miscellaneous Devices:Cap Pol3             declared=270      used=270      2/2
+D1        Miscellaneous Devices:Diode                declared=90       used=90       2/2
+D2        Miscellaneous Devices:Diode 1N4148         declared=90       used=90       2/2
+D3        Miscellaneous Devices:Diode 1N4007         declared=90       used=90       2/2
+D4        Miscellaneous Devices:Diode                declared=90       used=90       2/2
+D5        Miscellaneous Devices:Diode 1N4007         declared=90       used=90       2/2
+D6        Miscellaneous Devices:Diode 1N4007         declared=0        used=0        2/2
+DB1       Mylib:BRIDGE                               declared=90m      used=270m     4/4   <-- auto-corrected
+DB2       Mylib:BRIDGE                               declared=90m      used=270m     4/4   <-- auto-corrected
+DS1       Miscellaneous Devices:LED0                 declared=270      used=270      2/2
+DS2       Miscellaneous Devices:LED0                 declared=270      used=270      2/2
+DZ2       Miscellaneous Devices:Diode 1N4007         declared=90       used=90       2/2
+DZ3       Miscellaneous Devices:Diode 1N4007         declared=90       used=90       2/2
+DZ4       Miscellaneous Devices:Diode 1N4007         declared=90       used=90       2/2
+FID1      Miscellaneous Connectors:Plug              declared=0        used=0        1/1
+FID2      Miscellaneous Connectors:Plug              declared=0        used=0        1/1
+FID3      Miscellaneous Connectors:Plug              declared=0        used=0        1/1
+JBL       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+K1        SCHLib:TackSwitchSMD                       declared=0        used=0        4/4
+K2        SCHLib:TackSwitchSMD                       declared=0        used=0        4/4
+L1        Miscellaneous Devices:Inductor             declared=0        used=0        2/2
+LCD       Tiky:TK050F9068                            declared=0        used=0        51/51
+PROGRAM   Miscellaneous Connectors:Header 6          declared=180      used=180      6/6
+Q1        FSC Discrete BJT:BC817-25                  declared=0        used=0        3/3
+Q2        FSC Discrete BJT:BC817-25                  declared=0        used=0        3/3
+Q3        FSC Discrete BJT:BC817-25                  declared=0        used=0        3/3
+R1        Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R10       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R11       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R12       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R13       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R14       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R15       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R16       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R17       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R18       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R19       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R2        Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R20       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R21       Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R22       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R23       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R24       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R25       Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R26       Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R27       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R28       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R29       Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R3        Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R4        Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R45       Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R47       Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R48       Miscellaneous Devices:Res1                 declared=0        used=0        2/2
+R49       Miscellaneous Devices:Res1                 declared=270      used=270      2/2
+R5        Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R6        Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R7        Miscellaneous Devices:Res1                 declared=180      used=180      2/2
+R8        Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+R9        Miscellaneous Devices:Res1                 declared=90       used=90       2/2
+RGLOW1    Miscellaneous Devices:Res1                 declared=270      used=270      2/2
+RGLOW2    Miscellaneous Devices:Res1                 declared=270      used=270      2/2
+Supply    Miscellaneous Connectors:Header 5          declared=mirrorY  used=mirrorY  5/5
+U1        ST Microcontroller 32-Bit STM32:STM32F103R8T6 declared=0        used=0        64/64
+U10       Miscellaneous Devices:Optoisolator1        declared=0        used=0        4/4
+U11       Holtek Semiconductor Power Management:HT1117-33_SOT223 declared=0        used=0        4/4
+U2        *:MC34063                                  declared=0        used=0        8/8
+U3        SCHLib:NANDFLASH                           declared=0        used=0        25/25
+U4        Holtek Semiconductor Power Management:HT1117-33_SOT223 declared=0        used=0        4/4
+U5        ST Power Mgt Voltage Regulator:L78M24ACDT  declared=0        used=0        3/3
+U6        AtlasOld:MBI1816                           declared=0        used=0        21/21
+U7        SCHLib:PCA82C251                           declared=0        used=0        8/8
+U8        Miscellaneous Devices:Optoisolator1        declared=0        used=0        4/4
+U9        Miscellaneous Devices:Optoisolator1        declared=0        used=0        4/4
+USB       SCHLib:USB-Mini                            declared=0        used=0        9/9
+Y1        Miscellaneous Devices:XTAL                 declared=90       used=90       2/2

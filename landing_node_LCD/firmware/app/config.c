@@ -1,0 +1,293 @@
+//
+//  config.c -- see config.h.
+//
+//  The packet is one 32-bit word: 8 bits of "valid" marker plus the fields. The page lives at
+//  0x0800FC00 (1 KB page, the last one of the 64 KB flash). The application starts at 0x08002000, so
+//  nothing overlaps.
+//
+#include "config.h"
+
+#define CFG_BASE            0x0800FC00UL
+#define CFG_WORDS           256
+#define CFG_VALID           0x5A
+
+uint8_t orientation = 0;    /* V2.19: the 180-degree ROTATE, nothing else. lcd.c turns it into MADCTL ^ 0xC0
+                               so it really is a rotation (V2.21 fixed the landscape case, which used to be a
+                               single mirror). The landscape/portrait base used to live here (0 portrait,
+                               1 landscape, +2 mirrored) and the panel then had two sources of truth - this
+                               setting and the design index - which is what left a V design painted sideways
+                               after a menu visit. The base now follows the design (CFG_OrientForDesign());
+                               this is only the flip. 0 = as drawn. */
+uint8_t protocol    = 0;
+uint8_t beeponfloor = 0;
+uint8_t floor_base  = 0;
+uint8_t active_mode = 0;
+uint8_t input_mode  = 0;
+
+typedef union {
+    struct {
+        uint32_t valid      : 8;
+        uint32_t orientation: 4;
+        uint32_t protocol   : 4;
+        uint32_t beep       : 4;
+        uint32_t floor      : 8;
+        uint32_t mode       : 2;
+        uint32_t input      : 1;
+        uint32_t            : 1;
+    } f;
+    /* the scene record: same page, same log, a different `valid` byte so the settings format above is untouched
+       (an update must not force the operator to re-enter the settings) */
+    struct {
+        uint32_t valid      : 8;
+        uint32_t code       : 6;
+        uint32_t arrows     : 2;
+        uint32_t oos        : 2;
+        uint32_t            : 14;
+    } s;
+    uint32_t v;
+} CfgWord;
+
+#define CFG_VALID_SCENE     0x5B
+
+static uint8_t  s_sceneCode, s_sceneArrows, s_sceneOos;
+static uint8_t  s_sceneValid;                  /* a scene record was found at load / has been written   */
+static uint32_t s_sceneSavedMs;                /* when the last scene record was written                */
+
+/* V2.19: the ONE place the panel geometry is decided, so the menu, the renderer and the boot path cannot
+   disagree. lcd.c's LCD_Orientation() numbering: 0 = portrait 480x854, 1 = landscape 854x480, +2 = the same
+   frame turned 180 degrees. The design index carries the mount (the four designs are the H/V pairs the
+   designer builds: 0 and 2 landscape, 1 and 3 portrait) and `orientation` carries only the flip. */
+uint8_t CFG_OrientForDesign(uint8_t design)
+{
+    uint8_t base = (uint8_t)((design == 1 || design == 3) ? 0 : 1);
+    return (uint8_t)(base | (orientation ? 2 : 0));
+}
+
+static void cfg_defaults(void)
+{
+    orientation = 0;                      /* V2.19: no 180-degree flip - the design decides the geometry */
+    protocol    = 0;
+    beeponfloor = 0;
+    floor_base  = 0;
+    active_mode = 0;
+    input_mode  = 0;
+}
+
+void CFG_Load(void)
+{
+    const CfgWord *p = (const CfgWord *)CFG_BASE;
+    CfgWord best;
+    uint32_t i;
+
+    best.v = 0xFFFFFFFFUL;
+    for (i = 0; i < CFG_WORDS; i++)
+    {
+        if (p[i].f.valid == CFG_VALID)
+            best = p[i];
+    }
+
+    /* The scene record is scanned before the early return below: a node whose settings were never saved must
+       still restore the floor / out-of-service it was showing. */
+    {
+        CfgWord sc;
+
+        sc.v = 0xFFFFFFFFUL;
+        for (i = 0; i < CFG_WORDS; i++)
+        {
+            if (p[i].s.valid == CFG_VALID_SCENE)
+                sc = p[i];
+        }
+        if (sc.s.valid == CFG_VALID_SCENE)
+        {
+            s_sceneCode   = (uint8_t)sc.s.code;
+            s_sceneArrows = (uint8_t)sc.s.arrows;
+            s_sceneOos    = (uint8_t)sc.s.oos;
+            s_sceneValid  = 1;
+        }
+    }
+
+    if (best.f.valid != CFG_VALID)
+    {
+        cfg_defaults();
+        return;
+    }
+    orientation = (uint8_t)(((uint8_t)best.f.orientation >> 1) & 1);   /* V2.19: the stored 0..3 was
+                                                        * "0 portrait, 1 landscape, +2 mirrored". Only the
+                                                        * mirrored bit survives: the base now follows the
+                                                        * design, so an installer who had "landscape" saved
+                                                        * keeps the same way up and one who had
+                                                        * "landscape mirrored" keeps his 180 degrees. */
+    protocol    = (uint8_t)best.f.protocol;
+    beeponfloor = (uint8_t)best.f.beep;
+    floor_base  = (uint8_t)best.f.floor;
+    active_mode = (uint8_t)best.f.mode;
+    input_mode  = (uint8_t)best.f.input;
+    if (active_mode > 3)
+        active_mode = 0;
+}
+
+static int cfg_program(uint32_t addr, uint32_t v)
+{
+    FLASH->CR |= FLASH_CR_PG;
+    *(volatile uint16_t *)addr       = (uint16_t)(v & 0xFFFF);
+    while (FLASH->SR & FLASH_SR_BSY) { }
+    *(volatile uint16_t *)(addr + 2) = (uint16_t)(v >> 16);
+    while (FLASH->SR & FLASH_SR_BSY) { }
+    FLASH->CR &= ~FLASH_CR_PG;
+    return ((*(volatile uint32_t *)addr) == v) ? 0 : -1;
+}
+
+static int cfg_erase_page(uint32_t addr)
+{
+    FLASH->CR |= FLASH_CR_PER;
+    FLASH->AR  = addr;
+    FLASH->CR |= FLASH_CR_STRT;
+    while (FLASH->SR & FLASH_SR_BSY) { }
+    FLASH->CR &= ~(FLASH_CR_PER | FLASH_CR_STRT);
+    return (*(volatile uint32_t *)addr == 0xFFFFFFFFUL) ? 0 : -1;
+}
+
+int CFG_Save(void)
+{
+    CfgWord w;
+    uint32_t *p = (uint32_t *)CFG_BASE;
+    uint32_t i;
+    int slot = -1;
+
+    w.v = 0;
+    w.f.valid       = CFG_VALID;
+    w.f.orientation = orientation;
+    w.f.protocol    = protocol;
+    w.f.beep        = beeponfloor;
+    w.f.floor       = floor_base;
+    w.f.mode        = active_mode;
+    w.f.input       = input_mode;
+
+    for (i = 0; i < CFG_WORDS; i++)
+    {
+        if (p[i] == 0xFFFFFFFFUL)
+        {
+            slot = (int)i;
+            break;
+        }
+    }
+
+    __disable_irq();
+    IWDG->KR = 0xAAAA;
+    FLASH->KEYR = 0x45670123UL;
+    FLASH->KEYR = 0xCDEF89ABUL;
+
+    if (slot < 0)
+    {
+        if (cfg_erase_page(CFG_BASE) != 0) { FLASH->CR |= FLASH_CR_LOCK; __enable_irq(); return -1; }
+        slot = 0;
+    }
+    if (cfg_program(CFG_BASE + (uint32_t)slot * 4UL, w.v) != 0)
+    {
+        FLASH->CR |= FLASH_CR_LOCK;
+        __enable_irq();
+        return -1;
+    }
+
+    FLASH->CR |= FLASH_CR_LOCK;
+    __enable_irq();
+    return 0;
+}
+
+// ------------------------------------------------------------------ scene ---
+// Why this exists: the controller sends 0x010 only when the landing state CHANGES. A node that restarts has
+// received nothing, so without a persisted scene it paints its default screen and stays there until somebody
+// presses a button - "the value was on the glass before the restart and gone after it".
+//
+// V2.6: the FLOOR (code + arrows) is persisted, the OUT-OF-SERVICE flag is not. OOS describes the link,
+// not the landing: a node that rebooted while the controller was sending 50 used to come back and claim
+// "out of service" forever, even with the bus unplugged, which is worse than showing the last floor until
+// the next frame (the controller repeats 0x010 about once a second). So oos is written as 0 and read as 0.
+uint8_t CFG_GetScene(uint8_t *code, uint8_t *arrows, uint8_t *oos)
+{
+    if (!s_sceneValid)
+        return 0;
+    if (code)   *code   = s_sceneCode;
+    if (arrows) *arrows = s_sceneArrows;
+    if (oos)    *oos    = 0;                 // V2.6: never restored, see above
+    return 1;
+}
+
+/* Append one scene record. When the page is full it must be erased, and that also wipes the settings record,
+   so CFG_Save() rewrites the settings first: a scene write can never cost the operator their setup. */
+static int scene_append(void)
+{
+    CfgWord   w;
+    uint32_t *p = (uint32_t *)CFG_BASE;
+    uint32_t  i;
+    int       slot = -1;
+
+    for (i = 0; i < CFG_WORDS; i++)
+    {
+        if (p[i] == 0xFFFFFFFFUL)
+        {
+            slot = (int)i;
+            break;
+        }
+    }
+    if (slot < 0)
+    {
+        if (CFG_Save() != 0)                 /* erases the page and writes the settings record back */
+            return -1;
+        for (i = 0; i < CFG_WORDS; i++)
+        {
+            if (p[i] == 0xFFFFFFFFUL)
+            {
+                slot = (int)i;
+                break;
+            }
+        }
+        if (slot < 0)
+            return -1;
+    }
+
+    w.v = 0;
+    w.s.valid  = CFG_VALID_SCENE;
+    w.s.code   = (uint32_t)(s_sceneCode & 0x3F);
+    w.s.arrows = (uint32_t)(s_sceneArrows & 0x03);
+    w.s.oos    = 0;                          /* V2.6: not persisted - see CFG_GetScene() */
+
+    __disable_irq();
+    IWDG->KR = 0xAAAA;
+    FLASH->KEYR = 0x45670123UL;
+    FLASH->KEYR = 0xCDEF89ABUL;
+    if (cfg_program(CFG_BASE + (uint32_t)slot * 4UL, w.v) != 0)
+    {
+        FLASH->CR |= FLASH_CR_LOCK;
+        __enable_irq();
+        return -1;
+    }
+    FLASH->CR |= FLASH_CR_LOCK;
+    __enable_irq();
+    return 0;
+}
+
+/* Called for every 0x010 frame. The floor number is written at most every 30 minutes, because the page is
+   erased when it fills and the endurance is 10 000 cycles - persisting a frame per second would wear it out
+   in days. V2.6: an OOS change no longer forces a write either, because oos is no longer persisted (a
+   reboot must not resurrect "out of service"; see CFG_GetScene). */
+void CFG_SetScene(uint8_t code, uint8_t arrows, uint8_t oos)
+{
+    uint8_t first      = (uint8_t)(!s_sceneValid);
+    uint8_t floorMoved = (uint8_t)((code & 0x3F) != s_sceneCode || (arrows & 0x03) != s_sceneArrows);
+    uint8_t due        = (uint8_t)(first || ((uint32_t)(msTimer - s_sceneSavedMs) > (30UL * 60UL * 1000UL)));
+
+    s_sceneCode   = (uint8_t)(code & 0x3F);
+    s_sceneArrows = (uint8_t)(arrows & 0x03);
+    s_sceneOos    = (uint8_t)(oos & 0x03);   /* kept for the live scene, not written to flash */
+
+    if (!(first || (floorMoved && due)))
+        return;
+
+    if (scene_append() == 0)
+    {
+        s_sceneValid   = 1;
+        s_sceneSavedMs = msTimer;
+    }
+}
+

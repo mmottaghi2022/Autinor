@@ -1,0 +1,2401 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Lcd_node_gui v2.38 - landing display designer (854x480 / 480x854)</title>
+<style>
+ :root{--bg:#14171b;--pnl:#0e1216;--line:#2c343d;--txt:#e6e6e6;--dim:#8fa3b8;--acc:#2a6df4;--ok:#37c265}
+ body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+ header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#1e2329;border-bottom:1px solid var(--line)}
+ header b{font-size:15px;margin-right:8px}
+ button{background:#2b333c;color:#fff;border:0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer}
+ button.pri{background:var(--acc)} button.ok{background:#1f7a3d}
+ select,input{background:#11151a;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:4px 6px;font-size:12px}
+ #msg{color:#8fb8ff;font-size:12px;margin-left:auto}
+ #wrap{display:flex;gap:12px;padding:12px;align-items:flex-start;flex-wrap:wrap}
+ #stage{background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;line-height:0}
+ /* The canvas MUST keep 854x480 proportions. `max-width` alone squashed it horizontally whenever the window was
+    narrower than the sidebar (height stayed 480), so a background picture looked stretched and every element
+    looked misplaced - on a black canvas nobody noticed. aspect-ratio + height:auto scales uniformly. */
+ #cv{display:block;width:min(854px,calc(100vw - 380px));aspect-ratio:854/480;height:auto;cursor:crosshair}
+ aside{width:330px;flex:0 0 330px}
+ .card{background:var(--pnl);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+ .card h3{margin:0 0 8px;font-size:12px;color:#9fc7ff;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+ .row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+ .row label{width:52px;color:var(--dim);font-size:12px}
+ .row input[type=number]{width:64px}
+ .row input[type=text]{flex:1}
+ .lblrow{display:flex;gap:6px;align-items:center;margin-bottom:4px}
+ .lblrow span{width:26px;color:var(--dim);text-align:right}
+ .lblrow input{width:70px;text-transform:uppercase}
+ .dim{color:var(--dim);font-size:11px}
+ .sel{outline:2px solid var(--acc);outline-offset:2px}
+</style></head><body>
+<header>
+  <b>Lcd_node_gui</b>
+  <span class="dim" id="guiVer" title="designer PAGE build - this is not a firmware image. If it does not say gui v2.38 you are looking at a cached copy: press Ctrl+Shift+R">gui v2.38</span>
+  <span class="dim" title="the node firmware this page is built against: v2.23 or newer (lcdnode-full-v2.26.bin)">node fw &ge; v2.31</span>
+  <span class="dim">format</span>
+  <select id="fmt" onchange="loadFormat(this.value)">
+    <option value="0">0 - Cabin H</option>
+    <option value="1">1 - Cabin V</option>
+    <option value="2">2 - Landing H</option>
+    <option value="3">3 - Landing V</option>
+  </select>
+  <button onclick="addEl('floor')">+ floor</button>
+  <button onclick="addEl('arrow')">+ arrow</button>
+  <button onclick="addEl('call')">+ call lamp</button>
+  <button onclick="addEl('text')">+ text</button>
+  <button onclick="addEl('name')">+ building</button>
+  <button onclick="addEl('rect')">+ box</button>
+  <button onclick="addEl('oos')">+ out of service</button>
+  <button onclick="addEl('oosf')">+ oos - F</button>
+  <span class="dim">preview CREP</span>
+  <select id="pcrep" onchange="draw()"></select>
+  <select id="pa" onchange="draw()"><option value="0">stop</option><option value="1">up</option><option value="2">down</option></select>
+  <label class="dim"><input type="checkbox" id="pc" onchange="draw()"> call</label>
+  <span id="msg"></span>
+</header>
+
+<div id="wrap">
+  <div id="stage"><canvas id="cv" width="854" height="480"></canvas></div>
+  <aside>
+    <div class="card">
+      <h3>Element</h3>
+      <div id="props" class="dim">click an element on the canvas</div>
+    </div>
+    <div class="card">
+      <h3>Background</h3>
+      <div class="row"><label>colour</label><select id="bgc" onchange="setBgColor(this.value)"></select></div>
+      <div class="row">
+        <button onclick="document.getElementById('bgf').click()">picture ...</button>
+        <button onclick="clearBgImage()">clear picture</button>
+      </div>
+      <div class="dim" id="bginfo">solid colour</div>
+<div class="row"><label>picture</label><label class="dim" style="width:auto"><input type="checkbox" id="bgraw" onchange="draw(); drawBg(); bgFlagChanged('24-bit')"> full colour 24-bit (1.2 MB per design)</label></div>
+<div class="dim" style="margin:-4px 0 6px 0">V2.23: left OFF on purpose - 16-colour / line-RLE is ~5x smaller (200 KB or less) and uploads reliably,
+  while a 1.2 MB object is exactly the size that wedges the transfer. Tick it only when a picture's exact
+  colours matter, and send that design on its own.</div>
+<div class="row"><label>cache</label><label class="dim" style="width:auto"><input type="checkbox" id="bgskip" onchange="draw(); bgFlagChanged('omit picture')"> picture already on the node - omit BGD1 from the pack. <b>Only when that copy is known good:</b> a missing or damaged BGD1 paints black with no error at all (V2.26) - the uploader now prints "BGD1 on the node now" so the question is answered by the node, not by hope.</label></div>
+    </div>
+    <div class="card">
+      <h3>CREP to floor design</h3>
+      <div class="row">
+        <span class="dim">the node reads the iCAN CREP code and shows the row below</span>
+      </div>
+      <div id="map"></div>
+      <div class="row" style="margin-top:6px">
+        <button onclick="addMap()">+ row</button>
+        <button onclick="fillMap()">fill 0..N</button>
+      </div>
+      <div class="dim">label = the text drawn in the <b>floor</b> box for that code; design = which layout
+        (0/1/2/3) that code paints. Any text is allowed - the node draws it with the uploaded font.<br>
+        <b>CREP 50 and 52 need no row:</b> they are fixed in the firmware - 50 shows every
+        <b>out of service</b> box, 52 every <b>out of service - F</b> box, each with the text you typed in
+        that element, and the floor box is left empty. They are in the preview list already.</div>
+    </div>
+    <div class="card">
+      <h3>Fonts</h3>
+      <div id="fonts"></div>
+      <div class="dim">One family for the whole panel. Each item's <b>size</b> decides which raster the
+        node receives (8x16 for small text, 24x32, 48x64 for the floor label) and the node scales that
+        raster to the size you typed, so there is no per-slot font to choose.</div>
+    </div>
+    <div class="card">
+      <h3>Project</h3>
+      <div class="row">
+        <button onclick="exportJson()" title="opens a Save As dialog - pick any folder">save .json&hellip;</button>
+        <button onclick="importJson()">load .json</button>
+      </div>
+      <div class="dim" style="margin-top:2px">save uses a real Save-As dialog, so the project goes
+        wherever you point it (it reopens in the same folder next time).</div>
+      <div class="row">
+        <span class="dim">panel</span>
+        <select id="orient" title="V2.19: what the node draws in is decided by the DESIGN (H designs 854x480, V designs 480x854) plus the panel menu's 180-degree ROTATE. This value only travels in SET1 as metadata, for older tools"
+                style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
+          <option value="1" selected>landscape 854x480</option>
+          <option value="0">portrait 480x854</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="pri" onclick="buildPack()">build node pack</button>
+      </div>
+      <div class="row">
+        <span class="dim">transport</span>
+        <select id="via" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
+          <option value="uart" selected>PROGRAM header (serial)</option>
+          <option value="can">VCAN (CAN-V via the WiFi dongle)</option>
+          <option value="usb" disabled>USB / Mini-USB (not in this firmware)</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="dim">design on the node</span>
+        <button id="dsel0" onclick="setDesign(0)" title="paint design 0 (CABIN H) on the node now">Cabin H</button>
+        <button id="dsel1" onclick="setDesign(1)" title="paint design 1 (CABIN V) on the node now">Cabin V</button>
+        <button id="dsel2" onclick="setDesign(2)" title="paint design 2 (LANDING H) on the node now">Landing H</button>
+        <button id="dsel3" onclick="setDesign(3)" title="paint design 3 (LANDING V) on the node now">Landing V</button>
+      </div>
+      <div class="dim" id="designnow" style="margin:-2px 0 4px 0">node design: not asked yet</div>
+      <div class="row">
+        <span class="dim">node port</span>
+        <input id="nodePort" value="COM5" title="the node's PROGRAM header, e.g. COM5 - 2 Mbaud 8N1"
+               style="width:66px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
+        <button class="ok" onclick="sendVia()">send to node</button>
+        <button onclick="verifyNode()">verify node (resets it)</button>
+        <button onclick="downloadPack()" title="save the PK02 pack so it can be sent from a shell">download pack</button>
+      </div>
+      <div class="dim" id="packinfo">no pack built yet</div>
+      <div class="dim" id="nodeverdict" style="margin-top:4px">node not asked yet</div>
+      <pre id="plog" style="margin-top:6px;max-height:160px;overflow:auto;background:#12161c;border:1px solid #2a3038;border-radius:4px;padding:6px;font-size:11px;line-height:1.35;white-space:pre-wrap">send log: nothing yet</pre>
+      <div class="dim" style="margin-top:6px">
+        Mini-USB is a USB Mass Storage port in the vendor firmware (a removable disk over the NAND);
+        this firmware has no USB stack, so packs travel on the PROGRAM lead or on CAN-V.
+        On the PROGRAM lead <b>RTS is BOOT0</b> - a tool that holds it high parks the MCU in the ROM
+        loader and the node looks deaf.
+      </div>
+      <div class="dim" style="margin-top:6px">
+        <a href="/flash" target="_blank" style="color:#7fd1ff">flash the firmware &rarr;</a>
+        (upload a .hex/.bin; the FTDI arms BOOT0/RESET itself, no jumper and no RESET press)
+      </div>
+    </div>
+  </aside>
+</div>
+<input type="file" id="file" accept=".json" style="display:none" onchange="readJson(this)">
+<input type="file" id="bgf" accept="image/*" style="display:none" onchange="loadBgFile(this)">
+<script>
+// ---------------------------------------------------------------------------
+// Lcd_node_gui -- design the landing display, then push it to the node over CAN-V or over the
+// PROGRAM header's serial port (the same PK01 pack, two carriers - docs\lcd-node-protocol.md §7).
+// The canvas is the real 854x480 panel; everything here maps 1:1 to the LYT1/LBL1/FNT1
+// objects in ../docs/lcd-node-protocol.md.
+// ---------------------------------------------------------------------------
+// V2.17: the panel size belongs to the DESIGN, not to the page: "H" designs are the normal landscape mount
+// (854 x 480) and "V" designs are the panel rotated (480 x 854). W/H and PANEL_W/PANEL_H are kept in step by
+// applyOrient() when the design is switched, so every drawing, hit-test, clamp and pack path below keeps
+// using the same names it always did.
+let W = 854, H = 480;
+const PAL = ['#000000', '#ffffff', '#ffb000', '#37c265', '#e04b4b', '#2a6df4'];
+// ---- fonts -----------------------------------------------------------------
+// A font on the node is one glyph raster: one family, one weight, one cell height. Every text element
+// names its OWN font (family + weight + height), and the pack builder derives the node's font slots from
+// what the elements actually ask for. Until now the page kept three rasters and ONE family dropdown:
+// choosing a family rewrote all three, so every text on the panel changed with it - "when I change the
+// font the font of all elements change" was literally what buildFonts() did.
+//
+// Slot 0 belongs to the node itself: menu.c draws the whole menu with FONT_DrawChar(0, ...), so slot 0
+// must carry the full printable ASCII at 8x16. Element fonts use slots 1..FONT_SLOTS-1, and FONT_SLOTS-1
+// equals ELEMENT_MAX (8): every element of a design can have its own font.
+const FONT_SLOTS      = 9;     // firmware/app/app.h
+const FONT_SLOT_SYS   = 0;
+const FONT_PX_MAX     = 4096;  // LYT2 carries the glyph height in TWO bytes (p[14] low, p[17] high), so the
+                               // 255 px ceiling of the old LYT1 record is gone. The node still draws at
+                               // scale = round(height / raster cell) and tops out at x8, so a 128 px raster
+                               // reaches 1024 px - taller than the panel.
+// NO SCALE. The pack carries the height the element asks for, so the cell IS that height and the node draws it
+// 1:1 - the same resolution the canvas shows. (The old cell = height/scale trick only existed because font.c
+// held one glyph in a 1536-byte buffer; V2.12 streams the glyph a few rows at a time, so nothing has to shrink.)
+const FONT_CELL_H_MAX = 480;   // the panel is 480 px tall
+const FONT_CELL_W_MAX = 400;   // rowBytes 50 -> a 480-row glyph is 24 000 B, still inside a u16 length
+const FONT_SCALE_MAX  = 8;     // kept for reading an old pack; this build always writes scale 1
+// firmware/app/app.h ELEMENT_MAX. It was 8 and a real landing design reached nine; V2.9 raised the node
+// to 10, so the designer must allow the same number or it refuses a design the node can store.
+const ELEMENT_MAX     = 10;
+const SYS_FONT = { family: '"Segoe UI",system-ui,sans-serif', bold: false, cellW: 8, cellH: 16 };
+const FONT_FULL_ASCII = (function () { const a = []; for (let c = 33; c <= 126; c++) a.push(c); return a; })();
+// CREP code -> (label, design). This is the whole "input" side of the node: the iCAN sends a CREP
+// code (0x010 D1, or the legacy wire), the row below decides the text and which layout is drawn.
+let MAP = [
+  { crep: 37, label: 'GF', fmt: 0 },     // 37 = what this iCAN sends for the ground floor today
+  { crep: 1,  label: '1',  fmt: 0 },
+  { crep: 2,  label: '2',  fmt: 0 },
+  { crep: 3,  label: '3',  fmt: 0 }
+];
+// ---- the four designs the firmware has -------------------------------------
+// firmware/app/app.h:  DESIGN_MAX 4  "two cabin, two landing (V2.0)"
+// firmware/app/menu.c:  mode[4] = { "CABIN A", "CABIN B", "LAND A", "LAND B" }
+// So the index here IS the design index on the node: 0 cabin A, 1 cabin B, 2 landing A, 3 landing B,
+// which is what the CREP->design column selects and what K1/K2 cycle through in the menu.
+// Three firmware limits have to hold for every design (see checkDesigns()):
+//   ELEMENT_MAX 8      - at most eight elements per design,
+//   DESIGN_BUF 384 B   - a whole LYT1 object, so the text strings have to stay short,
+//   FONT_SLOTS 8       - slot 0 is the node's menu font, so at most seven distinct element fonts.
+// The glyph cell of each font is derived from the height its element asks for (rasterFor), and nothing is
+// ever written back into an element - the height you type is the height that is drawn.
+let formats = [null, null, null, null];
+let cur = 0, sel = -1, drag = null, pack = null;
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+function el(o) {
+  return Object.assign({
+    type: 'text', x: 0, y: 0, w: 0, h: 0, align: 0, valign: 0,
+    fontFamily: SYS_FONT.family, fontBold: false, fontPx: 32,
+    arrow: 0, fg: 1, bg: 255, text: ''
+  }, o);
+}
+
+// V2.17: the node has exactly THREE arrow sets and picks them from the scene, not from the element:
+//     layout.c draw_arrow():  which = (arrows == 3) ? 2 : (arrows == 1 ? 0 : 1)    -> 0 = up, 1 = down, 2 = both
+// The designer used to offer seven glyph *styles* here, and a style index of 3..6 wrote an ARR1 object the
+// node never asks for - which is why an arrow could be configured and still never appear. One index, one
+// meaning: an uploaded picture per set, and the built-in triangle when a set has none.
+const ARROW_SETS = ['up', 'down', 'both'];
+const ARROW_GLYPHS = ['\u25B2', '\u25BC', '\u25B2\u25BC'];   // preview only (0 up, 1 down, 2 both)
+
+// ---- the four pre-designed formats (design 0..3, named as the menu names them) -------------------
+// Each element carries its own font now, so these read as "this number in Arial Black at 200 px", not
+// "this element in slot 1".
+const F_FLOOR = { fontFamily: '"Arial Black",Impact,sans-serif', fontBold: true, fontPx: 200 };
+const F_NAME  = { fontFamily: '"Segoe UI",system-ui,sans-serif', fontBold: false, fontPx: 44 };
+const F_TEXT  = { fontFamily: '"Segoe UI",system-ui,sans-serif', fontBold: false, fontPx: 32 };
+
+function presets() {
+  // V2.17: the four designs are HORIZONTAL / VERTICAL pairs now: H = the normal landscape mount (854x480),
+  // V = the panel rotated (480x854). "Cabin H/V" and "Landing H/V" - the node's menu still shows the old
+  // words until its firmware is rebuilt, but the pack and this page use the H/V pair.
+  return [
+    { name: 'Cabin H', orient: 'H', bg: 0, els: [            // 0 - cabin, landscape
+      el(Object.assign({ type: 'name', x: 40, y: 30, w: 500, h: 50, align: 0, fg: 2, text: 'CABIN' }, F_NAME)),
+      el(Object.assign({ type: 'floor', x: 40, y: 110, w: 360, h: 280, align: 1, fg: 1 }, F_FLOOR)),
+      el({ type: 'call', x: 760, y: 120, w: 40, h: 40, fg: 2 }),
+      el(Object.assign({ type: 'text', x: 40, y: 420, w: 740, h: 36, align: 0, fg: 1, text: 'CABIN - iCAN' }, F_TEXT))
+    ] },
+    { name: 'Cabin V', orient: 'V', bg: 0, els: [            // 1 - cabin, portrait
+      el(Object.assign({ type: 'name', x: 30, y: 20, w: 420, h: 50, align: 0, fg: 2, text: 'CABIN' }, F_NAME)),
+      el(Object.assign({ type: 'floor', x: 40, y: 420, w: 400, h: 300, align: 1, fg: 1 }, F_FLOOR)),
+      el(Object.assign({ type: 'text', x: 30, y: 20, w: 420, h: 36, align: 0, fg: 1, text: 'CABIN - iCAN' }, F_TEXT))
+    ] },
+    { name: 'Landing H', orient: 'H', bg: 0, els: [          // 2 - landing, landscape
+      el({ type: 'rect', x: 0, y: 0, w: 854, h: 10, fg: 5 }),
+      el(Object.assign({ type: 'floor', x: 60, y: 90, w: 420, h: 300, align: 1, fg: 1 }, F_FLOOR)),
+      el({ type: 'arrow', x: 520, y: 110, w: 90, h: 110, align: 1, fg: 3 }),
+      el({ type: 'call', x: 780, y: 300, w: 40, h: 40, fg: 2 }),
+      el(Object.assign({ type: 'text', x: 60, y: 420, w: 740, h: 40, align: 0, fg: 1, text: 'LANDING' }, F_TEXT))
+    ] },
+    { name: 'Landing V', orient: 'V', bg: 0, els: [          // 3 - landing, portrait
+      el(Object.assign({ type: 'floor', x: 40, y: 460, w: 400, h: 340, align: 1, fg: 1 }, F_FLOOR)),
+      el({ type: 'arrow', x: 60, y: 700, w: 120, h: 140, align: 1, fg: 3 })
+    ] }
+  ];
+}
+
+// The firmware refuses a design it cannot hold: ELEMENT_MAX = 8 elements, a LYT1 of <= DESIGN_BUF = 384 B
+// and FONT_SLOTS = 8 fonts (slot 0 is the node's own menu font). Checking here means the pack that leaves
+// this page is one the node can actually store - and the font count is checked explicitly, because a pack
+// that asks for more fonts than the node has would silently draw several elements in one font.
+function checkDesigns(tbl) {
+  const bad = [];
+  if (!tbl) tbl = fontTable();           // also stamps every element's _slot
+  if (tbl.length > FONT_SLOTS - 1) {
+    bad.push('the designs use ' + tbl.length + ' different fonts and the node holds ' + (FONT_SLOTS - 1) +
+             ' (slot 0 is its own menu font) - give two elements the same family, weight and height');
+  }
+  // One slot carries at most 128 code values (FONT_CODES_MAX). Merging slots (same raster, different px)
+  // unions their character sets, so a slot can now overflow where two slots could not - and charset() would
+  // silently drop the tail. Name it here, before an export loses a glyph.
+  tbl.forEach(function (f) {
+    const n = charset(f.slot, tbl).length;
+    if (n > 128) {
+      bad.push('font slot ' + f.slot + ' needs ' + n + ' glyphs and the node holds 128 - shorten a label or ' +
+               'give that element its own face (a different size alone no longer makes a new slot)');
+    }
+  });
+  formats.forEach(function (f, i) {
+    if (!f) { bad.push('design ' + i + ' is empty'); return; }
+    if (f.els.length > ELEMENT_MAX) bad.push('design ' + i + ' (' + f.name + ') has ' + f.els.length +
+                                             ' elements, firmware ELEMENT_MAX is ' + ELEMENT_MAX);
+    // V2.13: the old "font taller than its box" test is GONE. A text element has no box any more, its height IS
+    // the run (cellH x scale), and cellH is the height rounded DOWN to a whole scale step - so a 358 px font
+    // renders at 357 px and the test rejected every design ("font 358 px is taller than its box"), which is why
+    // the pack stopped leaving the page. Nothing is clamped by the box on the node either: it is the panel.
+    const n = layoutObject(i, tbl).length;
+    if (n > 384) bad.push('design ' + i + ' (' + f.name + ') LYT1 is ' + n + ' B, firmware DESIGN_BUF is 384 B');
+  });
+  return bad;
+}
+
+// ---- rendering ------------------------------------------------------------
+function state() {
+  const crep = parseInt(document.getElementById('pcrep').value || '0', 10);
+  const row = MAP.filter(function (m) { return m.crep === crep; })[0];
+  const arrow = parseInt(document.getElementById('pa').value || '0', 10);
+  const call = document.getElementById('pc').checked;
+
+  // CREP 50 / 52 are hardcoded in the firmware (app.h ET_OOS / ET_OOSF): no map row, no floor label - the
+  // node paints the design that carries the matching oos/oosf box, with the text typed in that element.
+  // The preview has to behave the same, or "I typed the text and nothing showed" is the only outcome.
+  if (crep === 50 || crep === 52) {
+    const want = (crep === 50) ? 'oos' : 'oosf';
+    let d = cur;
+    for (let i = 0; i < formats.length; i++) {
+      const f = formats[i];
+      if (f && f.els && f.els.some(function (e) { return e.type === want; })) { d = i; break; }
+    }
+    return { crep: crep, label: '', fmt: d, oos: (crep === 50) ? 1 : 2, arrow: arrow, call: call };
+  }
+
+  return {
+    crep: crep,
+    label: row ? row.label : ('?' + crep),
+    fmt: row ? row.fmt : cur,
+    oos: 0,
+    arrow: arrow,
+    call: call
+  };
+}
+
+// ---- per-element fonts ------------------------------------------------------
+// An element's font is three numbers/strings it owns: family, weight, height. Nothing else on the panel
+// can change it, and it is the only thing the node's slot assignment is derived from.
+function fontSpec(e) {
+  return {
+    family: e.fontFamily || SYS_FONT.family,
+    bold: !!e.fontBold,
+    px: Math.max(8, Math.min(FONT_PX_MAX, Math.round(e.fontPx || 16)))
+  };
+}
+// V2.8: the slot is keyed by the RASTER that will be stored, not by the px the element asked for.
+// Two elements of the same face at 300 px and 400 px rasterise to the SAME 75x100 cell (scale 3 and 4) and
+// the node applies that scale per element (size / cellH), so they can share one slot. Keyed by px they took
+// two slots and stored the identical bitmap twice - which is how a project reached "8 of 8" with two of its
+// "fonts" being one font.
+// V2.12: the CELL WIDTH is the glyph's own ink, not a fixed 0.75 x height.
+//
+// layout.c advances by (m->cw + spacing) * scale, so cw IS the letter distance on the glass. 0.75 x height
+// makes a digit cell half again as wide as the digit, which is why the numbers looked spread out, and why a
+// run centred by its CELLS looked off-centre by its INK. cw is now measured from the very font string
+// glyphBits() rasterises with, so a cell hugs its glyph, the preview and the glass agree, and "centre" means
+// the ink is centred.
+let _mcan = null;
+const _inkCache = {};
+function measureInk(chars, family, bold, cellH) {
+  const ck = family + '|' + (bold ? 'b' : 'n') + '|' + cellH + '|' + chars;
+  if (_inkCache[ck] !== undefined) return _inkCache[ck];
+  if (!_mcan) _mcan = document.createElement('canvas');
+  const o = _mcan.getContext('2d');
+  o.font = (bold ? 'bold ' : '') + Math.round(cellH * 0.92) + 'px ' + family;
+  let w = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const m = o.measureText(chars[i]);
+    const L = m.actualBoundingBoxLeft || 0;
+    const R = (m.actualBoundingBoxRight > 0) ? m.actualBoundingBoxRight : (m.width || 0);
+    if (L + R > w) w = L + R;            // the full ink extent, not just the right side
+  }
+  _inkCache[ck] = w;
+  return w;
+}
+
+// Every character this element can put on the glass - the same strings charset() admits, so the width is
+// measured over exactly the glyphs that will be stored (a floor's whole label set, not just the one shown).
+function charsFor(e) {
+  if (e.type === 'floor') {
+    let s = '0123456789';
+    MAP.forEach(function (mm) {
+      const l = String(mm.label || '');
+      s += l + l.toUpperCase();
+    });
+    return s;
+  }
+  return String(textOf(e, { label: '', arrow: 0 }) || '');
+}
+
+// V2.17: the CELL IS THE INK BOX, not the em box.
+//
+// `size` used to be the em height, so a 400 px font produced a 400-row cell whose *ink* was only ~290 px
+// (the ascent + descent of the digits, centred inside). Everything that uses the element's rectangle - the
+// canvas drag limit, the erase rectangle of a partial repaint, the hit test - therefore worked with a box
+// ~110 px taller than what the eye sees: the y field reached 0 while the digits were still well above the
+// bottom of the panel, and a floor change restored a band that reached into the text below it. The raster is
+// now exactly the glyphs: cellH = ascent + descent at the requested height, and the node draws it 1:1.
+function elRaster(e) {
+  const sp = fontSpec(e), chars = charsFor(e);
+  const m = cellMetrics(chars || '0123456789', sp.family, sp.bold, sp.px);   // asc/desc at 0.92 x height
+  let cellH = Math.max(8, Math.min(FONT_CELL_H_MAX, Math.round(m.asc + m.desc)));
+  let cellW = Math.max(4, Math.min(FONT_CELL_W_MAX, Math.ceil(m.w) + 2));
+  return { scale: 1, cellW: cellW, cellH: cellH, em: sp.px, asc: Math.round(m.asc) };
+}
+
+// The cell is the height the element asks for. No division, no upscale: a 400 px number is stored as 400 rows
+// and drawn 400 px, which is the resolution the canvas has always shown. `scale` is always 1 now; it stays in
+// the record only because the pack format carries it (an old FNT1 pack on an older node still needs it).
+function rasterFor(px) {
+  const cellH = Math.max(8, Math.min(FONT_CELL_H_MAX, Math.round(px)));
+  const cellW = Math.max(4, Math.min(FONT_CELL_W_MAX, Math.round(cellH * 0.6)));
+  return { scale: 1, cellW: cellW, cellH: cellH };
+}
+
+// Vertical placement of the ink inside the cell, measured once per (chars, face, size). The old code used
+// textBaseline 'top', i.e. the top of the EM box - and the bold face of a font has its own ascent, so ticking
+// bold moved the whole number down a few pixels. Centring the INK instead makes the cell independent of the
+// weight: the same digits land on the same rows in regular and in bold.
+const _metCache = {};
+function cellMetrics(chars, family, bold, cellH) {
+  const ck = family + '|' + (bold ? 'b' : 'n') + '|' + cellH + '|' + chars;
+  const hit = _metCache[ck];
+  if (hit) return hit;
+  if (!_mcan) _mcan = document.createElement('canvas');
+  const o = _mcan.getContext('2d');
+  o.font = (bold ? 'bold ' : '') + Math.round(cellH * 0.92) + 'px ' + family;
+  let asc = 0, desc = 0, wid = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const t = o.measureText(chars[i]);
+    if (t.actualBoundingBoxAscent > asc) asc = t.actualBoundingBoxAscent;
+    if (t.actualBoundingBoxDescent > desc) desc = t.actualBoundingBoxDescent;
+    const L = t.actualBoundingBoxLeft || 0;
+    const R = (t.actualBoundingBoxRight > 0) ? t.actualBoundingBoxRight : (t.width || 0);
+    if (L + R > wid) wid = L + R;
+  }
+  if (!asc) asc = cellH * 0.72;                    // a browser without ink metrics: sane cap height
+  const m = { asc: asc, desc: desc, w: wid, base: Math.round((cellH - (asc + desc)) / 2 + asc) };
+  _metCache[ck] = m;
+  return m;
+}
+
+// Where the baseline goes inside a cell of `cellH` so that the ink is vertically centred in it.
+function baselineFor(chars, family, bold, cellH) {
+  return cellMetrics(chars || '0123456789', family, bold, cellH).base;
+}
+
+// A cell is as wide as the WIDEST glyph of the font (the node advances by one cell for every character - font.c
+// has a single cw), so a narrow glyph drawn at the cell's left edge leaves all its slack on the right and the
+// run looks gappy. Centring the ink in its cell distributes that slack on both sides, which is how a monospaced
+// font is meant to look.
+const _offCache = {};
+function inkOffset(ch, family, bold, cellH, cellW) {
+  const ck = family + '|' + (bold ? 'b' : 'n') + '|' + cellH + '|' + cellW + '|' + ch;
+  const hit = _offCache[ck];
+  if (hit !== undefined) return hit;
+  if (!_mcan) _mcan = document.createElement('canvas');
+  const o = _mcan.getContext('2d');
+  o.font = (bold ? 'bold ' : '') + Math.round(cellH * 0.92) + 'px ' + family;
+  const m = o.measureText(ch);
+  const L = m.actualBoundingBoxLeft || 0;
+  const R = (m.actualBoundingBoxRight > 0) ? m.actualBoundingBoxRight : (m.width || 0);
+  const off = Math.round((cellW - (L + R)) / 2 + L);
+  _offCache[ck] = off;
+  return off;
+}
+
+function isTextType(t) { return t === 'text' || t === 'name' || t === 'floor' || t === 'next' || t === 'oos' || t === 'oosf'; }
+
+// Element types whose text travels in the LYT1 string pool: the node reads exactly ONE string per such
+// element, in element order (layout.c LAYOUT_Load). text/name always did; the two out-of-service boxes
+// were missing here, so the pack carried no string for them - the node then read the NEXT element's
+// string in their place and the box itself drew nothing. Keep this list and the firmware's in step.
+function isPoolTextType(t) { return t === 'text' || t === 'name' || t === 'oos' || t === 'oosf'; }
+
+// Every distinct (family, weight, height) the four designs use, in design/element order: element fonts
+// take slots 1.., slot 0 is the node's own 8x16 menu font. Each element's `_slot` is stamped here, so the
+// canvas preview, the pack and the node cannot disagree about which font an element belongs to.
+let FONT_TBL = [];
+
+function fontTable() {
+  const tbl = [], byKey = {};
+  // Pass 1: group the elements that share a face, a weight, a height, a scale AND a cell width. The width is
+  // part of the key on purpose: the node advances by ONE cell per character, so if a wide string ("Out of
+  // Service") shared a slot with a two-digit number it would force those digits into letter-wide cells - the
+  // "a small letter occupies the frame of a bigger word" effect. Equal-width elements still merge, so a design
+  // full of floor numbers stays one slot.
+  formats.forEach(function (f) {
+    if (!f || !f.els) return;
+    f.els.forEach(function (e) {
+      if (!isTextType(e.type)) { e._slot = FONT_SLOT_SYS; return; }
+      const sp = fontSpec(e), r0 = elRaster(e);
+      const k = sp.family + '|' + (sp.bold ? 'b' : 'n') + '|' + r0.cellH + '|' + r0.scale + '|' + r0.cellW;
+      let g = byKey[k];
+      if (!g) {
+        g = byKey[k] = { key: k, family: sp.family, bold: sp.bold, px: sp.px,
+                         scale: r0.scale, cellW: r0.cellW, cellH: r0.cellH,
+                         em: r0.em || sp.px, asc: r0.asc || 0, chars: '', els: [] };
+        tbl.push(g);
+      }
+      g.chars += charsFor(e);
+      g.els.push(e);
+    });
+  });
+  // Pass 2: number the slots and stamp them on every element, so the preview, the pack and the node cannot
+  // disagree about which font an element belongs to.
+  tbl.forEach(function (g, i) {
+    g.slot = FONT_SLOT_SYS + 1 + i;
+    g.key = g.family + '|' + (g.bold ? 'b' : 'n') + '|' + g.cellW + 'x' + g.cellH;
+    g.els.forEach(function (e) { e._slot = g.slot; });
+  });
+  FONT_TBL = tbl;
+  return tbl;
+}
+
+// The cell an element is really drawn with: the one its FONT SLOT was built with. Falls back to a per-element
+// measurement before the table exists (during load), which is what an element of its own would get anyway.
+function slotRaster(e) {
+  for (let i = 0; i < FONT_TBL.length; i++)
+    if (FONT_TBL[i].slot === e._slot) return FONT_TBL[i];
+  return elRaster(e);
+}
+
+function tblSlot(tbl, slot) {
+  for (let i = 0; i < tbl.length; i++) if (tbl[i].slot === slot) return tbl[i];
+  return null;
+}
+
+function fontLabel(f) {
+  return (f.bold ? 'bold ' : '') + f.family.split(',')[0].replace(/"/g, '') + ' ' + f.px + ' px';
+}
+
+// the canvas draws the font at the height the element asks for - the same height the node paints
+function fontOf(el) {
+  const sp = fontSpec(el);
+  return (sp.bold ? 'bold ' : '') + sp.px + 'px ' + sp.family;
+}
+
+function textOf(el, st) {
+  if (el.type === 'floor') return st.label || '';
+  if (el.type === 'arrow') {
+    /* V2.17: the preview shows the set the SCENE asks for, exactly like the node: 1 = up, 2 = down,
+       3 = both. An uploaded picture is drawn instead of the glyph (see drawEl). */
+    return (st.arrow === 1) ? ARROW_GLYPHS[0] : (st.arrow === 2 ? ARROW_GLYPHS[1] : ARROW_GLYPHS[2]);
+  }
+  // The two "out of service" boxes carry their own text, and it is only visible while the previewed
+  // CREP is the one that drives them (50 / 52) - exactly what the node does. With no crep in the
+  // state (font/charset building at design time) the text is always included, so its glyphs exist.
+  if (el.type === 'oos')  return (st.crep === undefined || st.crep === 50) ? (el.text || 'Out of Service') : '';
+  if (el.type === 'oosf') return (st.crep === undefined || st.crep === 52) ? (el.text || 'Out of Service - F') : '';
+  return el.text || '';
+}
+
+// V2.22: which text elements are anchored at the MIDDLE of their ink instead of the left edge.
+//
+// The floor element is the one whose string changes length at runtime ("1" on one landing, "12" or "GF" on
+// another). With a left anchor the wider label grew to the right and the digits were never centred on the same
+// point. The floor is therefore anchored on its centre: the canvas preview draws it at x - runW/2, and the pack
+// writes align = 1 for it (layout.c: a text element with no box and align 1 draws centred on x). Static strings
+// (name / text / oos) keep the left anchor they have always had, so nothing else moves.
+function centreAnchor(e) {
+  return e && e.type === 'floor';
+}
+
+function drawEl(e, st, ghost) {
+  ctx.save();
+  ctx.textBaseline = 'top';
+  if (e.type === 'rect') {
+    ctx.fillStyle = PAL[e.fg] || '#fff';
+    ctx.fillRect(e.x, PANEL_H - e.y - e.h, e.w, e.h);   // y is measured from the BOTTOM edge
+    ctx.restore(); return;
+  }
+  if (e.type === 'call') {
+    ctx.beginPath();
+    ctx.arc(e.x + e.w / 2, PANEL_H - e.y - e.h / 2, Math.min(e.w, e.h) / 2, 0, Math.PI * 2);
+    ctx.fillStyle = st.call ? PAL[2] : '#242a31';
+    ctx.fill();
+    ctx.strokeStyle = '#3a4450'; ctx.stroke();
+    ctx.restore(); return;
+  }
+  // V2.17: an arrow element shows the picture uploaded for the set the SCENE asks for (1 up, 2 down, 3 both).
+  // Without one the glyph below stands in for the built-in triangle the node draws.
+  if (e.type === 'arrow') {
+    const set = (st.arrow === 1) ? 0 : (st.arrow === 2 ? 1 : 2);
+    const im = arrowImages[set];
+    if (im) {
+      const bw = e.w || arrowSize().w, bh = e.h || arrowSize().h;
+      // the y flip applies here too: the model counts y from the BOTTOM edge, the canvas from the top. This
+      // branch used to draw at e.y directly, so the picture appeared mirrored vertically while the glyph
+      // preview (which goes through the text path) was right - "the arrow position is wrong".
+      ctx.drawImage(im, e.x, PANEL_H - e.y - bh, bw, bh);
+      ctx.restore();
+      return;
+    }
+  }
+
+  const t = (function () {
+    let v = textOf(e, st);
+    // An out-of-service box is hidden for every code except 50 / 52. While it is SELECTED show it anyway,
+    // otherwise it is impossible to see, place or size it.
+    if (!v && ghost && (e.type === 'oos' || e.type === 'oosf')) v = e.text || '';
+    return v;
+  })();
+  // V2.11: draw the preview the way the NODE draws, not the way the browser would.
+  //
+  // glyphBits() rasterises every character into a CELL of (measured ink + 2) x cellH with the font at
+  // 0.92*cellH, textBaseline 'top', drawn at x=0 and shifted UP by 0.06*cellH. The node then blits those
+  // cells one after another, each (cellW x cellH) scaled by a whole number, and advances by the cell width
+  // (+ spacing). A single proportional fillText with an ascent baseline cannot reproduce that: it advances by
+  // ink instead of by cell, and its baseline is not the cell's top.
+  const sp = fontSpec(e);
+  const rr = slotRaster(e);
+  const cw  = Math.round(rr.cellW * rr.scale);
+  const chh = Math.round(rr.cellH * rr.scale);
+  const adv = cw + Math.round((e.spacing || 0) * rr.scale);
+  const n   = String(t).length;
+  const runW = runWidth(e, n);          // n cells + (n-1) gaps, exactly layout.c text_w()
+
+  // V2.13: no box, and the element's y is counted from the BOTTOM of the panel (the way a floor number is read
+  // on the glass). The canvas grows downwards, so it flips: top = 480 - y - height. For a text element the
+  // height is the run; for an arrow (a bitmap in its box) it is the box.
+  const hh = isTextType(e.type) ? chh : Math.max(1, Math.round(e.h || chh));
+  let x0 = centreAnchor(e) ? Math.round(e.x - runW / 2) : e.x, y0 = PANEL_H - e.y - hh;
+  x0 = Math.max(0, Math.min(x0, PANEL_W - runW));
+  y0 = Math.max(0, Math.min(y0, PANEL_H - chh));
+
+  // V2.13: ink only. A text element is not filled any more - the node paints its cells transparently over the
+  // restored background, so a `fill` here would only put a box over the picture. Use a `rect` element for a
+  // coloured band. (Shapes are drawn by their own branches above.)
+
+  ctx.fillStyle = PAL[e.fg] || '#fff';
+  // V2.17: same placement as glyphBits(): the cell is the INK box, so the text is drawn at the EM size with
+  // the baseline at the ink's ascent - the digits then fill the element's rectangle exactly, which is what the
+  // drag limit, the erase rectangle and your eyes all agree on.
+  const emPx = Math.round((rr.em || sp.px) * 0.92);
+  const ascR = (rr.asc !== undefined && rr.asc !== null && rr.asc > 0)
+             ? rr.asc : baselineFor(rr.chars, sp.family, sp.bold, rr.cellH);
+  ctx.textBaseline = 'alphabetic';
+  try { ctx.letterSpacing = '0px'; } catch (_) { }
+  ctx.font = (sp.bold ? 'bold ' : '') + emPx + 'px ' + sp.family;
+  const baseY = y0 + ascR * rr.scale;
+  for (let k = 0; k < n; k++) {
+    const ch = String(t)[k];
+    // the same ink centring the node's cell uses, so a narrow digit sits in the middle of its cell here too
+    const dx = inkOffset(ch, sp.family, sp.bold, rr.em || sp.px, rr.cellW) * rr.scale;
+    ctx.fillText(ch, x0 + k * adv + dx, baseY);
+  }
+  ctx.restore();
+}
+
+// V2.13: text elements carry no box, so there is nothing to align and nothing to store - but the canvas still
+// needs the run's size for hit-testing, for the centre buttons and for the fill, so it is derived here on every
+// draw (and again before an export). A project saved by an older build cannot keep a stale w/h.
+function normalise() {
+  // The font slots have to be known FIRST: the run size comes from the cell its slot was built with.
+  fontTable();
+  formats.forEach(function (f, fi) {
+    if (!f || !f.els) return;
+    /* V2.19: every design is measured against ITS OWN mount. This loop used to call fitElement(e) with the
+       global PANEL_W/PANEL_H, i.e. the design the canvas happens to be showing, and fitElement() wrote the
+       clamped x/y back - so opening Cabin V (480 px wide) rewrote the x of every Cabin H element to <= 480 and
+       switching back showed the element somewhere else ("my floor jumps when I change design"). */
+    const p = panelSize(fi);
+    f.els.forEach(function (e) {
+      if (!isTextType(e.type)) return;
+      fitElement(e, { panel: p });
+    });
+  });
+}
+
+/* V2.19: the panel a design is drawn on, independent of which design the canvas shows right now. */
+function panelSize(i) {
+  const v = (designOrient(i) === 'V');
+  return { W: v ? 480 : 854, H: v ? 854 : 480 };
+}
+
+// The box the node will really draw for this element: width = n x (cellW + spacing) x scale, height =
+// cellH x scale. Used by the fit button AND by every font change, so changing the height resizes the box
+// instead of leaving the text spilling out of a box that no longer matches it.
+//
+// V2.11: the box is also KEPT ON THE PANEL. layout.c moves a run that would leave the glass ("keep the run
+// on the panel by moving it, never by shrinking it"), so an element sitting near the right/bottom edge had
+// its text pushed out of its own box after a fit - which is exactly "fit size but the number is still out of
+// the box". Clamping x/y here means the node never needs that move.
+let PANEL_W = 854, PANEL_H = 480;
+
+// Which way this design is mounted. 'H' = the normal landscape mount, 'V' = the panel rotated (the picture,
+// the element coordinates and the pack all live in that design's own pixel space).
+function designOrient(i) {
+  const f = formats[i];
+  return (f && f.orient === 'V') ? 'V' : 'H';
+}
+
+// V2.17: one place that makes W/H, PANEL_W/PANEL_H and the canvas element agree with the active design.
+// Called whenever the design changes (loadFormat) and once at start-up.
+function applyOrient() {
+  const v = (designOrient(cur) === 'V');
+  W = v ? 480 : 854;
+  H = v ? 854 : 480;
+  PANEL_W = W;
+  PANEL_H = H;
+  const c = document.getElementById('cv');
+  if (c) {
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    c.style.aspectRatio = W + ' / ' + H;
+    c.style.width = 'min(' + W + 'px, calc(100vw - 380px))';
+  }
+}
+
+// How many cells the element's widest string occupies (a floor shows ONE label at a time, so the box is sized
+// for the longest of them - that way a short label stays centred on a stable anchor).
+function textCount(e) {
+  if (e.type === 'floor') {
+    let n = 1;
+    MAP.forEach(function (mm) { n = Math.max(n, String(mm.label || '').length); });
+    return n;
+  }
+  return Math.max(1, String(charsFor(e)).length);
+}
+
+// The run width EXACTLY as layout.c text_w() computes it: n cells plus (n-1) gaps. The trailing gap is not
+// part of the run, and counting it (n x advance) shifted every centred run by spacing/2.
+function runWidth(e, n) {
+  const r = slotRaster(e);
+  const cw = r.cellW * r.scale;
+  return n * cw + Math.max(0, n - 1) * (e.spacing || 0) * r.scale;
+}
+
+function cellAdvance(e) {
+  const r = slotRaster(e);
+  return Math.max(r.scale, r.cellW * r.scale + (e.spacing || 0) * r.scale);
+}
+
+function fitElement(e, opt) {
+  if (!e || !isTextType(e.type)) return;
+  /* V2.19: the box is DERIVED, and only a user action may move the element.
+   *
+   * `opt.panel` is the design's own mount (panelSize(index)) - never the global PANEL_W/PANEL_H, because
+   * normalise() measures all four designs and the canvas shows one. `opt.clamp` is what puts an element back
+   * on the glass, and it is passed only by the handlers that actually edited the element (fit, centre, a font
+   * or text change). Without this split, merely *opening* another design rewrote x/y of every design, which is
+   * the "the floor element moves when I switch Cabin H -> Cabin V" report. */
+  const p = (opt && opt.panel) || panelSize(cur);
+  // A glyph taller than the panel can never sit in a box (the node would move it), so the font is capped too -
+  // against the element's own panel, so a 700 px font in a portrait design survives a look at a landscape one.
+  if (e.fontPx > p.H) e.fontPx = p.H;
+  const r = slotRaster(e);
+  // V2.13: derived, and only for the canvas - the pack sends w = h = 0 for a text element, because layout.c
+  // draws the run from (x, y) at the font's own size. This copy exists for hit-testing, for the centre buttons
+  // and for the fill rectangle; nothing is ever written back into the element.
+  e.w = Math.min(p.W, runWidth(e, textCount(e)));
+  e.h = Math.min(p.H, r.cellH * r.scale);
+  if (opt && opt.clamp) {
+    // keep the run on the panel - the node moves a run that would leave the glass, never shrinks it - but only
+    // when the user is editing THIS element, and in this design's own coordinates.
+    if (centreAnchor(e)) {
+      // V2.22: x is the middle of the ink, so it may sit between w/2 and PANEL - w/2
+      const half = e.w / 2;
+      e.x = Math.max(Math.round(half), Math.min(e.x, Math.round(p.W - half)));
+    } else {
+      e.x = Math.max(0, Math.min(e.x, p.W - e.w));
+    }
+    e.y = Math.max(0, Math.min(e.y, p.H - e.h));
+  }
+}
+
+/* The one place a USER ACTION re-fits the element that is on screen: this design's panel, and the element is
+   kept inside it. Everything else (draw, design switch, list refresh) only derives the box. */
+function fitCurrent(e) {
+  fitElement(e, { panel: { W: PANEL_W, H: PANEL_H }, clamp: true });
+}
+
+function fitBox() {
+  const e = formats[cur] && formats[cur].els[sel];
+  if (!e || !isTextType(e.type)) { msg('select a text element first'); return; }
+  const sp = fontSpec(e), n = textCount(e), rw = runWidth(e, n);
+  const tooWide = rw > PANEL_W, tooTall = sp.px > PANEL_H;
+  fitCurrent(e);
+  draw(); drawProps();
+  if (tooWide)       msg('the run is ' + rw + ' px wide for ' + n + ' characters at ' + sp.px +
+                         ' px (panel is ' + PANEL_W + ') - lower the height or shorten the label');
+  else if (tooTall)  msg('the font is taller than ' + PANEL_H + ' px - lower it');
+  else               msg('fitted: ' + e.w + 'x' + e.h + ' px at ' + e.x + ',' + e.y +
+                         ' (cell ' + slotRaster(e).cellW + 'x' + slotRaster(e).cellH + ' x' + slotRaster(e).scale + ')');
+}
+
+// Two buttons instead of a box to drag: a text element is its own size, so "put it in the middle" is a
+// position, not a frame.
+function centreH() {
+  const e = formats[cur] && formats[cur].els[sel];
+  if (!e || !isTextType(e.type)) { msg('select a text element first'); return; }
+  fitCurrent(e);
+  // V2.22: a centre-anchored element is simply moved to the middle of the panel
+  e.x = centreAnchor(e) ? Math.round(PANEL_W / 2) : Math.round((PANEL_W - e.w) / 2);
+  draw(); drawProps();
+  msg('centred horizontally: x = ' + e.x);
+}
+
+function centreV() {
+  const e = formats[cur] && formats[cur].els[sel];
+  if (!e || !isTextType(e.type)) { msg('select a text element first'); return; }
+  fitCurrent(e);
+  e.y = Math.round((PANEL_H - e.h) / 2);
+  draw(); drawProps();
+  msg('centred vertically: y = ' + e.y);
+}
+
+// V2.24: ONE PICTURE PER DESIGN.
+//
+// There used to be a single `bgImg` element: the canvas loaded the open design's picture into it, and
+// bgObject(index) - which builds the BGD1 for *every* design - encoded whatever that image held. So all four
+// BGD1 objects carried the picture of the design that happened to be on screen when "build" was pressed:
+// "Cabin H is chosen, the elements are right, but the background is Cabin V's picture".
+const bgCache = [];
+function bgImageFor(i) {
+  const f = formats[i];
+  if (!f || !f.bgImage) return null;
+  let im = bgCache[i];
+  if (!im) {
+    im = new Image();
+    im.onload = function () { draw(); };
+    bgCache[i] = im;
+  }
+  if (im.src !== f.bgImage) im.src = f.bgImage;
+  return im;
+}
+
+function draw() {
+  normalise();                       /* every text element is middle-aligned, always (V2.11) */
+  const st = state(), f = formats[cur];
+  ctx.fillStyle = PAL[f.bg] || '#000';
+  ctx.fillRect(0, 0, W, H);
+  // background picture, if this design has one (letterboxed to the panel; the designer is the authority on
+  // framing, the node gets exactly this frame). V2.24: the design's OWN image, not one shared element.
+  {
+    const im = bgImageFor(cur);
+    if (im && im.complete && im.naturalWidth > 0) ctx.drawImage(im, 0, 0, W, H);
+  }
+  ctx.save();
+  ctx.strokeStyle = '#1b2027';
+  for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+  f.els.forEach(function (e, i) { drawEl(e, st, i === sel); });
+}
+
+function loadFormat(i) {
+  cur = parseInt(i, 10); sel = -1;
+  applyOrient();                     /* V2.17: H designs are 854x480, V designs are 480x854 */
+  const f = formats[cur];
+  if (f && f.bgImage) bgImageFor(cur);          /* V2.24: start loading THIS design's picture */
+  draw(); drawProps(); drawBg();
+}
+// ---- element editing ------------------------------------------------------
+function addEl(type) {
+  if (formats[cur].els.length >= ELEMENT_MAX) {
+    msg('this design already has ' + ELEMENT_MAX + ' elements - the node stores ' + ELEMENT_MAX +
+        ' per design; delete one or put it in another design');
+    plog('add refused: design ' + cur + ' is at ELEMENT_MAX (' + ELEMENT_MAX + ')');
+    return;
+  }
+  const d = {
+    // V2.22: the floor is centre-anchored, so this x is the MIDDLE of the digits (not a left edge)
+    floor: Object.assign({ x: 200, y: 120, w: 300, h: 200, align: 1, valign: 1, fg: 1 }, F_FLOOR),
+    arrow: { x: 400, y: 140, w: 90, h: 110, align: 1, valign: 1, arrow: 0, fg: 3 },
+    call:  { x: 700, y: 140, w: 40, h: 40, fg: 2 },
+    text:  Object.assign({ x: 40, y: 400, w: 400, h: 30, align: 0, valign: 1, fg: 1, text: 'text' }, F_TEXT),
+    name:  Object.assign({ x: 40, y: 40, w: 400, h: 50, align: 0, valign: 1, fg: 2, text: 'Building' }, F_NAME),
+    rect:  { x: 0, y: 0, w: 854, h: 8, fg: 5 },
+    oos:   Object.assign({ x: 40, y: 356, w: 700, h: 36, align: 0, valign: 1, fg: 4, text: 'Out of Service' }, F_TEXT),
+    oosf:  Object.assign({ x: 40, y: 356, w: 700, h: 36, align: 0, valign: 1, fg: 4, text: 'Out of Service - F' }, F_TEXT)
+  }[type] || {};
+  formats[cur].els.push(el(Object.assign({ type: type }, d)));
+  sel = formats[cur].els.length - 1;
+  draw(); drawProps();
+}
+
+// y goes in as a CANVAS coordinate (top-down) and is compared in the model's space, where y is the distance
+// from the BOTTOM edge - the same space the x/y fields and the pack use.
+function hitTest(x, y) {
+  const els = formats[cur].els;
+  const my = PANEL_H - y;
+  for (let i = els.length - 1; i >= 0; i--) {
+    const e = els[i];
+    const w = Math.max(e.w, 24), h = Math.max(e.h, 24);
+    // V2.22: a centre-anchored element (the floor) occupies x - w/2 .. x + w/2
+    const ex = centreAnchor(e) ? e.x - w / 2 : e.x;
+    if (x >= ex && x <= ex + w && my >= e.y && my <= e.y + h) return i;
+  }
+  return -1;
+}
+
+function pt(ev) {
+  const r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * (W / r.width), y: (ev.clientY - r.top) * (H / r.height) };
+}
+
+cv.addEventListener('mousedown', function (ev) {
+  const p = pt(ev);
+  sel = hitTest(p.x, p.y);
+  drawProps(); draw();
+  if (sel >= 0) {
+    const e = formats[cur].els[sel];
+    // the grab offset is kept in the model's space (up = bigger y), so the element follows the cursor
+    drag = { dx: p.x - e.x, dy: (PANEL_H - p.y) - e.y };
+  }
+});
+cv.addEventListener('mousemove', function (ev) {
+  if (!drag || sel < 0) return;
+  const p = pt(ev), e = formats[cur].els[sel];
+  e.x = Math.round(p.x - drag.dx);
+  e.y = Math.round((PANEL_H - p.y) - drag.dy);
+  fitCurrent(e);                 /* V2.19: a drag IS a user action - keep the run on this design's panel */
+  draw(); drawProps(true);
+});
+window.addEventListener('mouseup', function () { drag = null; });
+
+// ---- property panel -------------------------------------------------------
+function drawProps(numberOnly) {
+  const host = document.getElementById('props');
+  if (sel < 0) { host.className = 'dim'; host.textContent = 'click an element on the canvas'; return; }
+  host.className = '';
+  const e = formats[cur].els[sel];
+  if (numberOnly) {
+    ['px', 'py', 'pw', 'ph'].forEach(function (id, i) {
+      const n = document.getElementById(id);
+      if (n) n.value = [e.x, e.y, e.w, e.h][i];
+    });
+    return;
+  }
+  const opt = function (v, cur, lab) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + lab + '</option>'; };
+  host.innerHTML =
+    '<div class="row"><label>type</label><b>' + e.type + '</b>' +
+    '<button style="margin-left:auto" onclick="delEl()">delete</button></div>' +
+    '<div class="row"><label title="' + (centreAnchor(e)
+        ? 'the MIDDLE of the digits - a 1-character and a 2-character label share this centre'
+        : 'left edge of the run') + '">' + (centreAnchor(e) ? 'mid' : 'x') + '</label>' +
+    '<input id="px" type="number" value="' + e.x + '">' +
+    '<label title="distance from the BOTTOM edge of the panel">y&uarr;</label>' +
+    '<input id="py" type="number" value="' + e.y + '"></div>' +
+    // V2.13: a text element has NO box. The pack sends w = h = 0 and layout.c draws the run straight from
+    // (x, y) at the font's own size, so there is nothing to size and nothing to align inside - x/y place it,
+    // "centre H/V" put the run in the middle of the panel. A coloured band is a `rect` element.
+    (isTextType(e.type)
+      ? '<div class="row"><label>run</label><span class="dim">' + e.w + ' &times; ' + e.h +
+        ' px, the glyphs themselves</span></div>' +
+        '<div class="row"><label>on panel</label>' +
+        '<button onclick="centreH()">centre H</button><button onclick="centreV()">centre V</button>' +
+        '<button onclick="fitBox()">fit</button></div>'
+      : '<div class="row"><label>w</label><input id="pw" type="number" value="' + e.w + '">' +
+        '<label>h</label><input id="ph" type="number" value="' + e.h + '"></div>') +
+    (isTextType(e.type) ? fontPanel(e) : '') +
+    (e.type === 'arrow' ? arrowPanel() : '') +
+    '<div class="row"><label>colour</label><select id="pfg">' +
+      PAL.map(function (c, i) { return opt(i, e.fg, ['black', 'white', 'amber', 'green', 'red', 'blue'][i]); }).join('') +
+    '</select></div>' +
+    (isTextType(e.type) ? '' :
+    '<div class="row"><label>fill</label><select id="pbg" title="the colour painted behind a shape">' +
+      opt(255, e.bg === undefined ? 255 : e.bg, 'none') +
+      PAL.map(function (c, i) { return opt(i, e.bg, PALNAMES[i]); }).join('') +
+    '</select></div>') +
+    (isPoolTextType(e.type)
+      ? '<div class="row"><label>text</label><input id="ptext" type="text" value="' + String(e.text || '').replace(/"/g, '&quot;') + '"></div>'
+      : '');
+  [['px', 'x'], ['py', 'y'], ['pw', 'w'], ['ph', 'h']].forEach(function (p) {
+    const n = document.getElementById(p[0]);
+    if (n) n.oninput = function () {
+      e[p[1]] = parseInt(this.value || '0', 10);
+      /* V2.19: typing a coordinate is a user action, so the run is kept on THIS design's panel - the
+         automatic clamp moved out of normalise() (it was rewriting the other designs' elements too). */
+      if (isTextType(e.type) && (p[1] === 'x' || p[1] === 'y')) fitCurrent(e);
+      draw();
+    };
+  });
+  const bind = function (id, key, isNum) {
+    const n = document.getElementById(id);
+    if (n) n.onchange = function () { e[key] = isNum ? parseInt(this.value, 10) : this.value; draw(); };
+  };
+  bind('pfg', 'fg', true); bind('ptext', 'text', false);
+  bind('pbg', 'bg', true);
+  // `bind` only wires onchange, which fires when the field loses focus: typing must repaint immediately
+  const ptEl = document.getElementById('ptext');
+  if (ptEl) ptEl.oninput = function () { e.text = this.value; fitCurrent(e); draw(); };
+  // ---- this element's own font: nothing here can touch another element ------------------------------
+  // V2.11: a font change also re-fits the box, because the box is defined as "what the node draws" - leaving a
+  // 48 px box around a 400 px number is how "the text is not in its box" kept happening.
+  const fam = document.getElementById('pfam');
+  if (fam) fam.onchange = function () { e.fontFamily = this.value; fitCurrent(e); draw(); drawProps(); };
+  const pb = document.getElementById('pbold');
+  if (pb) pb.onchange = function () { e.fontBold = this.checked; fitCurrent(e); draw(); drawProps(); };
+  const fpx = document.getElementById('pfontpx');
+  if (fpx) {
+    fpx.oninput = function () {
+      e.fontPx = Math.max(8, Math.min(FONT_PX_MAX, parseInt(this.value || '16', 10)));
+      fitCurrent(e);                       /* the box follows the font, always */
+      draw();
+      const hint = document.getElementById('pfontinfo');
+      if (hint) hint.textContent = fontHint(e);
+      const pw = document.getElementById('pw'), ph = document.getElementById('ph');
+      if (pw) pw.value = e.w;
+      if (ph) ph.value = e.h;
+    };
+    fpx.onchange = function () { this.value = fontSpec(e).px; drawProps(); };   // show the clamped value
+  }
+  const psp = document.getElementById('pspace');
+  if (psp) {
+    psp.oninput = function () {
+      e.spacing = Math.max(-40, Math.min(120, parseInt(this.value || '0', 10) || 0));
+      fitCurrent(e);
+      draw();
+    };
+  }
+  // V2.17: one file input per arrow SET (up / down / both), because the node picks the set from the frame.
+  // The old single input lived inside fontPanel(), which is only drawn for text elements - so an arrow
+  // element never showed an upload control at all: the picture could not be attached, and the node fell back
+  // to the built-in triangle whatever the operator did.
+  for (let ai = 0; ai < 3; ai++) {
+    const ap = document.getElementById('parrowpng' + ai);
+    if (!ap) continue;
+    ap.onchange = (function (set) {
+      return function () {
+        const f = this.files && this.files[0];
+        if (!f) return;
+        // V2.8: keep the image as a DATA URL, not an object URL. A blob: URL dies with the page, so a saved
+        // project reopened later silently exported the built-in triangle instead of the operator's arrow.
+        const r = new FileReader();
+        r.onload = function () {
+          const d = r.result;
+          const img = new Image();
+          img.onload = function () {
+            arrowImages[set] = img;
+            arrowPng[set]    = d;
+            draw(); drawProps();
+            msg('arrow ' + ARROW_SETS[set] + ': picture loaded (' + Math.round(d.length / 1024) + ' KB, kept in the project)');
+          };
+          img.src = d;
+        };
+        r.readAsDataURL(f);
+        this.value = '';
+      };
+    })(ai);
+  }
+  const pm = document.getElementById('pmask');
+  if (pm) {
+    pm.onchange = function () {
+      arrowMaskPx = Math.max(16, Math.min(256, parseInt(this.value || '0', 10) || 0));
+      draw(); drawProps();
+      msg('arrow mask ' + arrowSize().w + ' x ' + arrowSize().h + ' px');
+    };
+  }
+}
+
+// Drop the uploaded picture for one arrow set; the node falls back to the built-in triangle.
+function clearArrowPng(i) {
+  delete arrowImages[i];
+  delete arrowPng[i];
+  draw(); drawProps();
+  msg('arrow set ' + i + ': back to the built-in triangle');
+}
+
+// The element's font controls. A font is (family, weight, height) and belongs to THIS element; two
+// elements that end up with the same three values share one raster on the node, which is why editing the
+// family here changes the elements you selected and nothing else.
+function fontPanel(e) {
+  const sp = fontSpec(e);
+  const fams = FONTLIST.slice();
+  if (fams.indexOf(sp.family) < 0) fams.unshift(sp.family);
+  const nText = fontTable().length;
+  return '<div class="row"><label>font</label><select id="pfam">' +
+      fams.map(function (f) {
+        return '<option value=\'' + f.replace(/'/g, '&#39;') + '\'' + (f === sp.family ? ' selected' : '') + '>' +
+               f.split(',')[0].replace(/"/g, '') + '</option>';
+      }).join('') +
+      '</select><label class="dim" style="width:auto"><input type="checkbox" id="pbold"' +
+      (sp.bold ? ' checked' : '') + '> bold</label></div>' +
+    '<div class="row"><label>height</label><input id="pfontpx" type="number" min="8" max="' + FONT_PX_MAX +
+      '" value="' + sp.px + '"><span class="dim">px</span></div>' +
+    // Letter spacing: added to the node's per-glyph advance (cellW + spacing). This is what closes the phantom
+    // gap a narrow 'I' leaves in a fixed-cell font, and it lets the designer tighten or open the floor digits.
+    '<div class="row"><label>spacing</label><input id="pspace" type="number" min="-40" max="120" value="' +
+      (e.spacing || 0) + '"><span class="dim">px between letters</span></div>' +
+    '<div class="dim" id="pfontinfo">' + fontHint(e) + '</div>' +
+    '<div class="dim">' + nText + ' of ' + (FONT_SLOTS - 1) + ' element fonts used in this project</div>';
+}
+
+// V2.17: the arrow pictures belong to the PROJECT, not to one element - the node picks up / down / both from
+// the frame, so there are exactly three ARR1 sets and every arrow element shows the same three. The upload
+// control used to sit inside fontPanel(), which is only drawn for TEXT elements, so an arrow element never
+// showed it and the PNG could not be attached at all (the node always fell back to the built-in triangle).
+function arrowPanel() {
+  const sz = arrowSize();
+  let h = '<div class="row"><label>arrows</label><span class="dim">the node chooses up / down / both from the frame</span></div>';
+  for (let i = 0; i < 3; i++) {
+    h += '<div class="row"><label>' + ARROW_SETS[i] + '</label>' +
+         '<input id="parrowpng' + i + '" type="file" accept="image/png,image/*">' +
+         (arrowPng[i] ? '<button onclick="clearArrowPng(' + i + ')">remove</button>' : '') +
+         '</div>' +
+         '<div class="dim">' +
+         (arrowPng[i] ? ('picture stored &rarr; ' + sz.w + ' x ' + sz.h + ' px mask')
+                      : 'no picture - the built-in triangle is drawn') + '</div>';
+  }
+  h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="16" max="256" value="' + sz.w + '">' +
+       '<span class="dim">px raster; the element w/h sets the drawn size</span></div>';
+  return h;
+}
+
+// What the node will do with that font: which slot it lands in, and the raster x scale that produces the
+// requested height. This is the line that makes "the number is smaller than I asked for" impossible to
+// happen silently - if the raster had to be capped it says so here, before the upload.
+function fontHint(e) {
+  const tbl = fontTable();
+  const s = tblSlot(tbl, e._slot);
+  if (!s) return '';
+  const drawn = s.cellH * s.scale;
+  return 'node: slot ' + s.slot + ', raster ' + s.cellW + 'x' + s.cellH + ' px, drawn x' + s.scale +
+         ' = ' + drawn + ' px tall' + (drawn < e.fontPx ? '  <-- capped, the node tops out at ' +
+         (FONT_CELL_H_MAX * FONT_SCALE_MAX) + ' px' : '');
+}
+
+function delEl() {
+  if (sel < 0) return;
+  formats[cur].els.splice(sel, 1); sel = -1; draw(); drawProps();
+}
+
+// ---- CREP map panel -------------------------------------------------------
+function buildMap() {
+  const host = document.getElementById('map');
+  if (!host) return;
+  host.innerHTML = '';
+  MAP.sort(function (a, b) { return a.crep - b.crep; });
+  MAP.forEach(function (m, i) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const c = document.createElement('input');
+    c.type = 'number'; c.min = 0; c.max = 63; c.value = m.crep; c.style.width = '54px';
+    c.title = 'CREP code the node receives';
+    c.onchange = function () { m.crep = Math.max(0, Math.min(63, parseInt(this.value || '0', 10))); refreshCrepList(); draw(); };
+    const l = document.createElement('input');
+    l.type = 'text'; l.maxLength = 8; l.value = m.label; l.style.flex = '1';
+    l.title = 'text shown for this code';
+    l.oninput = function () { m.label = this.value.toUpperCase(); refreshCrepList(); draw(); };
+    const f = document.createElement('select');
+    f.style.width = '96px'; f.title = 'which design this code shows (0..3, as the node names them)';
+    // 0..3 = the four designs the firmware keeps (app.h DESIGN_MAX 4, menu.c mode[]). This used to be
+    // [0, 1, 2], so design 3 (LAND B) could never be assigned to a floor at all.
+    f.innerHTML = formats.map(function (fm, k) {
+      return '<option value="' + k + '"' + (k === m.fmt ? ' selected' : '') + '>' +
+             k + (fm && fm.name ? ' ' + fm.name : '') + '</option>';
+    }).join('');
+    f.onchange = function () { m.fmt = parseInt(this.value, 10); draw(); };
+    const d = document.createElement('button');
+    d.textContent = 'x'; d.title = 'remove this row';
+    d.onclick = function () { MAP.splice(i, 1); buildMap(); refreshCrepList(); draw(); };
+    row.appendChild(c); row.appendChild(l); row.appendChild(f); row.appendChild(d);
+    host.appendChild(row);
+  });
+}
+
+function addMap() {
+  const top = MAP.length ? Math.max.apply(null, MAP.map(function (m) { return m.crep; })) : -1;
+  MAP.push({ crep: Math.min(63, top + 1), label: '', fmt: cur });
+  buildMap(); refreshCrepList(); draw();
+}
+
+function fillMap() {
+  const n = parseInt(window.prompt('Fill CREP codes from 0 up to:', '5'), 10);
+  if (isNaN(n)) return;
+  MAP = [];
+  const top = Math.max(0, Math.min(63, n));
+  for (let i = 0; i <= top; i++) {
+    // 50 and 52 are the out-of-service codes, fixed in the firmware: they get no row (a row would be
+    // ignored by the node, since ET_OOS/ET_OOSF are drawn from g_scene.oos instead).
+    if (i === 50 || i === 52) continue;
+    MAP.push({ crep: i, label: String(i), fmt: cur });
+  }
+  buildMap(); refreshCrepList(); draw();
+}
+
+function refreshCrepList() {
+  const s = document.getElementById('pcrep');
+  if (!s) return;
+  const keep = s.value;
+  const rows = MAP.slice().sort(function (a, b) { return a.crep - b.crep; });
+  // 50 / 52 are not MAP rows - the node handles them in firmware ("out of service" / "out of service - F").
+  // They still have to be previewable, otherwise the two boxes can never be seen while designing and
+  // "I typed the text and nothing appeared" is the only possible outcome.
+  const extra = [{ crep: 50, label: 'out of service' }, { crep: 52, label: 'out of service - F' }]
+    .filter(function (x) { return !rows.some(function (m) { return m.crep === x.crep; }); });
+  const all = rows.concat(extra);
+  s.innerHTML = all.map(function (m) {
+    return '<option value="' + m.crep + '">' + m.crep + ' - ' + (m.label || '(empty)') + '</option>';
+  }).join('');
+  if (keep && all.some(function (m) { return String(m.crep) === keep; })) s.value = keep;
+}
+
+// picking a CREP shows exactly what that code will look like: its label on its own design
+function pickCrep() {
+  const st = state();
+  cur = (st.fmt >= 0 && st.fmt < formats.length) ? st.fmt : 0;
+  document.getElementById('fmt').value = String(cur);
+  sel = -1; drawProps(); draw();
+}
+let FONTLIST = [
+  '"Segoe UI",system-ui,sans-serif', 'Consolas,monospace', '"Arial Black",Impact,sans-serif',
+  'Tahoma,sans-serif', 'Georgia,serif', '"Times New Roman",serif', '"Courier New",monospace',
+  'Verdana,sans-serif', '"Trebuchet MS",sans-serif', 'Calibri,sans-serif',
+  '"B Nazanin",Tahoma,sans-serif', '"B Mitra",Tahoma,sans-serif', '"IRANSans",Tahoma,sans-serif'
+];
+
+// Chrome/Edge can enumerate the fonts installed on this PC; other browsers cannot, so the
+// family can always be typed as well.
+async function scanFonts() {
+  if (!window.queryLocalFonts) { msg('this browser cannot list system fonts - type the family name in the box'); return; }
+  try {
+    const list = await window.queryLocalFonts();
+    const fams = Array.from(new Set(list.map(function (f) { return f.family; }))).sort();
+    fams.forEach(function (fam) {
+      const v = '"' + fam + '",sans-serif';
+      if (FONTLIST.indexOf(v) < 0) FONTLIST.push(v);
+    });
+    buildFonts();
+    msg(fams.length + ' installed fonts available');
+  } catch (e) { msg('font scan refused: ' + e.message); }
+}
+
+// (slotForSize() and syncFontCells() used to live here. The first picked one of three fixed rasters from
+// an element's `size`; the second resized the three rasters to the largest `size` in each slot and then
+// WROTE THAT BACK into every element - a 300 px floor number silently became 128 px, the largest glyph
+// the node can hold, and the canvas showed the shrunken number too. Both are gone: an element's height is
+// its own, rasterFor() derives the glyph cell from it, and nothing is ever written back.)
+
+
+
+// The font card. It does not SET anything for the whole panel - it only shows what the elements asked
+// for and what the node will store, so "one dropdown changed every element" cannot happen again. The one
+// thing edited here is slot 0, which is the node's own menu font (menu.c).
+function buildFonts() {
+  const host = document.getElementById('fonts');
+  host.innerHTML = '';
+  const tbl = fontTable();
+
+  const sysRow = document.createElement('div');
+  sysRow.className = 'row';
+  sysRow.innerHTML = '<label>menu</label>';
+  const s = document.createElement('select');
+  s.style.maxWidth = '150px';
+  s.title = 'slot 0: the font the node draws its own menu with (8x16, full ASCII)';
+  s.innerHTML = FONTLIST.map(function (fam) {
+    return '<option value=\'' + fam.replace(/'/g, '&#39;') + '\'' + (fam === SYS_FONT.family ? ' selected' : '') + '>' +
+      fam.split(',')[0].replace(/"/g, '') + '</option>';
+  }).join('');
+  s.onchange = function () { SYS_FONT.family = this.value; draw(); };
+  sysRow.appendChild(s);
+  const sysNote = document.createElement('span');
+  sysNote.className = 'dim';
+  sysNote.textContent = '8x16';
+  sysRow.appendChild(sysNote);
+  host.appendChild(sysRow);
+
+  const head = document.createElement('div');
+  head.className = 'dim';
+  head.textContent = 'element fonts (' + tbl.length + ' of ' + (FONT_SLOTS - 1) + ' the node holds):';
+  host.appendChild(head);
+
+  if (!tbl.length) {
+    const none = document.createElement('div');
+    none.className = 'dim';
+    none.textContent = 'none - add a floor, text or name element';
+    host.appendChild(none);
+  }
+  tbl.forEach(function (f) {
+    const row = document.createElement('div');
+    row.className = 'lblrow';
+    row.title = 'slot ' + f.slot + ': ' + f.cellW + 'x' + f.cellH + ' px raster, drawn x' + f.scale;
+    const tag = document.createElement('span');
+    tag.textContent = f.slot;
+    tag.style.color = '#9fc7ff';
+    const txt = document.createElement('span');
+    txt.className = 'dim';
+    txt.style.textAlign = 'left';
+    txt.style.width = 'auto';
+    // A slot can serve several sizes now (same face, same raster, different integer scale): list every px
+    // and every scale it is drawn at, instead of pretending it is one size.
+    const pxSet = Array.from(new Set(f.els.map(function (el) { return fontSpec(el).px; })))
+                    .sort(function (a, b) { return a - b; });
+    const scSet = Array.from(new Set(pxSet.map(function (px) { return rasterFor(px).scale; })))
+                    .sort(function (a, b) { return a - b; });
+    const faceName = (f.bold ? 'bold ' : '') + f.family.split(',')[0].replace(/"/g, '');
+    txt.textContent = faceName + ' ' + pxSet.join('/') + ' px  ->  ' + f.cellW + 'x' + f.cellH + ' px x' +
+                      scSet.join(',x') + '  (' + f.els.length + ' element' + (f.els.length === 1 ? '' : 's') + ')';
+    row.appendChild(tag); row.appendChild(txt);
+    host.appendChild(row);
+  });
+
+  if (tbl.length > FONT_SLOTS - 1) {
+    const over = document.createElement('div');
+    over.style.color = '#f07a7a';
+    over.textContent = 'too many fonts: the node stores ' + (FONT_SLOTS - 1) +
+                       ', this project uses ' + tbl.length + ' - give two elements the same family, weight and height';
+    host.appendChild(over);
+  }
+
+  const b = document.createElement('button');
+  b.textContent = 'scan installed fonts';
+  b.onclick = scanFonts;
+  host.appendChild(b);
+  const t = document.createElement('div');
+  t.className = 'dim';
+  t.textContent = 'Each element picks its own font in the Element card. An element is rasterised at ' +
+                  'height/scale so the node draws it whole - the number you set is the height on the glass.';
+  host.appendChild(t);
+  const need = document.createElement('div');
+  need.className = 'dim';
+  need.textContent = 'Slots 1-7 need the firmware with FONT_SLOTS 8: on an older build only slots 0-2 exist ' +
+                     'and the texts that ask for 3+ stay invisible. The node advances one fixed cell width per ' +
+                     'character, so a long line is wider on the glass than the proportional text on the canvas.';
+  host.appendChild(need);
+}
+
+// ---- project io -----------------------------------------------------------
+// v3: the font lives on the element, and slot 0 (the node's menu font) is the only global one. `_slot` is
+// derived by fontTable() and must not be saved - it would go stale the moment an element is deleted.
+function project() {
+  const outFormats = formats.map(function (f) {
+    if (!f) return f;
+    const copy = Object.assign({}, f);
+    copy.els = (f.els || []).map(function (e) {
+      const c = Object.assign({}, e);
+      delete c._slot;
+      return c;
+    });
+    return copy;
+  });
+  // Arrow pictures travel with the project as data URLs (see the file input): without this a reopened
+  // project had `arrowImages` empty and the pack quietly fell back to the built-in triangle.
+  const outArrows = Object.keys(arrowPng).map(function (k) {
+    return { i: parseInt(k, 10), png: arrowPng[k] };
+  });
+  return { v: 3, map: MAP, sysFont: { family: SYS_FONT.family, bold: SYS_FONT.bold },
+           formats: outFormats, active: cur, arrows: outArrows, arrowMask: arrowMaskPx,
+           crep: parseInt(document.getElementById('pcrep').value || '0', 10) };
+}
+// Save where you need it. On the localhost server this page normally runs on (and any Chromium
+// browser) the File System Access API gives a real Save-As dialog, so the file lands exactly where you
+// point it and the dialog reopens in the same folder next time (that is what `id` is for). Browsers
+// without it fall back to the download folder.
+const SAVE_PICKER_ID = 'lcd-node-project';
+
+function projectJson() {
+  return JSON.stringify(project(), null, 1);
+}
+
+function exportJson() {
+  const data = projectJson();
+  const name = 'lcd-node-project.json';
+  if (window.showSaveFilePicker) {
+    window.showSaveFilePicker({
+      id: SAVE_PICKER_ID,
+      suggestedName: name,
+      types: [{ description: 'LCD node project', accept: { 'application/json': ['.json'] } }]
+    }).then(function (h) { return h.createWritable(); })
+      .then(function (w) { return w.write(data).then(function () { return w.close(); }); })
+      .then(function () { msg('project saved where you chose'); })
+      .catch(function (e) {
+        if (e && e.name === 'AbortError') { msg('save cancelled'); return; }
+        dl(name, new Blob([data], { type: 'application/json' }));
+        msg('save-as dialog refused (' + (e && e.message ? e.message : '?') + ') - downloaded instead');
+      });
+    return;
+  }
+  dl(name, new Blob([data], { type: 'application/json' }));
+  msg('this browser has no save-as dialog - project downloaded to the downloads folder');
+}
+function importJson() { document.getElementById('file').click(); }
+// Translate a saved project into the per-element font model (v3).
+// Older files carry three shared rasters plus a per-element slot number and a `size`: that is exactly the
+// model where editing one font changed every element. The element's own `size` (the height it asked for)
+// wins over the slot's preview size - that is what brings a 300 px floor number back instead of the
+// 128 px the old syncFontCells() had already written into the file.
+function migrateProject(p) {
+  let migrated = 0, dropped = [];
+  if (p.sysFont) { SYS_FONT.family = p.sysFont.family || SYS_FONT.family; SYS_FONT.bold = !!p.sysFont.bold; }
+  else if (p.fonts && p.fonts[0]) {
+    SYS_FONT.family = p.fonts[0].family || SYS_FONT.family;
+    /* weight stays regular: slot 0 is an 8x16 UI raster, not a design font */
+  }
+  (p.formats || []).forEach(function (fm) {
+    if (!fm || !fm.els) return;
+    fm.els.forEach(function (e) {
+      if (e.fontFamily) return;                         // already a v3 element
+      const legacy = (p.fonts && typeof e.font === 'number') ? p.fonts[e.font] : null;
+      const px = e.size || (legacy && (legacy.px || legacy.cellH)) || 32;
+      e.fontFamily = (legacy && legacy.family) || SYS_FONT.family;
+      e.fontBold = !!(legacy && legacy.bold);
+      e.fontPx = Math.max(8, Math.min(FONT_PX_MAX, Math.round(px)));
+      if (px > FONT_PX_MAX) dropped.push(px + ' px');
+      delete e.font; delete e.size; delete e._slot;
+      migrated++;
+    });
+  });
+  return { migrated: migrated, dropped: dropped };
+}
+
+function readJson(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = function () {
+    try {
+      const p = JSON.parse(r.result);
+      MAP = p.map || MAP;
+      arrowMaskPx = Math.max(0, Math.min(256, p.arrowMask | 0));   // V2.17: the arrow mask size travels too
+      const info = migrateProject(p);
+      formats = p.formats; cur = p.active || 0;
+      bgCache.length = 0;            /* V2.24: the loaded project brings its own pictures, drop the old ones */
+      applyOrient();                 /* V2.17: a V design reopens at 480x854 */
+      // arrow pictures come back with the project (data URLs); each one redraws once its image decodes
+      Object.keys(arrowImages).forEach(function (k) { delete arrowImages[k]; });
+      Object.keys(arrowPng).forEach(function (k) { delete arrowPng[k]; });
+      (p.arrows || []).forEach(function (a) {
+        if (!a || !a.png || !(a.i >= 0 && a.i <= 2)) return;
+        arrowPng[a.i] = a.png;
+        const im = new Image();
+        im.onload = function () { arrowImages[a.i] = im; draw(); drawProps(); };
+        im.src = a.png;
+      });
+      document.getElementById('fmt').value = String(cur);
+      buildMap(); refreshCrepList(); buildFonts(); drawBg(); draw(); drawProps();
+      msg('project loaded (' + info.migrated + ' element font(s) taken from the file' +
+          (info.dropped.length ? ', ' + info.dropped.length + ' height(s) capped to ' + FONT_PX_MAX + ' px' : '') + ')');
+    } catch (e) { msg('bad file: ' + e.message); }
+  };
+  r.readAsText(f);
+}
+function dl(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+function msg(t) { document.getElementById('msg').textContent = t; }
+
+// Append-only log for the node actions (build / verify / send). msg() is one line in the header and was
+// overwritten by everything else, so a 10-30 s upload showed nothing at all while it ran.
+function plog(t) {
+  const el = document.getElementById('plog');
+  if (!el) return;
+  if (!el.dataset.started) { el.textContent = ''; el.dataset.started = '1'; }
+  const d = new Date();
+  const ts = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  el.textContent += ts + '  ' + t + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---- background -----------------------------------------------------------
+// V2.24: "why is my 496 KB picture 1.2 MB in the pack?"
+//
+// Because the file is COMPRESSED and the node has no decoder for it: this firmware has ~4 KB of free RAM and
+// streams pixels NAND -> panel, so a PNG/JPEG cannot be stored as such. The designer decodes the picture in the
+// browser and sends PIXELS, and pixels have a fixed cost per format:
+//
+//   854x480 raw 24-bit   = 1 229 770 B     (exact colours, 3 B per pixel)
+//   854x480 16 colours   =   205 000 B     (4 bits per pixel, palette of 16)
+//   854x480 line RLE     = depends on the artwork - flat art is far smaller, a photo explodes
+//
+// So a 496 KB JPEG is *not* 1.2 MB of information; it is 410 000 pixels that happen to compress well in a
+// format the node cannot read. The report below shows all three for the design that is open.
+function bgSizeReport() {
+  const el = document.getElementById('bginfo');
+  const f = formats[cur];
+  if (!el || !f) return;
+  const rawEl = document.getElementById('bgraw');
+  const raw = !!(rawEl && rawEl.checked);
+  if (!f.bgImage) { el.textContent = 'solid colour (no picture)'; return; }
+
+  const key = cur + '|' + f.bgImage.length + '|' + (raw ? 1 : 0) + '|' + f.bg;
+  if (bgSizeReport.key === key) return;             /* the encoders walk 410 000 pixels: do it once */
+  bgSizeReport.key = key;
+
+  const fileKb = Math.round(f.bgImage.length * 0.75 / 1024);     /* base64 -> bytes */
+  const g = bgPixels(cur);
+  if (!g) { el.textContent = 'picture loaded (' + fileKb + ' KB file) - decoding ...'; return; }
+  const kb = function (n) { return Math.round(n / 1024) + ' KB'; };
+  const rawLen = 10 + g.W * g.H * 3;
+  if (raw) {
+    el.textContent = 'file ' + fileKb + ' KB (compressed) -> ' + g.W + 'x' + g.H + ' pixels: ' +
+                     kb(rawLen) + ' raw 24-bit (exact colour, slow to send)';
+    return;
+  }
+  const q4 = bg4bppObject(cur, g.px, g.W, g.H).length;
+  const rle = bgRleObject(cur, g.px, g.W, g.H).length;
+  const best = Math.min(q4, rle);
+  el.textContent = 'file ' + fileKb + ' KB (compressed) -> ' + g.W + 'x' + g.H + ' pixels: ' + kb(best) +
+                   ' on the node (' + (best === q4 ? '16 colours 2bpp' : 'line RLE') + ', ' +
+                   kb(q4) + ' / ' + kb(rle) + '), raw 24-bit would be ' + kb(rawLen);
+}
+
+function drawBg() {
+  const f = formats[cur], sel = document.getElementById('bgc');
+  if (!f || !sel) return;
+  sel.innerHTML = PAL.map(function (c, i) {
+    return '<option value="' + i + '"' + (i === f.bg ? ' selected' : '') + '>' + PALNAMES[i] + '</option>';
+  }).join('');
+  bgSizeReport();
+}
+const PALNAMES = ['black', 'white', 'amber', 'green', 'red', 'blue'];
+
+function setBgColor(i) { formats[cur].bg = parseInt(i, 10); draw(); }
+
+function loadBgFile(inp) {
+  const file = inp.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = function () {
+    formats[cur].bgImage = r.result;
+    bgCache[cur] = null;                 /* V2.24: drop this design's cached image, the data URL changed */
+    bgImageFor(cur);
+    draw(); drawBg();
+    msg('background picture loaded (' + Math.round(r.result.length / 1024) + ' KB in base64)');
+  };
+  r.readAsDataURL(file);
+  inp.value = '';
+}
+
+function clearBgImage() {
+  formats[cur].bgImage = null;
+  bgCache[cur] = null;
+  draw(); drawBg(); msg('background picture removed');
+}
+
+// ---- node pack ------------------------------------------------------------
+// Objects exactly as docs/lcd-node-protocol.md defines them; the pack container lets the
+// uploader send each object with its own BEGIN / DATA... / END sequence.
+const TYPE_ID = { text: 1, floor: 2, arrow: 3, call: 4, rect: 5, line: 6, name: 7, bitmap: 8, oos: 10, oosf: 11 };
+
+function wr() {
+  const a = [];
+  return {
+    u8: function (v) { a.push(v & 255); },
+    u16: function (v) { a.push(v & 255, (v >> 8) & 255); },
+    u32: function (v) { a.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255); },
+    str: function (s) { for (let i = 0; i < s.length; i++) a.push(s.charCodeAt(i) & 255); },
+    out: function () { return new Uint8Array(a); }
+  };
+}
+
+function crc32(u8) {
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) {
+    c = (crc ^ u8[i]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+// Which characters the node must be able to draw in a slot.
+//   slot 0            -> the node's own menu font: the full printable ASCII, because the menu draws its
+//                        labels with FONT_DrawChar(0, ...) and a missing glyph is an invisible character;
+//   element fonts     -> exactly what the elements using that slot need: their literal texts, and for a
+//                        floor box every label the CREP map can produce (as typed AND upper-cased, because
+//                        the floor text travels through MAP1 unchanged and nothing up-cases it on the node).
+// The font stays sparse on purpose: a 128-glyph raster at 95x127 px would be ~1.5 MB per slot, the digits
+// and the letters actually used are a few hundred KB total.
+function charset(slot, tbl) {
+  const set = new Set([32]);
+  const add = function (s) {
+    String(s || '').split('').forEach(function (ch) {
+      const c = ch.charCodeAt(0);
+      if (c > 32 && c < 127) set.add(c);
+    });
+  };
+  const sorted = function () {
+    // FONT_CODES_MAX in firmware/app/app.h
+    return Array.from(set).sort(function (a, b) { return a - b; }).slice(0, 128);
+  };
+  if (slot === FONT_SLOT_SYS) {
+    FONT_FULL_ASCII.forEach(function (c) { set.add(c); });
+    return sorted();
+  }
+  const f = tblSlot(tbl, slot);
+  if (!f) return sorted();
+  f.els.forEach(function (e) {
+    add(textOf(e, { label: '', arrow: 0 }));
+    if (e.type === 'floor') {
+      for (let c = 48; c <= 57; c++) set.add(c);
+      MAP.forEach(function (m) { add(m.label); add(String(m.label || '').toUpperCase()); });
+    }
+  });
+  return sorted();
+}
+
+// rasterise one glyph from the canvas: white on transparent, thresholded to 1 bpp
+function glyphBits(code, f) {
+  const cw = f.cellW, chh = f.cellH;
+  const off = document.createElement('canvas');
+  off.width = cw; off.height = chh;
+  const o = off.getContext('2d');
+  o.clearRect(0, 0, cw, chh);
+  o.fillStyle = '#fff';
+  // V2.13: an ALPHABETIC baseline placed so that the ink is centred in the cell. With textBaseline 'top' the
+  // em-box top was used, and a bold face has a different ascent - which is why ticking "bold" shifted the
+  // number up or down. The preview does exactly the same (drawEl), so the two cannot disagree.
+  // V2.17: the cell is the INK box (cellH = ascent + descent), so the glyph is drawn at the EM size the
+  // element asked for, with the baseline at the ink's ascent - the bitmap then fills the cell exactly and the
+  // node's rectangle is the glyphs themselves.
+  const em = f.em || chh;
+  o.textBaseline = 'alphabetic';
+  o.font = (f.bold ? 'bold ' : '') + Math.round(em * 0.92) + 'px ' + f.family;
+  o.fillText(String.fromCharCode(code),
+             inkOffset(String.fromCharCode(code), f.family, f.bold, em, cw),
+             (f.asc !== undefined && f.asc !== null && f.asc > 0) ? f.asc
+                                                                 : baselineFor(f.chars, f.family, f.bold, chh));
+  const px = o.getImageData(0, 0, cw, chh).data;
+  const rowBytes = Math.ceil(cw / 8), out = new Uint8Array(rowBytes * chh);
+  for (let y = 0; y < chh; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (px[(y * cw + x) * 4 + 3] >= 128) out[y * rowBytes + (x >> 3)] |= 1 << (7 - (x & 7));
+    }
+  }
+  return out;
+}
+
+function fontObject(slot, tbl) {
+  // "FNT2" slot u16 cellW u16 cellH bpp u16 count, then count x u8 code, then count x glyph bitmap
+  // (rowBytes = ceil(cw/8) bytes per row, cellH rows). V2.12 widened the two cell fields from u8 to u16 so a
+  // glyph can be stored at its real height (a u8 capped the cell at 255 rows, which is what forced the x4
+  // upscale). font.c still loads the old 10-byte FNT1 header.
+  // The code table is explicit so the font can stay sparse (only the glyphs the layout needs)
+  // while the firmware still knows exactly which byte belongs to which character.
+  const f = (slot === FONT_SLOT_SYS)
+    ? { cellW: SYS_FONT.cellW, cellH: SYS_FONT.cellH, family: SYS_FONT.family, bold: SYS_FONT.bold }
+    : tblSlot(tbl, slot);
+  if (!f) return null;
+  const codes = charset(slot, tbl);
+  // The vertical placement of every glyph is derived from this exact character set - the preview uses the same
+  // string (FONT_TBL[i].chars), so a raster and its preview cannot put the ink on different rows.
+  const gf = Object.assign({}, f, { chars: f.chars || codes.map(function (c) { return String.fromCharCode(c); }).join('') });
+  const w = wr();
+  // V2.12: FNT2 = u16 cell dimensions, so a 400 px cell is expressible at all (a u8 caps the cell at 255 rows)
+  // and the node draws it 1:1 instead of blowing a 100-row bitmap up x4. A cell that still fits the OLD limits
+  // (96 x 128) is emitted as FNT1 instead, because that is what firmware before V2.12 can draw - its glyph
+  // buffer was 1536 B = 12 row bytes x 128 rows, so a taller cell would silently draw nothing there.
+  if (f.cellW <= 96 && f.cellH <= 128) {
+    w.str('FNT1'); w.u8(slot); w.u8(f.cellW); w.u8(f.cellH); w.u8(1);
+  } else {
+    w.str('FNT2'); w.u8(slot); w.u16(f.cellW); w.u16(f.cellH); w.u8(1);
+  }
+  w.u16(codes.length);
+  codes.forEach(function (c) { w.u8(c & 0xFF); });
+  codes.forEach(function (c) { const g = glyphBits(c, gf); for (let i = 0; i < g.length; i++) w.u8(g[i]); });
+  return w.out();
+}
+
+// The height the element occupies on the glass: the run for a text element (it has no box), the box for a shape.
+// Used to turn the model's bottom-up y into the node's top-down y.
+function elHeight(e) {
+  if (!isTextType(e.type)) return Math.round(e.h || 0);
+  const r = slotRaster(e);
+  return r.cellH * r.scale;
+}
+
+function layoutObject(index, tbl) {
+  const fm = formats[index], w = wr();
+  // V2.17: THIS design's own panel - the y flip below must use the design being written, not the one open in
+  // the browser (buildPack writes all four, and an H design is 854x480 while a V design is 480x854).
+  const vv = (designOrient(index) === 'V');
+  const dw = vv ? 480 : 854, dh = vv ? 854 : 480;
+  // LYT2: the same header, 18-byte element records. p[16] = letter spacing (signed px, added to the node's
+  // cell advance) and p[17] = the height's high byte, so a floor number is no longer capped at 255 px. A pack
+  // built by an older version stays LYT1 (16-byte records) and still loads on this firmware.
+  w.str('LYT2'); w.u8(index); w.u8(fm.bg); w.u8(fm.els.length);
+  fm.els.forEach(function (e) {
+    const sp = fontSpec(e);
+    w.u8(TYPE_ID[e.type] || 1);
+    // clamp to the panel: a text dragged past the left edge would otherwise be written as a
+    // negative u16 (65534) and land off-screen on the node
+    w.u16(Math.max(0, Math.min(dw - 1, Math.round(e.x))));
+    // V2.13: the designer counts y from the BOTTOM edge; the node's y is the TOP of the run, counted from the
+    // top. h is the run height for a text element (its box is 0) and the box height for a shape.
+    w.u16(Math.max(0, Math.min(dh - 1, Math.round(dh - e.y - elHeight(e)))));
+    // V2.13: a TEXT element carries NO BOX. layout.c draws the run from (x, y) at the font's own size; it used
+    // w/h only to align inside a frame, and w = 0 / h = 0 is its explicit "no frame" case (`if (e->w)` /
+    // `if (e->h)` guard both offsets, and the background fill then covers just the painted glyphs). Shapes keep
+    // their box: for rect / line / arrow / call the box IS the geometry.
+    w.u16(isTextType(e.type) ? 0 : Math.max(0, Math.min(dw, Math.round(e.w))));
+    w.u16(isTextType(e.type) ? 0 : Math.max(0, Math.min(dh, Math.round(e.h))));
+    // the element's own font slot: 0 for anything that draws no text, else the slot fontTable() gave it
+    w.u8(Math.max(FONT_SLOT_SYS, Math.min(FONT_SLOTS - 1, (e._slot === undefined) ? FONT_SLOT_SYS : e._slot)));
+    // V2.13: align and valign are written as 0 for text - with no box there is nothing to align in, and the
+    // pack must not claim an alignment the node would silently ignore.
+    // V2.22: align 1 on a text element that carries no box means "x is the MIDDLE of the ink" (layout.c).
+    // The floor uses it, so "1" and "12" are centred on the same point; the other text elements keep the left
+    // anchor (align 0) they have always had, and a pack built by an older version still draws from the left.
+    w.u8(isTextType(e.type) ? (centreAnchor(e) ? 1 : 0) : (e.align || 0));
+    w.u8(isTextType(e.type) ? 0 : (e.valign || 0));
+    w.u8(e.fg);
+    // V2.13: a text element is INK ONLY - its cell background is always PAL_NONE (255). layout.c used to fill
+    // the run's rectangle and then draw every glyph cell in `bg`, which painted a box over the background
+    // picture (and a rectangle per cell). With no box there is nothing to fill: the partial repaint puts the
+    // picture back and the glyphs go down transparently. A coloured band behind a number is a `rect` element.
+    w.u8(isTextType(e.type) ? 255 : (e.bg === undefined ? 255 : e.bg));
+    // the glyph height this element asks for. The raster is height/scale, so the node's own
+    // scale_for() lands on exactly that scale and draws the element at this height.
+    // V2.17: `size` is the height the node has to draw, and the raster IS that height now (the ink box), so
+    // scale_for() computes 1 and the glyph goes down 1:1. It is no longer the em size the user typed - that
+    // only decides the ink height (ascent + descent) the cell was measured at.
+    const rr2 = slotRaster(e);
+    const px = Math.max(8, Math.min(FONT_PX_MAX, Math.round(rr2.cellH * rr2.scale)));
+    w.u8(px & 255);                                      // p[14] height, low byte
+    w.u8(e.arrow || 0);                                  // p[15] arrow glyph set index
+    w.u8(((e.spacing || 0) + 256) & 255);                // p[16] letter spacing, signed
+    w.u8((px >> 8) & 255);                               // p[17] height, high byte
+  });
+  fm.els.forEach(function (e) {
+    if (isPoolTextType(e.type)) { w.str(e.text || ''); w.u8(0); }
+  });
+  return w.out();
+}
+
+function mapObject() {
+  // MAP1: for every CREP code the node can receive -> (which layout, which text)
+  const w = wr();
+  w.str('MAP1'); w.u8(MAP.length);
+  MAP.slice().sort(function (a, b) { return a.crep - b.crep; }).forEach(function (m) {
+    const s = (m.label || '').slice(0, 8);
+    w.u8(m.crep & 63); w.u8(m.fmt & 3); w.u8(s.length); w.str(s);
+  });
+  return w.out();
+}
+
+function orientation() {
+  const el = document.getElementById('orient');
+  return ((el && el.value) === '0') ? 0 : 1;          // 1 = landscape 854x480 (the normal mount)
+}
+
+function settingsObject() {
+  const w = wr();
+  w.str('SET1'); w.u8(orientation()); w.u8(1); w.u8(0); w.u8(0);
+  w.u8(cur); w.u8(MAP.length);
+  return w.out();
+}
+
+// ---- background object (BGD1) ---------------------------------------------
+// The node's own colour encoding: board.h says COLOR_RED = 0x0000FF and the driver sends the low byte
+// first, so a colour word is 0x00BBGGRR (MADCTL sets BGR, which is why red lands as red). This table
+// must stay equal to board.h COLOR_* - text, arrows and the background all go through it.
+const NODE_COLOR = [0x000000, 0xFFFFFF, 0x00A5FF, 0x00FF00, 0x0000FF, 0xFF0000];
+
+function nodeColour(r, g, b) { return ((b & 255) << 16) | ((g & 255) << 8) | (r & 255); }
+
+// 0x00BBGGRR -> a CSS colour (bytes are swapped relative to CSS' #RRGGBB)
+function cssColour(node) {
+  return 'rgb(' + (node & 255) + ',' + ((node >> 8) & 255) + ',' + ((node >> 16) & 255) + ')';
+}
+
+// "BGD1" u8 designIndex u16 w u16 h u8 format, then the payload:
+//   format 0: u32 colour (whole screen)
+//   format 1: line-wise RLE - per line, (u16 run, u32 colour) until |line| = w  <- what this writes
+// The index MUST be byte 4: the node files an object under payload[4] (proto.c), so a BGD1 without it
+// lands in the wrong slot (and the firmware used to read w/h/fmt one byte early because of that).
+function bgObject(index) {
+  const f = formats[index];
+  if (!f) return null;
+  // "picture already on the node": the node keeps stored objects that a pack does not mention, so a fixed
+  // background only has to travel once. Without this every design change re-sent 1.2 MB of pixels.
+  const skipEl = document.getElementById('bgskip');
+  if (f.bgImage && skipEl && skipEl.checked) {
+    // V2.26: say it out loud. This is exactly how a black background shipped: the pack simply did not
+    // contain the picture, the node's own copy had been overwritten by a later upload (the store had no
+    // fence before the 64 MB FAT volume, so an old BGD1 slot ended up holding FAT debris), and nothing
+    // anywhere said so - not the designer, not the uploader, not the firmware.
+    msg('BGD1 design ' + index + ' not in this pack ("picture already on the node") - the node keeps what it has');
+    return null;
+  }
+  const w = wr();
+  w.str('BGD1'); w.u8(index);
+
+  if (!f.bgImage) {
+    // no picture: send the palette colour so the node is explicit about what to paint
+    w.u16(0); w.u16(0); w.u8(0);
+    w.u32(NODE_COLOR[f.bg | 0] || 0);
+    return w.out();
+  }
+  // V2.24: THIS design's picture (bgImageFor(index)), not a single shared Image - see the note there.
+  // bgPixels() returns null while that picture is still decoding, which buildPack() has already waited for.
+  const g = bgPixels(index);
+  if (!g) {
+    msg('background picture of design ' + index + ' is not decoded yet - press build again');
+    return null;
+  }
+  const px = g.px, W = g.W, H = g.H;
+
+  // Format 3 (raw 24-bit) when the operator wants exact colour: no palette, no quantisation, and the firmware
+  // streams it NAND -> LCD without unpacking a single pixel, so it is both the best looking and the fastest.
+  // 1 229 760 B per design, hence the "upload once, then tick 'picture already on the node'" workflow.
+  const rawEl = document.getElementById('bgraw');
+  if (rawEl && rawEl.checked) return bgRaw24Object(index, px, W, H);
+
+  // Two encodings, keep the smaller. Format 1 (line RLE, 6 B per run) is unbeatable for flat artwork,
+  // but a photograph needs ~1 run per pixel and explodes to 2.2 MB; format 2 (16 colours, 2 px per byte)
+  // costs a fixed 205 KB for 854x480 and looks far closer to the picture. layout.c draws both.
+  const rle = bgRleObject(index, px, W, H);
+  const q4 = bg4bppObject(index, px, W, H);
+  return (q4.length < rle.length) ? q4 : rle;
+}
+
+// The panel-sized pixels of a design's picture, letterboxed with the design's own background colour.
+// Shared by the pack builder and by the size report in the Background panel: one definition of "what the node
+// would really receive", so the number in the panel cannot disagree with the object in the pack.
+function bgPixels(index) {
+  const f = formats[index];
+  if (!f || !f.bgImage) return null;
+  const im = bgImageFor(index);
+  if (!im || !im.complete || !im.naturalWidth) return null;
+
+  // V2.17: one frame, exactly THIS design's glass - an H design is 854x480, a V design 480x854.
+  const vv = (designOrient(index) === 'V');
+  const W = vv ? 480 : 854, H = vv ? 854 : 480;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const o = c.getContext('2d');
+  // Fit, never stretch: keep the picture's own aspect ratio and letterbox it with the design's
+  // background colour (the colour the node paints under the elements). Stretching a 1672x941 picture
+  // into 854x480 distorted it by 1.79:1 vs 2.0:1 - circles became ellipses on the glass.
+  o.fillStyle = cssColour(NODE_COLOR[f.bg | 0] || 0);
+  o.fillRect(0, 0, W, H);
+  const sc = Math.min(W / im.naturalWidth, H / im.naturalHeight);
+  const dw = Math.max(1, Math.round(im.naturalWidth * sc));
+  const dh = Math.max(1, Math.round(im.naturalHeight * sc));
+  o.drawImage(im, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+  return { px: o.getImageData(0, 0, W, H).data, W: W, H: H };
+}
+
+// format 1: "BGD1" u8 idx u16 w u16 h u8 1, then per line (u16 run, u32 colour) until the line is full
+function bgRleObject(index, px, W, H) {
+  const w = wr();
+  w.str('BGD1'); w.u8(index); w.u16(W); w.u16(H); w.u8(1);
+  for (let y = 0; y < H; y++) {
+    let run = 0, prev = -1;
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const col = nodeColour(px[i], px[i + 1], px[i + 2]);
+      if (col === prev) { run++; continue; }
+      if (run) { w.u16(run); w.u32(prev); }
+      prev = col; run = 1;
+    }
+    if (run) { w.u16(run); w.u32(prev); }
+  }
+  return w.out();
+}
+
+// format 2: "BGD1" u8 idx u16 w u16 h u8 2, then 16 x u32 palette, then packed rows - 2 pixels per byte,
+// high nibble = left pixel - each row padded to an even byte count so a byte never spans two rows
+// (layout.c relies on that to read one row at a time). The palette is the 16 most frequent colours of the
+// picture (4 bits per channel histogram) and every bin is mapped once into a 4096-entry table, so the
+// per-pixel cost is a lookup, not a search.
+function bg4bppObject(index, px, W, H) {
+  const bin = function (i) { return (((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4)); };
+  const hist = new Uint32Array(4096);
+  for (let i = 0; i < px.length; i += 4) hist[bin(i)]++;
+
+  // V2.24: the palette is now chosen to SPREAD over the picture's colours, not to list the 16 most frequent
+  // bins. The old rule failed exactly on the reported picture: an RGBA PNG with a large transparent area
+  // composites to the design's background colour, that one colour dominates the histogram, and all 16 slots
+  // went to shades of it - so a small red logo had no representative and came out dark: "the 16-colour version
+  // has no red, only blue". Greedy farthest-point selection weighted by frequency keeps one slot for every
+  // distinct colour region, however few pixels it covers.
+  const chosen = [];
+  {
+    let best = 0, bestC = -1;
+    for (let k = 0; k < 4096; k++) if (hist[k] > bestC) { bestC = hist[k]; best = k; }
+    chosen.push(best);
+  }
+  while (chosen.length < 16) {
+    let pick = -1, score = -1;
+    for (let k = 0; k < 4096; k++) {
+      if (!hist[k] || chosen.indexOf(k) >= 0) continue;
+      const r = (k >> 8) & 15, g = (k >> 4) & 15, b = k & 15;
+      let dmin = 1e9;
+      for (let j = 0; j < chosen.length; j++) {
+        const c = chosen[j];
+        const dr = r - ((c >> 8) & 15), dg = g - ((c >> 4) & 15), db = b - (c & 15);
+        const d = dr * dr + dg * dg + db * db;
+        if (d < dmin) dmin = d;
+      }
+      const sc = Math.sqrt(dmin) * Math.sqrt(hist[k]);      /* spread x how much of the picture uses it */
+      if (sc > score) { score = sc; pick = k; }
+    }
+    if (pick < 0) break;
+    chosen.push(pick);
+  }
+  while (chosen.length < 16) chosen.push(chosen[chosen.length - 1]);   /* a flat picture has fewer than 16 */
+
+  const pal = new Uint32Array(16);
+  for (let j = 0; j < 16; j++) {
+    const k = chosen[j];
+    pal[j] = nodeColour(((k >> 8) & 15) * 17, ((k >> 4) & 15) * 17, (k & 15) * 17);
+  }
+  const lut = new Uint8Array(4096);
+  for (let k = 0; k < 4096; k++) {
+    const r = ((k >> 8) & 15) * 17, g = ((k >> 4) & 15) * 17, bl = (k & 15) * 17;
+    let best = 0, bestD = 1e18;
+    for (let j = 0; j < 16; j++) {
+      const c = pal[j];
+      const dr = r - (c & 255), dg = g - ((c >> 8) & 255), db = bl - ((c >> 16) & 255);
+      const d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+      if (d < bestD) { bestD = d; best = j; }
+    }
+    lut[k] = best;
+  }
+  const rw = (((W + 1) >> 1) + 1) & ~1;
+  const w = wr();
+  w.str('BGD1'); w.u8(index); w.u16(W); w.u16(H); w.u8(2);
+  for (let j = 0; j < 16; j++) w.u32(pal[j]);
+  for (let y = 0; y < H; y++) {
+    for (let xb = 0; xb < rw; xb++) {
+      const x0 = xb * 2;
+      if (x0 >= W) { w.u8(0); continue; }                 // padding byte of an odd-width row
+      let v = lut[bin((y * W + x0) * 4)] << 4;
+      if (x0 + 1 < W) v |= lut[bin((y * W + x0 + 1) * 4)];
+      w.u8(v);
+    }
+  }
+  return w.out();
+}
+
+// format 3: "BGD1" u8 idx u16 w u16 h u8 3, then w*h*3 bytes, three per pixel in the node's own order:
+// B, G, R - the same byte sequence LCD_Pixel() puts on the bus, which is why the firmware can stream it
+// straight out of NAND with NAND_StreamToLCD() and no CPU work. No palette, so nothing is quantised:
+// this is the vendor's own picture format (24-bit BMP, 3 B/px), which is the quality reference.
+function bgRaw24Object(index, px, W, H) {
+  const w = wr();
+  w.str('BGD1'); w.u8(index); w.u16(W); w.u16(H); w.u8(3);
+  for (let i = 0; i < px.length; i += 4) {
+    w.u8(px[i + 2]);            // B  (node word 0x00BBGGRR -> high byte first on the wire)
+    w.u8(px[i + 1]);            // G
+    w.u8(px[i]);                // R
+  }
+  return w.out();
+}
+
+// ---- arrow objects (ARR1) --------------------------------------------------
+// "ARR1" u8 index u16 w u16 h u8 pad  -> 10-byte header, then (w+7)/8 bytes per row, MSB first, 1 = lit.
+// The node's layout.c reads w at [5], h at [7] and the bitmap from byte 10, and picks the set from the
+// scene: which = (arrows == 3) ? 2 : (arrows == 1 ? 0 : 1)  ->  0 = up, 1 = down, 2 = both.
+// Until now buildPack() emitted no ARR1 at all, so draw_arrow() returned immediately and the arrow box on
+// the glass could never fill: the pack was missing the graphic, not the node.
+function arrowSize() {
+  // V2.17: an explicit mask size wins (the "mask" box in the arrow panel); otherwise one ARR1 set has to
+  // serve every design, so take the largest arrow box among all four (the node scales the bitmap into the
+  // element's box anyway). The mask is what sets the picture's resolution - the element's w/h is the drawn
+  // size, and a 400 px arrow box wants more than a 64 px mask.
+  if (arrowMaskPx) return { w: arrowMaskPx, h: arrowMaskPx };
+  let w = 64, h = 64;
+  formats.forEach(function (f) {
+    if (!f || !f.els) return;
+    f.els.forEach(function (e) {
+      if (e.type === 'arrow') {
+        w = Math.max(w, Math.round(e.w || 64));
+        h = Math.max(h, Math.round(e.h || 64));
+      }
+    });
+  });
+  // 256 px, not 128: the node streams the mask a row at a time now (a 512 px row is 64 B), so a larger arrow
+  // keeps its detail instead of being upscaled from a 128 px bitmap.
+  return { w: Math.max(16, Math.min(256, w)), h: Math.max(16, Math.min(256, h)) };
+}
+
+// PNG arrows: the operator can drop an image for each arrow set (up / down / both). It is thresholded to the
+// 1-bit ARR1 mask the node already draws (alpha > 100 and a non-black pixel = lit), stretched to the arrow box.
+const arrowImages = {};
+let   arrowMaskPx = 0;          // V2.17: explicit mask size (0 = follow the largest arrow box)
+// The same pictures as DATA URLs, so project() can save them and readJson() can put them back: an <img>
+// built from a blob: URL does not survive the page, and the pack would silently fall back to the triangle.
+const arrowPng = {};
+
+function arrowBitmapFromImage(img, W, H) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  g.drawImage(img, 0, 0, W, H);
+  let data;
+  try { data = g.getImageData(0, 0, W, H).data; } catch (e) { return null; }
+  const rb = (W + 7) >> 3, rows = [];
+  for (let y = 0; y < H; y++) {
+    const row = new Uint8Array(rb);
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      if (data[i + 3] > 100 && lum > 40) row[x >> 3] |= (0x80 >> (x & 7));
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function arrowObject(index) {
+  const sz = arrowSize(), W = sz.w, H = sz.h, rb = (W + 7) >> 3;
+  let rows = arrowImages[index] ? arrowBitmapFromImage(arrowImages[index], W, H) : null;
+  if (!rows) {
+    rows = [];
+    for (let y = 0; y < H; y++) rows.push(new Uint8Array(rb));
+
+    const half = (index === 2) ? (H >> 1) : H;
+
+    function tri(up, y0) {
+      for (let r = 0; r < half; r++) {
+        const span = Math.max(1, Math.round(W * (r + 1) / half));
+        const x0 = Math.floor((W - span) / 2);
+        const y = up ? (y0 + r) : (y0 + half - 1 - r);
+        for (let c = 0; c < span; c++) {
+          const x = x0 + c;
+          if (x >= 0 && x < W) rows[y][x >> 3] |= (0x80 >> (x & 7));
+        }
+      }
+    }
+    if (index === 0 || index === 2) tri(true, 0);
+    if (index === 1 || index === 2) tri(false, (index === 2) ? (H - half) : 0);
+  }
+
+  const w = wr();
+  w.str('ARR1'); w.u8(index); w.u16(W); w.u16(H); w.u8(0);
+  for (let y = 0; y < H; y++)
+    for (let i = 0; i < rb; i++) w.u8(rows[y][i]);
+  return w.out();
+}
+
+// The design that produced `pack`. V2.9: sendVia() refuses to push a pack whose canvas has changed since it
+// was built - a stale pack is how a half-updated node happened in the field (new layout, old font), and it
+// also means pressing "send" can never ship something other than what is on screen.
+let packSource = '';
+
+// V2.24: a design's picture is decoded lazily, so a design that has never been opened would reach the pack
+// builder with an unloaded Image and be silently left out (the "clear picture" hint then looked like a bug).
+// Make sure all of them are decoded first - 4 s cap per picture, so a broken data URL cannot hang the build.
+// V2.32: the two checkboxes in the Background panel decide what actually goes in the pack, so they are part
+// of "is the pack I am holding built from what I see?". They were NOT, and that is how a 16-colour pack
+// shipped while the operator was sure the 24-bit box was ticked: build (box unticked) -> tick the box ->
+// press Send -> projectJson() was unchanged, the staleness check passed, and the OLD pack went to the node.
+function packFingerprint() {
+  const raw  = document.getElementById('bgraw');
+  const skip = document.getElementById('bgskip');
+  return projectJson() + '|raw=' + ((raw && raw.checked) ? 1 : 0) + '|skip=' + ((skip && skip.checked) ? 1 : 0);
+}
+
+// Ticking either box after a build leaves `pack` describing the previous encoding. Say so immediately, so the
+// state is never a matter of memory - the pack IS rebuilt on Send, and the log states what it carries.
+function bgFlagChanged(what) {
+  const on = what === '24-bit' ? document.getElementById('bgraw').checked
+                               : document.getElementById('bgskip').checked;
+  plog('background option ' + what + ' = ' + (on ? 'ON' : 'OFF') + ' - the pack will be rebuilt when you press Send');
+  msg(what + (on ? ' ON' : ' OFF') + ': pack will be rebuilt on send');
+}
+
+// What encodings the pack in hand really carries, read out of its own BGD1 headers. Printed at send time, so
+// "is it 16 colours or 24?" is answered by the bytes being sent, not by the checkbox.
+function describePackBgs() {
+  if (!pack) return 'no pack';
+  const out = [];
+  let p = 5;
+  for (let i = 0; i < pack[4]; i++) {
+    const id  = pack[p];
+    const len = pack[p + 1] | (pack[p + 2] << 8) | (pack[p + 3] << 16) | (pack[p + 4] << 24);
+    const s   = p + 5;
+    if (id === 6 && len >= 10 && s + 10 <= pack.length) {
+      const idx = pack[s + 4];
+      const w   = pack[s + 5] | (pack[s + 6] << 8);
+      const h   = pack[s + 7] | (pack[s + 8] << 8);
+      const f   = pack[s + 9];
+      const nm  = ['flat colour', 'line RLE', '16 colours', 'RAW 24-bit'][f] || ('fmt ' + f);
+      out.push('bg' + idx + ' ' + w + 'x' + h + ' ' + nm + ' ' + len + ' B');
+    }
+    p = s + len;
+  }
+  return out.length ? out.join(', ') : 'no BGD1 in this pack';
+}
+
+function buildPack() {
+  const imgs = [];
+  formats.forEach(function (f, i) {
+    if (!f || !f.bgImage) return;
+    const im = bgImageFor(i);
+    if (im) imgs.push(im);
+  });
+  const pending = imgs.filter(function (im) { return !(im.complete && im.naturalWidth); });
+  if (!pending.length) { buildPackNow(); return; }
+  msg('decoding ' + pending.length + ' background picture(s) ...');
+  Promise.all(pending.map(function (im) {
+    return new Promise(function (res) {
+      const done = function () { res(); };
+      im.addEventListener('load', done, { once: true });
+      im.addEventListener('error', done, { once: true });
+      setTimeout(done, 4000);
+    });
+  })).then(buildPackNow);
+}
+
+function buildPackNow() {
+  normalise();                      /* valign = 1 in every text element, whatever a loaded file said */
+  const tbl = fontTable();          // one raster per distinct (family, weight, height), slot per element
+  msg('rasterising ' + (tbl.length + 1) + ' font(s) ...');
+  setTimeout(function () {
+    const objs = [];
+    // Slot 0 first: the node's own menu font (full printable ASCII at 8x16). Then ONE FNT1 per font an
+    // element actually uses - nothing here decides "the font of the panel", it is whatever the elements
+    // asked for. Slots no element refers to are not sent at all (a 95x127 px alphabet is ~1.5 MB).
+    objs.push({ id: 1, name: 'font0 menu ' + SYS_FONT.cellW + 'x' + SYS_FONT.cellH,
+                data: fontObject(FONT_SLOT_SYS, tbl) });
+    tbl.slice(0, FONT_SLOTS - 1).forEach(function (f) {
+      objs.push({ id: 1, name: 'font' + f.slot + ' slot ' + fontLabel(f) + ' ' + f.cellW + 'x' + f.cellH,
+                  data: fontObject(f.slot, tbl) });
+    });
+    // id 2 = LYT1 and id 6 = BGD1, ONE PER DESIGN. The node keeps four (app.h DESIGN_MAX 4, menu.c
+    // mode[] = CABIN A / CABIN B / LAND A / LAND B) and the menu switches between them, so emitting only
+    // the design that happened to be open left the other three empty on the glass. The two firmware limits
+    // (ELEMENT_MAX 8, DESIGN_BUF 384 B) are reported instead of being silently violated.
+    const notes = checkDesigns(tbl);
+    formats.forEach(function (f, i) {
+      if (!f) return;
+      const lo = layoutObject(i, tbl);
+      objs.push({ id: 2, name: 'layout' + i + ' ' + f.name, data: lo });
+      const bo = bgObject(i);
+      if (bo) {
+        // V2.23: name the encoding that went out (BGD1 header byte 9). A raw 24-bit picture is 1.2 MB and the
+        // one object size that reliably stalls the link, and it used to be invisible until the send hung.
+        const fmts = ['flat colour', 'line RLE', '16 colours 2bpp', 'raw 24-bit'];
+        objs.push({ id: 6, name: 'background' + i + ' ' + f.name + ' [' + (fmts[bo[9]] || ('fmt ' + bo[9])) + ']',
+                    data: bo });
+      }
+    });
+    objs.push({ id: 3, name: 'crep-map', data: mapObject() });
+    objs.push({ id: 4, name: 'settings', data: settingsObject() });
+    // id 5 = ARR1, one per arrow set (up / down / both). Without these the arrow element had no graphic.
+    // V2.17: only ship the sets something can use. No arrow element anywhere -> no ARR1 at all (the old code
+    // always wrote three 2 110 B objects, even for a design with no arrow box); a set with an uploaded
+    // picture is always written, so it can be seen and removed from the arrow panel.
+    const hasArrowEl = formats.some(function (f) {
+      return f && f.els && f.els.some(function (e) { return e.type === 'arrow'; });
+    });
+    [0, 1, 2].forEach(function (a) {
+      if (!hasArrowEl && !arrowPng[a]) return;
+      objs.push({ id: 5, name: 'arrows ' + ARROW_SETS[a] + ' ' + arrowSize().w + 'x' + arrowSize().h,
+                  data: arrowObject(a) });
+    });
+    // PK02: the object length is 32-bit. PK01's u16 length is what capped a background at 64 KB; the
+    // uploaders now send anything above 64 KB with OP_BEGIN2 (len u32 in BEGIN, CRC-32 in END), so the
+    // container has to be able to express such a length at all.
+    let total = 5;
+    objs.forEach(function (o) { total += 5 + o.data.length; });
+    const buf = new Uint8Array(total);
+    let i = 0;
+    const put = function (v) { buf[i++] = v & 255; };
+    [0x50, 0x4B, 0x30, 0x32].forEach(put);
+    put(objs.length);
+    const lines = [];
+    objs.forEach(function (o) {
+      put(o.id);
+      put(o.data.length & 255); put((o.data.length >>> 8) & 255);
+      put((o.data.length >>> 16) & 255); put((o.data.length >>> 24) & 255);
+      for (let k = 0; k < o.data.length; k++) buf[i++] = o.data[k];
+      lines.push(o.name + ' ' + o.data.length + ' B' + (o.data.length > 65535 ? '  (BEGIN2)' : ''));
+    });
+    pack = buf;
+    packSource = packFingerprint();      /* what this pack was built from - sendVia() checks it */
+    // Make the cost visible before anyone presses upload. An object's length field in the pack is u16,
+    // so a single object can never exceed 65 535 B; the carrier then decides the waiting time
+    // (CAN ~0.83 KB/s, UART 115200 ~11.5 KB/s, USB effectively instant).
+    // The per-object u16 length was the 64 KB cap; PK02 carries a u32 length and the uploaders switch to
+    // OP_BEGIN2 above 64 KB, so there is no artificial ceiling left to warn about. What remains is
+    // transfer time (printed below) and the node's NAND budget.
+    let warn = '';
+    const bigObjs = objs.filter(function (o) { return o.data.length > 65535; });
+    if (bigObjs.length) {
+      warn = '<br><span class="dim">' + bigObjs.length + ' object(s) above 64 KB use BEGIN2 - the node must run the firmware with proto.c OP_BEGIN2/STORE_SetExpectedCrc.</span>';
+    }
+    // V2.30: this used to say "over 200 KB the link wedges, untick full colour 24-bit". That was never the
+    // object size: it was the server's flat 600 s child-process wall (icangui-web.ps1 /panel/lcd), which
+    // killed a sender that was still working and blamed the port. Measured here: two 205 KB BGD1 objects
+    // went up with zero NAKs in 121 s. What a big object really costs is time at ~5.5 KB/s, so say that.
+    const huge = objs.filter(function (o) { return o.data.length > 200000; });
+    if (huge.length) {
+      const secs = Math.round(huge.reduce(function (a, o) { return a + o.data.length; }, 0) / 5500);
+      warn += '<br><span class="dim">' + huge.length + ' object(s) over 200 KB (' +
+              huge.map(function (o) { return Math.round(o.data.length / 1024) + ' KB'; }).join(', ') +
+              ') - these upload fine, they just cost time: ~' + secs + ' s extra at ~5.5 KB/s.</span>';
+    }
+    // V2.12: name the format per font. Old firmware reads "FNT1" only, so a big cell (the full-resolution
+    // ones) needs v2.12 - and without this line a node left on v2.10 would simply draw those elements blank
+    // while everything else still worked, which is impossible to diagnose from the glass.
+    const bigFonts = tbl.filter(function (f) { return f.cellW > 96 || f.cellH > 128; });
+    if (bigFonts.length) {
+      warn += '<br><span class="dim">' + bigFonts.length + ' font(s) go out as FNT2 (full resolution: ' +
+              bigFonts.map(function (f) { return f.cellW + 'x' + f.cellH; }).join(', ') +
+              ') - the node must run firmware V2.12 or newer, older firmware cannot read FNT2.</span>';
+    }
+    if (notes.length) {
+      warn += '<br><b style="color:#c00">' + notes.join('<br>') + '</b>';
+    }
+    document.getElementById('packinfo').innerHTML =
+      lines.join('<br>') + '<br><b>total ' + total + ' B</b> - ' + Math.ceil(total / 6) +
+      ' CAN frames, ~' + (Math.ceil(total / 6) / 400).toFixed(1) + ' s' + warn;
+    plog('pack built: ' + total + ' B, ' + objs.length + ' objects, designs ' +
+         formats.filter(function (f) { return !!f; }).length + '/4, map rows ' + MAP.length +
+         (notes.length ? ' - ' + notes.length + ' firmware-limit warning(s), see the panel' : '') +
+         (huge.length ? ' - ' + huge.length + ' object(s) over 200 KB: fine, they just take time at ~5.5 KB/s' : ''));
+    msg('pack built');
+  }, 30);
+}
+
+// The node's own verdict about what it holds, decoded for humans. The sender can only say "sent";
+// IDENT says whether the store really has the fonts, the layout and the map.
+function describeIdent(d) {
+  if (!d || !d.ok) return 'node: no answer' + (d && d.error ? ' (' + d.error + ')' : '');
+  const bits = [];
+  if (d.objects & 1) bits.push('fonts');
+  if (d.objects & 2) bits.push('layout');
+  if (d.objects & 4) bits.push('map');
+  const ok = (d.objects === 7 && d.maps > 0);
+  return 'node fw ' + d.version + ' - objects: ' + (bits.length ? bits.join(' + ') : 'none') +
+         ' (0x' + ('0' + (d.objects | 0).toString(16)).slice(-2) + ')' +
+         ', map rows ' + d.maps + ', mode ' + d.mode + (ok ? ' - store OK' : ' - store INCOMPLETE');
+}
+
+// Save the built pack so it can be pushed from a shell - the browser route is convenient but it hides the
+// sender's log, and lcd-upload-uart.ps1 prints every object, its CRC and any NAK the node returns.
+function downloadPack() {
+  if (!pack) { msg('build the pack first'); return; }
+  dl('lcd-node-pack.bin', new Blob([pack]));
+  msg('pack saved: ' + pack.length + ' B');
+}
+
+function nodePortName() {
+  const el = document.getElementById('nodePort');
+  return ((el && el.value) || 'COM5').trim().toUpperCase();
+}
+
+// ---- which design the node paints (V2.37) ----------------------------------
+// The node's own menu (K1/K2 on the board) selects one of the four designs: 0 Cabin H, 1 Cabin V,
+// 2 Landing H, 3 Landing V. These buttons do the same thing from here, over the PROGRAM lead, with
+// OP_APPLY/APPLY_MODE - no pack, no reset: proto.c does CFG_SetMode + CFG_Save + dirty, so the glass
+// repaints in about half a second and the choice survives a power cycle.
+const DESIGN_NAME = ['CABIN H', 'CABIN V', 'LANDING H', 'LANDING V'];
+
+function markDesign(n) {
+  for (let i = 0; i < 4; i++) {
+    const b = document.getElementById('dsel' + i);
+    if (!b) continue;
+    if (i === n) { b.className = 'ok'; } else { b.className = ''; }
+  }
+  const t = document.getElementById('designnow');
+  if (t) t.textContent = 'node design: ' + DESIGN_NAME[n] + ' (' + n + ')';
+}
+
+function setDesign(n) {
+  if (typeof n !== 'number' || n < 0 || n > 3) return;
+  const sel  = document.getElementById('via');
+  const via  = (sel && sel.value) || 'uart';
+  const port = nodePortName();
+  const where = (via === 'can') ? 'over CAN-V' : ('on ' + port);
+  msg('switching the node to ' + DESIGN_NAME[n] + ' ' + where + ' ...');
+  plog('design -> ' + n + ' (' + DESIGN_NAME[n] + ') ' + where);
+  const url = '/panel/lcd/mode?via=' + via + '&port=' + encodeURIComponent(port) + '&mode=' + n;
+  fetch(url)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.ok) {
+        markDesign(n);
+        const line = 'node now paints ' + DESIGN_NAME[n] + ' (design ' + n + ') ' + where;
+        msg(line); plog(line);
+      } else {
+        const line = 'design switch failed: ' + ((d && d.error) || 'no answer');
+        msg(line); plog(line);
+      }
+    })
+    .catch(function () {
+      const line = 'this server has no /panel/lcd/mode route - restart tools\\icangui-web.ps1';
+      msg(line); plog(line);
+    });
+}
+
+// PING -> IDENT with no upload: the only signal that does not depend on the sender's own opinion.
+function verifyNode() {
+  const box = document.getElementById('nodeverdict');
+  box.textContent = 'asking the node on ' + nodePortName() + ' ...';
+  plog('verify: reset + PING on ' + nodePortName() + ' (tries 115 200 and 2 000 000, both handshake mappings)');
+  fetch('/panel/lcd/verify?port=' + encodeURIComponent(nodePortName()))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      const t = describeIdent(d);
+      box.textContent = t; msg(t); plog(t);
+      // V2.37: the node's answer carries the design it is painting - light up the matching button
+      if (d && d.ok && typeof d.mode === 'number') markDesign(d.mode & 3);
+    })
+    .catch(function () { box.textContent = 'this server has no /panel/lcd/verify route'; plog('verify failed: no /panel/lcd/verify route'); });
+}
+
+function sendVia() {
+  const sel = document.getElementById('via');
+  const via = (sel && sel.value) || 'uart';
+  if (!pack) { msg('build the pack first'); plog('nothing to send: build the pack first'); return; }
+  // V2.9/V2.32: never push a pack the canvas or the Background panel has moved away from. Editing a
+  // font/element after a build leaves `pack` describing the OLD design; ticking "full colour 24-bit" after a
+  // build leaves it describing the OLD encoding, and that is how a 16-colour pack went to the node while the
+  // operator was certain 24-bit was selected. Instead of refusing, REBUILD here and send: pressing Send means
+  // "send what I see", so the pack is regenerated from the current state and the operator does not have to
+  // know the order of the two buttons.
+  if (packSource !== packFingerprint()) {
+    if (!sendVia.retried) {
+      sendVia.retried = true;
+      plog('the design or the background encoding changed since the last build - rebuilding the pack, then sending');
+      msg('rebuilding the pack before sending ...');
+      buildPack();
+      setTimeout(function () { sendVia.retried = false; sendVia(); }, 400);
+      return;
+    }
+    msg('the pack could not be rebuilt (see the log) - press "build node pack", then send');
+    plog('refused: pack still stale after a rebuild');
+    return;
+  }
+  // V2.32: state the encoding of what is about to be sent, read from the pack's own headers.
+  plog('pack carries: ' + describePackBgs());
+  let bin = '';
+  for (let i = 0; i < pack.length; i++) bin += String.fromCharCode(pack[i]);
+  const port = nodePortName();
+  const url = '/panel/lcd?via=' + via + (via === 'uart' ? '&port=' + encodeURIComponent(port) : '');
+  msg((via === 'uart' ? 'sending ' + pack.length + ' B to the node on ' + port + ' ...'
+                      : 'sending ' + pack.length + ' B over CAN-V ...'));
+  // V2.24: the estimate was CAN arithmetic printed for every carrier, so a UART send of 2.7 MB claimed
+  // "1126 s" (which is the CAN-V figure, ~40x too slow for a 921600 line) and made the transfer look broken.
+  // V2.31: 12 000 B/s - measured on this bench after the handshake change (654 060 B in 53 529 ms, with the
+  // node's ~15 s PING wait included). The pacing is the FTDI latency timer (16 ms per ack round trip, device
+  // manager -> COM5 -> Advanced -> Latency Timer 1 ms brings this to ~30-40 KB/s), not the 921 600 baud line.
+  const estUart = Math.max(1, Math.round(pack.length / 12000));
+  const estCan  = Math.max(1, Math.round(pack.length / 6 / 400));    /* ~400 frames/s on the CAN-V link    */
+  plog('send ' + pack.length + ' B (' + (via === 'uart' ? port : 'CAN-V') + ') - about ' +
+       (via === 'uart' ? estUart + ' s on the wire' : estCan + ' s of CAN frames') +
+       ', watch below for per-object results');
+  // POST /panel/lcd blocks for the whole transfer, so poll the sender's own log while it runs. Without this
+  // the button looked dead: msg() is one header line and there was no other output until the very end.
+  let seen = 0, stopPoll = null;
+  if (via === 'uart') {
+    stopPoll = setInterval(function () {
+      fetch('/panel/lcd/log').then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || typeof d.text !== 'string' || !d.text) return;
+        const lines = d.text.split('\n');
+        // The sender truncates tools\out\lcd-upload.txt at the start of every run, so a second upload would
+        // otherwise think the first N lines were already shown and skip the new ones.
+        if (lines.length < seen) seen = 0;
+        for (let k = seen; k < lines.length; k++) { if (lines[k].trim()) plog('  ' + lines[k].trim()); }
+        seen = lines.length;
+      }).catch(function () { });
+    }, 700);
+  }
+  const stopIt = function () { if (stopPoll) { clearInterval(stopPoll); stopPoll = null; } };
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: btoa(bin) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      stopIt();
+      const box = document.getElementById('nodeverdict');
+      if (d.ident) { box.textContent = describeIdent(d.ident); plog('node says: ' + describeIdent(d.ident)); }
+      if (d.ok) {
+        const line = 'sent ' + (d.sent || pack.length) + ' B over ' + d.via + (d.port ? ' (' + d.port + ')' : '') +
+                     (d.ms ? ' in ' + d.ms + ' ms' : '') + ' - applied' +
+                     (d.ident ? ' | ' + describeIdent(d.ident) : '');
+        msg(line); plog(line);
+      } else {
+        const line = 'send failed over ' + d.via + ': ' + (d.error || '?');
+        msg(line); plog(line);
+        if (d.log && d.log.length) d.log.forEach(function (l) { plog('  ' + l); });
+      }
+    })
+    .catch(function () {
+      stopIt();
+      dl('lcd-node-pack.bin', new Blob([pack]));
+      plog('no /panel/lcd route on this server - pack downloaded, use tools\\lcd-upload-uart.ps1 (serial) or lcd-upload.js (CAN)');
+      msg('no /panel/lcd route on this server - pack downloaded, use the CLI uploader');
+    });
+}
+
+// ---- init -----------------------------------------------------------------
+formats = presets();
+(function () {
+  applyOrient();                     /* V2.17: the canvas takes the first design's orientation (H = 854x480) */
+  buildMap();
+  refreshCrepList();
+  buildFonts();
+  drawBg();
+  const s = document.getElementById('pcrep');
+  if (s && s.options.length) { s.selectedIndex = 0; pickCrep(); } else { draw(); }
+})();
+</script></body></html>
