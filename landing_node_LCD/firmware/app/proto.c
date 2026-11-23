@@ -345,7 +345,43 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
 
     if (id == 0x7E0 && dlc == 8 && (data[2] & 0x01))         /* v2.4 bench: NODE ALIVE */
     {
-        UART_Debug("can 7E0: NODE ALIVE\r\n");
+        /* V2.40: CAN DOCTOR. Until now this branch only printed to the console - a node proved "something on
+           the bus is alive" and nothing else. Now it ANSWERS on 0x7E1 with what the shaft diagnosis needs:
+
+               data[3] of the request = the floor to interrogate, 0 = every node
+               reply: d0 'N', d1 floor (menu "node address", 0..63), d2 version major, d3 version minor,
+                      d4 flags (1 = content ready, 2 = pictures present, 4 = out of service now,
+                                8 = CAN is not at 100 kbit/s), d5 uptime/5 s, d6 TEC, d7 REC
+
+           One floor at a time, so two nodes can never collide on the answer and "floor 7 did not reply" is a
+           statement about floor 7 and not about arbitration. */
+        uint8_t want = data[3];
+        uint8_t fl   = floor_base;
+
+        UART_Debug("can 7E0: NODE ALIVE (want floor ");
+        UART_DebugNum(want);
+        UART_Debug(", this node ");
+        UART_DebugNum(fl);
+        UART_Debug(")\r\n");
+
+        if (want == 0 || want == fl)
+        {
+            uint8_t  r[8];
+            uint32_t esr = CAN1->ESR;
+
+            r[0] = 0x4E;                                     /* 'N' - a node answer */
+            r[1] = fl;
+            r[2] = (uint8_t)APP_VERSION_MAJOR;
+            r[3] = (uint8_t)APP_VERSION_MINOR;
+            r[4] = (uint8_t)((STORE_IsReady() ? 1 : 0) |
+                             (STORE_PicMask() ? 2 : 0) |
+                             (g_scene.oos ? 4 : 0) |
+                             ((ICAN_Rate() != 100) ? 8 : 0));
+            r[5] = (uint8_t)(msTimer / 5000UL);
+            r[6] = (uint8_t)((esr >> 16) & 0xFF);            /* TEC */
+            r[7] = (uint8_t)((esr >> 24) & 0xFF);            /* REC */
+            ICAN_Send(0x7E1, r);
+        }
         return 1;
     }
 
@@ -642,6 +678,25 @@ static void proto_byte(uint8_t b)
             }
             ICAN_SetBitrate(36);
             UART_Debug("can sweep: back to 100 kbit/s\r\n");
+        }
+        else if (b == 'J')
+        {
+            /* V2.41: fire a landing call without a button, so the whole path can be checked on the bench with
+               only a dongle on the pair:
+                   J  -> sends StdId 0x040 + floor, DLC 1, data 3 (up | down)
+               What to look for: the frame on the bus (tools\lcd-can-doctor.js / a trace), and - with the
+               controller connected - the registration echo 0x02C/0x02D that main.c turns into PA5/PA2, i.e.
+               the button lamp. If floor_base is 0 nothing is sent, which is the "not configured" case. */
+            UART_Debug("call: floor ");
+            UART_DebugNum(floor_base);
+            UART_Debug(" -> id ");
+            UART_DebugHex((uint32_t)(0x40 + (floor_base & 0x3F)));   /* DebugHex prints its own 0x */
+            UART_Debug(" mask 3");
+            if (!floor_base)
+                UART_Debug("  (floor not configured - nothing sent; set the node address in the menu)");
+            else
+                ICAN_SendButton(3);
+            UART_Debug("\r\n");
         }
         else if (b == 'K')
         {

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Lcd_node_gui v2.38 - landing display designer (854x480 / 480x854)</title>
+<title>Lcd_node_gui v2.39 - landing display designer (854x480 / 480x854)</title>
 <style>
  :root{--bg:#14171b;--pnl:#0e1216;--line:#2c343d;--txt:#e6e6e6;--dim:#8fa3b8;--acc:#2a6df4;--ok:#37c265}
  body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
@@ -31,8 +31,8 @@
 </style></head><body>
 <header>
   <b>Lcd_node_gui</b>
-  <span class="dim" id="guiVer" title="designer PAGE build - this is not a firmware image. If it does not say gui v2.38 you are looking at a cached copy: press Ctrl+Shift+R">gui v2.38</span>
-  <span class="dim" title="the node firmware this page is built against: v2.23 or newer (lcdnode-full-v2.26.bin)">node fw &ge; v2.31</span>
+  <span class="dim" id="guiVer" title="designer PAGE build - this is not a firmware image. If it does not say gui v2.39 you are looking at a cached copy: press Ctrl+Shift+R">gui v2.39</span>
+  <span class="dim" title="the node firmware this page is built against: v2.23 or newer (lcdnode-full-v2.26.bin)">node fw &ge; v2.39</span>
   <span class="dim">format</span>
   <select id="fmt" onchange="loadFormat(this.value)">
     <option value="0">0 - Cabin H</option>
@@ -70,10 +70,12 @@
         <button onclick="clearBgImage()">clear picture</button>
       </div>
       <div class="dim" id="bginfo">solid colour</div>
-<div class="row"><label>picture</label><label class="dim" style="width:auto"><input type="checkbox" id="bgraw" onchange="draw(); drawBg(); bgFlagChanged('24-bit')"> full colour 24-bit (1.2 MB per design)</label></div>
-<div class="dim" style="margin:-4px 0 6px 0">V2.23: left OFF on purpose - 16-colour / line-RLE is ~5x smaller (200 KB or less) and uploads reliably,
-  while a 1.2 MB object is exactly the size that wedges the transfer. Tick it only when a picture's exact
-  colours matter, and send that design on its own.</div>
+<div class="row"><label>picture</label><label class="dim" style="width:auto"><input type="checkbox" id="bgraw" checked onchange="draw(); drawBg(); bgFlagChanged('24-bit')"> full colour 24-bit (1.2 MB per design) - <b>default</b></label></div>
+<div class="dim" style="margin:-4px 0 6px 0">V2.39: ON by default. Raw 24-bit (format 3) is the only encoding that reproduces the designer's colours -
+  the 16-colour fallback posterises a photograph, which is what "the background colours are wrong" always was.
+  It costs 1.2 MB per design (2.5 MB for the pair) and ~4 min on the PROGRAM lead at 12 KB/s, ~3.5 min on the
+  same lead once the FTDI latency timer is 1 ms, ~25 s at 2 Mbaud, or ~2 min over a dedicated 500 kbit/s CAN bus.
+  Untick only if a smaller object is worth the colour loss.</div>
 <div class="row"><label>cache</label><label class="dim" style="width:auto"><input type="checkbox" id="bgskip" onchange="draw(); bgFlagChanged('omit picture')"> picture already on the node - omit BGD1 from the pack. <b>Only when that copy is known good:</b> a missing or damaged BGD1 paints black with no error at all (V2.26) - the uploader now prints "BGD1 on the node now" so the question is answered by the node, not by hope.</label></div>
     </div>
     <div class="card">

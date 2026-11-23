@@ -7,7 +7,10 @@
 #include "usb.h"
 #include "uart.h"
 
-#define QLEN    8
+#define QLEN    32                      /* V2.39: was 8. A 500 kbit/s bus delivers a frame every 250 us and the
+                                           store blocks 4-10 ms on every 2 KB page write, so seven slots (8 - 1)
+                                           were overflowed by any burst - a dropped frame is a sequence gap and
+                                           the whole object is retried. 32 slots cost 288 B of RAM. */
 
 /* --- v2.4 autobaud + bench hook (implemented at the end of this file) --------- */
 uint16_t ICAN_AutoBaud(void);
@@ -79,6 +82,18 @@ void ICAN_Init(void)
        many while the receive path is still being brought up. ICAN_SetRate(250) can
        be called later from the menu if a site really runs another rate. */
     /* ICAN_AutoBaud(); */
+
+#if defined(CAN_RATE_KBPS) && (CAN_RATE_KBPS != 100)
+    /* V2.39: a DEDICATED bus - the dongle and the node(s) only, the iCan controller physically off the pair -
+       has no reason to stay at the vendor's 100 kbit/s. Build with -Define CAN_RATE_KBPS=500 (or 250) and set
+       the dongle to the same rate (SLCAN S6 / S5; tools\lcd-upload.js --kbps=500). A node in a live lift must
+       NOT get this build: the rate is shared with the controller. The way back is the PROGRAM lead - the ROM
+       loader and this UART are independent of CAN - so a wrong rate can never strand the board. */
+    ICAN_SetRate(CAN_RATE_KBPS);
+    UART_Debug("can: pinned to ");
+    UART_DebugNum(CAN_RATE_KBPS);
+    UART_Debug(" kbit/s (dedicated-bus build)\r\n");
+#endif
 }
 
 void USB_LP_CAN1_RX0_IRQHandler(void)
@@ -159,8 +174,13 @@ void ICAN_SendButton(uint8_t mask)
     if (!floor_base)
         return;                              /* address 0 means "not configured" */
 
-    CAN1->sTxMailBox[0].TIR  = ((uint32_t)floor_base << 21);
-    CAN1->sTxMailBox[0].TDTR = 1;
+    /* V2.41: 0x040 + floor, not the bare floor. docs\lcd-node-protocol.md row "0x040 + n | node ->
+       controller | landing call button" is the contract the iCan controller answers; sending StdId = floor
+       put our call on an id nobody listens to, so no call was ever registered and no echo (0x02C/0x02D) came
+       back - the button never lit and the car never came. That is the whole "the BTN jack does not work"
+       report: the frame left the node, but on the wrong identifier. */
+    CAN1->sTxMailBox[0].TIR  = ((uint32_t)(0x40U + (floor_base & 0x3FU)) << 21);
+    CAN1->sTxMailBox[0].TDTR = 1;                       /* DLC 1: data[0] = 1 up, 2 down, 3 both */
     CAN1->sTxMailBox[0].TDLR = mask;
     CAN1->sTxMailBox[0].TDHR = 0;
     CAN1->sTxMailBox[0].TIR |= CAN_TI0R_TXRQ;

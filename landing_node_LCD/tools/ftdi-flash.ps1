@@ -457,7 +457,7 @@ if ($WriteUnprotect) {
 }
 
 # ---------------- erase (only if the flash is not already blank) ----------------
-if (-not $SkipErase -and -not $blank) {
+if (-not $Probe -and -not $SkipErase -and -not $blank) {
     W '--- erase ---'
     # Mass erase takes "FF 00". The same command also has a PAGE form - one length byte (pages-1), one byte per
     # page, then the XOR of those bytes (decompiled stm32_erase_memory: cmd.er == 0x43 && pages.Length < 256).
@@ -553,6 +553,15 @@ if (-not $SkipErase -and -not $blank) {
 if ($Probe) {
     # defined here as well because the probe runs before the shared helper further down
     function AnsText([int]$a) { if ($a -eq $ACK) { 'ACK' } elseif ($a -eq $NAK) { 'NAK' } elseif ($a -lt 0) { 'silence' } else { '0x' + $a.ToString('X2') } }
+    # V2.39: and so is this one. XorRange is defined at the bottom of the file, i.e. AFTER this call site -
+    # PowerShell resolves a function when it is *called*, so the first -Probe run died with
+    # "XorRange is not recognized" on the very first block. (It also erased the flash first: the erase is
+    # now guarded by -not $Probe, because a read-only probe that wipes the node is a trap.)
+    function XorRange([byte[]]$b, [int]$from, [int]$count) {
+        $x = 0
+        for ($i = $from; $i -lt ($from + $count); $i++) { $x = $x -bxor $b[$i] }
+        return [byte]$x
+    }
     W '--- 0x31 probe: block size and target region ---'
     $probes = @(
         @{ n = '4 B   @0x08000000 (flash)'; len = 4;   addr = [uint32]0x08000000 },

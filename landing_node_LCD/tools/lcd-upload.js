@@ -20,6 +20,13 @@ const args = process.argv.slice(2);
 const file = args[0];
 if (!file) { console.error('usage: lcd-upload.js <pack.bin> [--host ip] [--port n] [--dry] [--obj id]'); process.exit(2); }
 const opt = { host: '', port: 8090, dry: false, only: 0 };   // host: --host, else discovered below
+// V2.39: --kbps selects the SLCAN bit rate. The node is fixed at 100 kbit/s (ican.h: "the same wiring and
+// framing the vendor firmware and the CAN-IO node use"), so 100 is the default and anything else needs the
+// whole bus at that rate - controller included.
+const kbpsArg = process.argv.find(a => /^--kbps=/.test(a));
+const KBPS = kbpsArg ? parseInt(kbpsArg.split('=')[1], 10) : 100;
+// The dongle's SLCAN table: S0 10k, S1 20k, S2 50k, S3 100k, S4 125k, S5 250k, S6 500k, S7 800k, S8 1M.
+const SCMD = { 10: 'S0', 20: 'S1', 50: 'S2', 100: 'S3', 125: 'S4', 250: 'S5', 500: 'S6', 800: 'S7', 1000: 'S8' }[KBPS] || 'S3';
 for (let i = 1; i < args.length; i++) {
   if (args[i] === '--host') opt.host = args[++i];
   else if (args[i] === '--port') opt.port = parseInt(args[++i], 10);
@@ -89,10 +96,18 @@ async function waitAck(ms = 250) {
 }
 
 sock.on('connect', async () => {
-  for (const c of ['C', 'S3', 'O']) { sock.write(c + '\r'); await sleep(120); }
+  for (const c of ['C', SCMD, 'O']) { sock.write(c + '\r'); await sleep(120); }
+  console.log(`bus: SLCAN ${SCMD} (${KBPS} kbit/s)  -  node fixed at 100 kbit/s = S3`);
   send(0x2A0, [0x01, 0, 0, 0, 0, 0, 0, 0]);                        // PING
-  const id = await waitAck(400);
-  console.log('node:', id ? `status ${id.status} detail ${id.detail} (IDENT)` : 'no answer to PING - is the node on this bus?');
+  let id = null;
+  // V2.39: retry the PING. On a 500 kbit/s bus the first frame after SLCAN 'O' is often lost (the dongle has to
+  // switch the controller on), and a single 400 ms wait then reported "the node is not on this bus" while every
+  // data frame afterwards was ACKed.
+  for (let t = 0; t < 4 && !(id && id.status === 2); t++) {
+    id = await waitAck(t === 0 ? 500 : 800);
+    if (!id || id.status !== 2) send(0x2A0, [0x01, 0, 0, 0, 0, 0, 0, 0]);
+  }
+  console.log('node:', (id && id.status === 2) ? `IDENT (status ${id.status} detail ${id.detail})` : 'no answer to PING - is the node on this bus?');
 
   for (const o of objs) {
     if (opt.only && o.id !== opt.only) continue;
@@ -109,18 +124,57 @@ sock.on('connect', async () => {
     }
     await waitAck(200);
 
-    let seq = 0, sent = 0;
+    // V2.39: PACING. On CAN nothing is paced by the ack interval - it is paced by the node's receive queue
+    // and by the wire:
+    //   * ican.c:  #define QLEN 8   ->  the node holds SEVEN frames; the eighth is dropped, a dropped frame is
+    //     one sequence gap, and a sequence gap costs the whole object ("NAK 3"). So a burst must stay <= 6.
+    //   * 100 kbit/s: an 8-byte standard frame is ~120 bits = 1.2 ms on the wire, i.e. ~830 frames/s max.
+    //     Six frames per 1 ms lets the dongle's own TX queue pace the bus instead of our timers (Node cannot
+    //     schedule below ~1 ms reliably - a 5 ms sleep per burst measured 306 frames/s, 1.8 KB/s).
+    // The old loop waited for an ack every 4 frames; the firmware now acks every 64, so 15 of every 16 waits
+    // timed out at 300 ms each: 24 B per 300 ms, which is the 0.83 KB/s the docs record.
+    const BURST  = 12;                // <= QLEN-1 (31 at v2.39): 12 frames = 3 ms of bus time
+    const GAP_MS = 4;                 // 12 frames per 4 ms = 3 000 frames/s = 18 KB/s at 500 kbit/s,
+                                      // and the 31-deep queue then covers a 10 ms NAND page program
+    const t0 = Date.now();
+    let seq = 0, sent = 0, naks = 0, batch = '';
+    const flush = () => { if (batch) { sock.write(batch); batch = ''; } };
     for (let off = 0; off < o.data.length; off += 6) {
       const chunk = [0x03, seq & 255, 0, 0, 0, 0, 0, 0];
       for (let k = 0; k < 6 && off + k < o.data.length; k++) chunk[2 + k] = o.data[off + k];
-      send(0x2A0, chunk);
+      const hex = chunk.map(b => (b & 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+      batch += 't2A0' + chunk.length + hex + '\r';
       seq = (seq + 1) & 255; sent++;
-      if ((sent % 4) === 0) {
-        const a = await waitAck(300);
-        if (a && a.status === 0) seq = a.detail;                     // node says what it wants next
-        else if (a && a.status === 1) { console.log('  NAK', a.detail, '- aborting object', o.id); break; }
+
+      if ((sent % BURST) === 0) {
+        flush();
+        await sleep(GAP_MS);
+        // drain whatever the node said so far - never wait for it
+        while (acks.length) {
+          const a = acks.shift();
+          if (a.status === 1) {
+            naks++;
+            console.log(`  NAK ${a.detail} at frame ${sent} of object ${o.id} - the node lost a frame; retry this object`);
+            return;
+          }
+          // V2.39: do NOT adopt a.detail as our sequence number. The node echoes the next seq it expects, but
+          // with pipelining that ack is already stale: adopting it moved our counter BACKWARDS (e.g. 64 while
+          // 200 frames were in flight), the node then saw a gap and answered NAK - which is exactly what the
+          // serial uploader warns about ("adopting it made a single stale ack shift every later frame by one").
+          // Our own counter is the truth; the ack is only a NAK report and a progress signal.
+        }
       }
-      if ((sent % 200) === 0) process.stdout.write(`  obj ${o.id}: ${off + 6}/${o.data.length} B\r`);
+      if ((sent % 800) === 0) {
+        const kb = (sent * 6) / 1024, dt = (Date.now() - t0) / 1000;
+        process.stdout.write(`  obj ${o.id}: ${off + 6}/${o.data.length} B  ${(kb / dt).toFixed(1)} KB/s\r`);
+      }
+    }
+    flush();
+    {
+      const dt = (Date.now() - t0) / 1000;
+      const kbs = (sent * 6) / 1024 / dt;
+      console.log(`  obj ${o.id}: ${o.data.length} B sent in ${dt.toFixed(1)} s = ${kbs.toFixed(1)} KB/s ` +
+                  `(${Math.round(sent / dt)} frames/s, ${naks} NAK)`);
     }
     send(0x2A0, big
       ? [0x04, crc & 255, (crc >>> 8) & 255, (crc >>> 16) & 255, (crc >>> 24) & 255, 1, 0, 0]

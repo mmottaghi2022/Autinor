@@ -11,7 +11,59 @@
 
 // ------------------------------------------------------------- constants ---
 #define APP_VERSION_MAJOR   2
-#define APP_VERSION_MINOR   36          /* V2.36 - no picture really means no picture for the whole frame.
+#define APP_VERSION_MINOR   41          /* V2.41 - the landing call went out on the wrong CAN identifier.
+                                           *
+                                           * ican.c: ICAN_SendButton() set StdId = floor_base, but the contract
+                                           * (docs\lcd-node-protocol.md, "0x040 + n | node -> controller |
+                                           * landing call button") is 0x040 + n. The frame was transmitted -
+                                           * TXOK set, nothing in the log - onto an identifier the iCan
+                                           * controller does not read, so no call was registered, no echo
+                                           * (0x02C/0x02D) came back, and the button lamp never lit. That is
+                                           * the whole "the BTN jack does not work" report.
+                                           *
+                                           * Also: console 'J' fires the call by hand
+                                           * ("call: floor N -> id 0x4N mask 3") so the path can be checked on
+                                           * the bench with only a dongle on the pair, and it says so out loud
+                                           * when floor_base is 0 - an unconfigured node sends nothing.
+                                           *
+                                           * The field build is THIS one (no CAN_RATE_KBPS): the call needs the
+                                           * controller, which runs the bus at 100 kbit/s. See
+                                           * docs\lcd-node-car-write-debug-milestone.md.
+                                           *
+                                           * The shaft has many nodes on one pair and the only diagnosis tool was
+                                           * "does anything at all answer". The 0x7E0 alive branch existed since
+                                           * v2.4 but only printed a console line; it now answers on 0x7E1:
+                                           *
+                                           *   request 0x7E0 d2 bit0 = 1, d3 = floor to interrogate (0 = all)
+                                           *   answer  0x7E1 d0 'N', d1 floor (menu "node address"), d2/d3 version,
+                                           *                  d4 flags (1 ready, 2 pictures, 4 OOS, 8 CAN != 100k),
+                                           *                  d5 uptime/5 s, d6 TEC, d7 REC
+                                           *
+                                           * tools\lcd-can-doctor.js asks one floor at a time (no answer collisions),
+                                           * prints a table of floor / version / content / uptime / error counters and
+                                           * names the floors that stayed silent. --repeat N turns it into a
+                                           * stability test, --json into a report.
+                                           *
+                                           * V2.39 - keep: CAN_RATE_KBPS build option + QLEN 32.
+                                           *
+                                           * Build with  -Define CAN_RATE_KBPS=500  (or 250) to pin CAN1 to that
+                                           * rate at boot; the default build is byte-for-byte the old behaviour
+                                           * (100 kbit/s), because a node in a live lift shares the bus with the
+                                           * iCan controller. ican.c already had the rate table (100/250/500);
+                                           * this hooks it to ICAN_Init and prints "can: pinned to 500 kbit/s".
+                                           *
+                                           * QLEN 8 -> 32 at the same time: a 500 kbit/s bus delivers a frame
+                                           * every 250 us and the store blocks 4-10 ms on each 2 KB page write, so
+                                           * seven slots were overflowed by any burst - one dropped frame is a
+                                           * sequence gap and the whole object is retried (the NAKs seen on the
+                                           * 100 kbit/s bench run). 32 slots = 288 B of RAM.
+                                           *
+                                           * Measured on the 100 kbit/s bus with tools\lcd-upload.js repaced
+                                           * (no ack wait per 4 frames, bursts of 6): 3.8 KB/s = 640 frames/s,
+                                           * against 0.83 KB/s before. 500 kbit/s should give ~5x that.
+                                           *
+                                           * V2.36 - keep: the menu's design is painted, "no picture" paints the
+                                           * design's own flat colour.
                                            *
                                            * V2.33's rule (explicit 0x0 stub = "no picture", inherit only from
                                            * the same mount) went into pr_bg_obj(), which the PARTIAL repaint
