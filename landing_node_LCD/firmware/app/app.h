@@ -11,7 +11,218 @@
 
 // ------------------------------------------------------------- constants ---
 #define APP_VERSION_MAJOR   2
-#define APP_VERSION_MINOR   41          /* V2.41 - the landing call went out on the wrong CAN identifier.
+#define APP_VERSION_MINOR   56          /* V2.56 - the gap gate: a DATA frame that is not next is not stored.
+                                           *
+                                           *  V2.55 gave the host a way to ask where the node really is
+                                           *  (OP_PROGRESS). That alone was not enough, and the reason is
+                                           *  worth writing down: the transfer is one long byte stream with
+                                           *  no offsets, so when a frame is lost the frames after it land
+                                           *  6 bytes early. Asking "how many bytes do you have" then
+                                           *  returns a count of SHIFTED bytes - resuming from it keeps the
+                                           *  hole and the CRC can never match. Measured: 15/18, then
+                                           *  14/18, same large objects, every time.
+                                           *
+                                           *  So the gate: the store's accepted count says what the next
+                                           *  frame must be numbered ((accepted / 6) & 0xFF) and a frame
+                                           *  that is not next is rejected before it is written. The
+                                           *  accepted prefix therefore stays contiguous - no shift, and
+                                           *  nothing in NAND ever has to be undone - and the host resends
+                                           *  exactly the frame that was lost (NAK detail 9 = gap).
+                                           *  A loss now costs one frame instead of the object, which is
+                                           *  what makes a 2.7 MB pack deliverable over CAN.
+                                           *
+                                           * V2.55 - OP_PROGRESS (resumable upload).
+                                           *
+                                           *  Why this exists: over CAN a lost DATA frame shifts the stream and
+                                           *  only OP_END's CRC notices (NAK 5). For a 1 229 770 B background
+                                           *  that is 205 000 frames - the chance of one loss-free pass is
+                                           *  effectively zero, so large objects could never be uploaded over
+                                           *  CAN, whatever the pacing. Measured: 15/18 then 14/18, always the
+                                           *  same big objects, always ending in CRC.
+                                           *
+                                           *  OP_PROGRESS (0x09) answers with the bytes the node has really
+                                           *  accepted for the open object (s_upWritten + s_upFill, exactly the
+                                           *  bytes the running CRC covers) and whether a transfer is open.
+                                           *  The host sends a window, asks for progress, and continues from that
+                                           *  byte - so loss costs one window instead of the whole object.
+                                           *  This is the "byte offset" the protocol was missing; it is
+                                           *  backward compatible (an old host simply never asks).
+                                           *
+                                           * V2.54 - wipe the pack over CAN (APPLY_WIPE = 6).
+                                           *
+                                           *  The store is copy-on-write and never reclaims pages: every 2.7 MB
+                                           *  pack writes ~1 350 pages of 2 KB, and after the one complete pack the
+                                           *  allocation counter read next=2627 of lim=32768. A bench that has taken
+                                           *  a dozen packs reaches the limit, and then writes fail with NAK 5
+                                           *  (CRC) and NAK 7 (store not open) - objects simply stop committing.
+                                           *
+                                           *  STORE_Wipe() clears the directory AND resets nextPage to the first
+                                           *  data page, so a wipe is the "erase the NAND" the bench needs. Until
+                                           *  now it was console key 'Z' only; the board is usually reachable over
+                                           *  CAN alone, so it is now `OP_APPLY` arg 6 (4 is APPLY_VENDOR, 5 is
+                                           *  APPLY_FLOOR - the first attempt collided with VENDOR and the compiler
+                                           *  caught it):
+                                           *      tools/lcd-upload.js <pack> --wipe --kbps=500
+                                           *
+                                           * V2.53 - the RX queue drops a DATA frame instead of punching a hole.
+                                           *
+                                           *  ican.c overwrote a queued frame when the 32-slot queue was full
+                                           *  (V2.44, so a doctor request survives while a background paints).
+                                           *  For the upload stream that is fatal: replacing a queued 0x2A0
+                                           *  DATA frame creates a hole in the middle of the byte sequence,
+                                           *  which the protocol only discovers at END as CRC 5 - the object then
+                                           *  never commits, whatever the host pacing. Measured with the
+                                           *  resync counter in lcd-upload.js: 80 of 120 frames resent, objects
+                                           *  ending in NAK 5 even though the bus counters were TEC 0 / REC 0.
+                                           *
+                                           *  Now: a 0x2A0 frame that arrives with a full queue is DROPPED, so
+                                           *  the hole is always at the tail of the window and go-back-N
+                                           *  resends from exactly there. Every other id keeps the V2.44 rule.
+                                           *
+                                           * V2.52 - the post-commit reload no longer blocks the next object.
+                                           *
+                                           *  OP_END used to call FONT_Load(0..2) + LAYOUT_LoadAll() (which
+                                           *  read the object just committed back out of NAND) BEFORE ack(0,0).
+                                           *  A 100 KB font took long enough that the next object's BEGIN
+                                           *  arrived during the reload and was never answered: a 2.7 MB pack
+                                           *  stalled on object 2 with "BEGIN not acked (try 1..6)".
+                                           *  The reload is now a flag (PROTO_TakeReload) that main.c consumes
+                                           *  when the bus is quiet, and the END ack goes out immediately.
+                                           *
+                                           *  This is the third instance of one rule, so it is now stated as such:
+                                           *  NOTHING may sit between a received frame and its answer - not a
+                                           *  page program (V2.49), not a diagnostic dump (V2.50), not a content
+                                           *  reload (V2.52).
+                                           *
+                                           *  'Q' also stopped running the NAND scratch test (it made Q print
+                                           *  nothing at all); that test lives on 'R'.
+                                           *
+                                           * V2.51 - recovery key 'Z': wipe the pack from the console.
+                                           *
+                                           *  The failure that sent us here: a 42 KB pack went in with 15 of 18
+                                           *  objects committed (the link dropped the rest at 500 kbit/s), the node
+                                           *  ran, and then a remote APPLY_RESET was sent to force a directory
+                                           *  reload - after which the node never answered again (no 0x7E0, no
+                                           *  0x2A1). With no console on that board the only way back is a
+                                           *  power cycle and, if it still refuses, a known-clean store.
+                                           *
+                                           *  'Z' clears the directory (pages are released, not erased), commits
+                                           *  it through the same twice-safe path as an upload, and calls
+                                           *  store_refresh(), so content-ready drops, the map is gone and the
+                                           *  renderer falls back to the vendor look. The next upload then starts
+                                           *  from a known state instead of on top of a half pack.
+                                           *
+                                           *  Two lessons, written down so they are not repeated:
+                                           *    - never APPLY_RESET a node whose pack is incomplete; use
+                                           *      APPLY_SETTINGS (2), which reloads without rebooting;
+                                           *    - a soft reset re-samples BOOT0, exactly like a power-on. A board
+                                           *      whose BOOT0 is strapped high comes back in the ROM loader and looks
+                                           *      dead on both CAN and the console.
+                                           *
+                                           * V2.50 - PING answers immediately; the self-report moved to 'Q'.
+                                           *
+                                           *  OP_PING printed the clock, the panel id, the USB state, the store
+                                           *  report, the NAND bus AND ran a NAND scratch write/read test BEFORE
+                                           *  send_frame(). On a board whose NAND is slow or busy the IDENT never
+                                           *  came out: the uploader said "no answer to PING" while the node was
+                                           *  demonstrably receiving 0x2A0 - an unknown opcode on the same id was
+                                           *  NAKed within a millisecond - and the doctor's 0x7E0 was answered
+                                           *  normally. Measured 2026-11-24 at 500 kbit/s:
+                                           *      tx 0x2A0 opcode EE -> rx t2A1 8 01 01 ...   (arrives, answers)
+                                           *      tx 0x2A0 PING  x3  -> nothing, console silent (stuck in the case)
+                                           *  The link was clean the whole time (TEC 0, REC 0, tx_failed 0), which
+                                           *  is what made it look like a wiring fault for so long.
+                                           *
+                                           *  The self-report is now console key 'Q'. ident[] also grew to 8 bytes:
+                                           *  send_frame() copies 8 and was reading 2 bytes past ident[6].
+                                           *
+                                           * V2.49 - CAN upload: the DATA ack no longer waits for NAND.
+                                           *
+                                           *  OP_DATA used to ack AFTER STORE_Data(), and STORE_Data() programs a
+                                           *  2 KB NAND page inline when its buffer fills (tPROG ~1 ms, more when
+                                           *  the part is busy). At 500 kbit/s one page is 341 frames = ~80 ms of
+                                           *  wire, so a page program inside a frame handler overflowed the
+                                           *  32-deep RX queue: BEGIN was dropped, the host kept streaming, and the
+                                           *  node answered NAK 7 ("transfer not open") half an object later -
+                                           *  the pack then never committed even though the CRC was fine.
+                                           *
+                                           *  The frame is accepted in RAM first (store.c already keeps the
+                                           *  running CRC, s_upCrcRun, so the payload check was never a NAND
+                                           *  read-back), the ack goes out immediately, and only then is the
+                                           *  payload handed to the store. NAND therefore never paces CAN.
+                                           *
+                                           *  The ack cadence for CAN is 16 frames instead of 64: the round-trip
+                                           *  cost that made 64 right belongs to the FTDI/UART path, where every
+                                           *  ack pays the 16 ms latency timer. On the bus an ack is just a frame.
+                                           *
+                                           *  Rule for the future: nothing that touches the NAND may sit between a
+                                           *  received frame and its answer.
+                                           *
+                                           * V2.46 - the boot can no longer be stopped by a dead CAN.
+                                           *
+                                           *  ICAN_Init() waited for the CAN cell to leave initialisation mode
+                                           *  with an UNBOUNDED loop (`while (CAN1->MSR & CAN_MSR_INAK) { }`).
+                                           *  The cell only leaves init once it has seen 11 recessive bits on
+                                           *  RX, so with the pair unplugged, RX shorted dominant or the
+                                           *  transceiver unpowered/absent, INAK never clears: the firmware
+                                           *  spun there for ever. That is the whole "the boot does not
+                                           *  finish, no heartbeat, and it cannot take a pack" report on a board
+                                           *  converted from vendor firmware whose CAN side was not wired -
+                                           *  stages 1..5 printed, DISK_Init printed "disk: ok", then silence.
+                                           *
+                                           *  All eleven INAK waits are bounded now (20 ms to enter, 200 ms to
+                                           *  leave) and a failure is printed instead of hanging. A node with a
+                                           *  dead CAN is still a node: the PROGRAM lead does not depend on CAN,
+                                           *  and that is the only way to load the pack that gets it going.
+                                           *
+                                           * V2.45 - the boot names every step after stage 5.
+                                           *
+                                           *  A board converted from vendor firmware went silent right after
+                                           *  "[7271] stage 5 ok: nand+store": no heartbeat, no pack, console
+                                           *  dead - while stages 1..5 all reported ok. Between that line and
+                                           *  the blink/heartbeat there were five silent steps at once
+                                           *  (DISK_Init, PROTO_Init, ICAN_Init, CREP_Init, UIO_Init), so
+                                           *  "the boot does not finish" had no address to look at.
+                                           *
+                                           *  Now the console says: boot: next=disk, disk: meta A, disk: meta B,
+                                           *  disk: meta erase, disk: meta written, disk: ok, can: ok, uio: ok.
+                                           *  Whichever line is last is the step that hangs, and the heartbeat
+                                           *  question is answered by the same capture.
+                                           *
+                                           * V2.44 - the CAN RX queue keeps the NEWEST frame when it is full.
+                                           *
+                                           *  It used to drop the frame that had just arrived ("the display
+                                           *  comes first"). While a 24-bit background paints, the main loop
+                                           *  does not drain, ~50 controller frames/s fill the 32 slots, and
+                                           *  the 0x7E0 doctor request was one of the discarded frames - the
+                                           *  node answered the CAN doctor only when a gap happened to appear
+                                           *  (one answer in eight 10 s windows on the bench, which reads as
+                                           *  "the node does not answer 0x7E0").
+                                           *
+                                           *  Now a full queue overwrites the newest slot: the oldest queued
+                                           *  frames stay in order for the display, and the frame that just
+                                           *  arrived (doctor request, call release, 0x02C lamp echo) is the
+                                           *  one that survives.
+                                           *
+                                           * V2.43 - the CAN doctor answers on its OWN address, 0x7E0.
+                                           *
+                                           *  Until now the node read the 0x7E0 "NODE ALIVE" request and replied on
+                                           *  0x7E1, i.e. the function used two identifiers. The doctor now runs on
+                                           *  one dedicated address that is not an iCan id (the controller ignores
+                                           *  everything there), request and answer both on 0x7E0:
+                                           *
+                                           *      request  d0 = 0, d2 bit0 = 1, d3 = floor to ask (0 = every node)
+                                           *      answer   d0 'N', d1 floor, d2/d3 version, d4 flags, d5 uptime/5 s,
+                                           *               d6 TEC, d7 REC   - on the SAME id
+                                           *
+                                           *  A request is therefore "a 0x7E0 frame whose d0 is not 'N'". Without
+                                           *  that test a node would answer another node's answer (d2 of an answer is
+                                           *  the version major, and its bit0 can be set) and two nodes on one
+                                           *  bench would echo each other forever. 0x7E1 is no longer sent, but the
+                                           *  host tools still accept it, so an older node in the shaft is not
+                                           *  reported as silent.
+                                           *
+                                           * V2.41 - the landing call went out on the wrong CAN identifier.
                                            *
                                            * ican.c: ICAN_SendButton() set StdId = floor_base, but the contract
                                            * (docs\lcd-node-protocol.md, "0x040 + n | node -> controller |
@@ -32,12 +243,18 @@
                                            *
                                            * The shaft has many nodes on one pair and the only diagnosis tool was
                                            * "does anything at all answer". The 0x7E0 alive branch existed since
-                                           * v2.4 but only printed a console line; it now answers on 0x7E1:
+                                           * v2.4 but only printed a console line; it now answers, and V2.43 moved
+                                           * the answer onto the SAME dedicated address - request and answer share
+                                           * 0x7E0, which is not an iCan address, so the controller never sees it:
                                            *
-                                           *   request 0x7E0 d2 bit0 = 1, d3 = floor to interrogate (0 = all)
-                                           *   answer  0x7E1 d0 'N', d1 floor (menu "node address"), d2/d3 version,
+                                           *   request 0x7E0 d0 = 0, d2 bit0 = 1, d3 = floor to interrogate (0 = all)
+                                           *   answer  0x7E0 d0 'N', d1 floor (menu "node address"), d2/d3 version,
                                            *                  d4 flags (1 ready, 2 pictures, 4 OOS, 8 CAN != 100k),
                                            *                  d5 uptime/5 s, d6 TEC, d7 REC
+                                           *
+                                           * A request is "0x7E0 whose d0 is not 'N'": without that test a node would
+                                           * read another node's answer as a request (d2 of an answer is the version
+                                           * major) and two nodes on one bench would echo each other forever.
                                            *
                                            * tools\lcd-can-doctor.js asks one floor at a time (no answer collisions),
                                            * prints a table of floor / version / content / uptime / error counters and

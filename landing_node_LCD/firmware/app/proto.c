@@ -25,6 +25,8 @@
 #include <string.h>
 
 static uint8_t  s_crep;
+/* V2.52: set by OP_END, consumed by main.c when the bus is quiet (see PROTO_TakeReload) */
+static uint8_t  s_reloadPending;
 /* see app.h - counted by PROTO_OnFrame(), read by the 'B' bit-rate sweep */
 volatile uint16_t g_canFrames;
 /* V2.6: when the last CAN frame came off the bus, and whether one ever did. Kept as a *time*, not a
@@ -34,6 +36,7 @@ static volatile uint8_t  s_canSeen;
 static uint8_t  s_pendKind, s_pendOn;
 static uint32_t s_pendLen, s_pendCrc;
 static uint8_t  s_seqExpect;
+static uint8_t  s_gapGate;          /* V2.56: set once this transfer's sender has asked OP_PROGRESS */
 static uint8_t  s_dataCount;
 
 /* msTimer of the last commit; see proto.h. Zero at boot, i.e. old enough for the first paint. */
@@ -106,6 +109,15 @@ void PROTO_Apply(uint8_t cmd, uint8_t arg)
         floor_base = (uint8_t)(arg & 0x3F);
         CFG_Save();
         break;
+    case APPLY_WIPE:
+        /* V2.54: wipe the pack over CAN. The store is copy-on-write and never reclaims pages, so every pack
+           attempt consumes ~1 350 pages (2.7 MB / 2 KB) and the allocation counter eventually reaches its
+           limit - after which writes fail with NAK 5 / NAK 7 and objects stop committing. STORE_Wipe() clears
+           the directory AND resets nextPage, so the next upload starts from the first data page again. This
+           makes the recovery reachable without a console lead (the board is often only on CAN). */
+        (void)STORE_Wipe();
+        g_scene.dirty = 1;
+        break;
     default:
         break;
     }
@@ -120,31 +132,26 @@ static void handle_frame(const uint8_t *f)
     {
     case OP_PING:
     {
-        uint8_t ident[6];
+        /* V2.50: ANSWER FIRST. This used to print the clock, the panel id, the USB state, the store report,
+           the NAND bus AND run a NAND scratch write/read test *before* send_frame() - so on a board whose NAND
+           is slow or busy the IDENT never came out at all: the uploader reported "no answer to PING" while the
+           node was demonstrably receiving 0x2A0 (an unknown opcode on the same id was NAKed within a
+           millisecond) and the doctor's 0x7E0 was answered normally. Measured 2026-11-24 at 500 kbit/s:
+             tx 0x2A0 opcode EE -> rx t2A1 8 01 01 00...   (the frame arrives, the node answers)
+             tx 0x2A0 PING  x3  -> nothing, and the console went silent too (the main loop was inside this case)
+           Same rule as OP_DATA: nothing that touches the NAND may sit between a received frame and its
+           answer. The self-report is a console diagnostic - press 'Q' for it. */
+        uint8_t ident[8];
 
-        /* Self-report first: clock, the panel bus and the USB peripheral. "The panel is blank" and
-           "Windows does not recognise the node" are two different faults, and these lines tell them
-           apart without a scope (V2.1). They are printed both on the PROGRAM lead and on the Mini-USB. */
-        UART_Debug("clock: ");
-        UART_DebugNum(g_core_hz / 1000UL);
-        UART_Debug(" kHz core, ");
-        UART_DebugNum(g_apb2_hz / 1000UL);
-        UART_Debug(" kHz apb2\r\n");
-        UART_Debug("panel: id=");
-        UART_DebugHex(LCD_ReadID());
-        UART_Debug("\r\n");
-        USB_DbgPrint();
-
-        STORE_DbgPrint();                                    /* readable store state, same wire */
-        NAND_DbgPrint();                                     /* and what the NAND bus reads     */
-        NAND_SelfTestPrint();                                /* last scratch write/read result  */
         ident[0] = 1;                                        /* model: LCD node      */
-        ident[1] = (uint8_t)((APP_VERSION_MAJOR << 4) | APP_VERSION_MINOR);
+        ident[1] = APP_VERSION_MINOR;                        /* one byte: 50 for 2.50 */
         ident[2] = 3;                                        /* font slots           */
         ident[3] = (uint8_t)(STORE_ObjectMask() | (uint8_t)(STORE_PicMask() << 3));   /* V2.28: bits 3..6 = BGD1 0..3 usable */
         ident[4] = STORE_MapCount();
         ident[5] = CFG_Mode();
-        send_frame(2, 0, ident);                             /* status 2 = IDENT     */
+        ident[6] = 0;
+        ident[7] = 0;                                        /* V2.50: was 2 bytes past the end of ident[6] */
+        send_frame(2, 0, ident);                             /* status 2 = IDENT - before any console work */
         break;
     }
 
@@ -156,6 +163,7 @@ static void handle_frame(const uint8_t *f)
                       ((uint32_t)f[6] << 16) | ((uint32_t)f[7] << 24);
         s_seqExpect = 0;
         s_dataCount = 0;
+        s_gapGate   = 0;                /* V2.56: off until this sender proves it can ask for progress */
         STORE_Abort();
         ack(0, 0);
         break;
@@ -198,12 +206,53 @@ static void handle_frame(const uint8_t *f)
         }
         if (seq != s_seqExpect)
         {
-            /* V2.13: a single lost frame used to kill the object ("NAK 3"), and because the store was left
-               open every object after it failed as well - a 166 KB font died at frame 3680 and the two fonts
-               behind it never committed. The DATA frames carry a contiguous byte stream with no offsets, so
-               the right answer is to RESYNC on the host's counter: a real gap then fails the CRC at OP_END
-               (NAK 5) and the host retries that one object, instead of the pack being half-applied. */
-            s_seqExpect = seq;
+            /* V2.13 kept one lost frame from killing the whole object by resyncing, but that only moved the
+               failure to OP_END (NAK 5): the stream is a plain byte sequence with no offsets, so every frame
+               after a loss lands 6 bytes early and no CRC can ever match. Measured consequence: 15/18 and
+               14/18 "committed" on every run, always the same large objects - a 1 229 770 B background is
+               204 962 frames, and one loss in that many is near-certain.
+
+               V2.56 fixes it at the only place where it can be fixed: a frame that is not next is NOT STORED.
+               The store's own accepted count is authoritative, and both senders number DATA frames
+               (offset / 6) & 0xFF, so the expected sequence is derivable from it. Rejecting the frame leaves
+               the accepted prefix contiguous - nothing is shifted, nothing has to be un-written from NAND -
+               and OP_PROGRESS then reports that exact offset, so the host resends the lost frame and
+               continues. A loss now costs one frame, not the object.
+
+               This gate is armed only after the sender has asked OP_PROGRESS in THIS transfer (s_gapGate), so a
+               sender that cannot resume - the old UART path, for instance - still gets the V2.13 behaviour
+               instead of stalling on a resend it has no way to interpret. */
+            if (!s_gapGate)
+            {
+                s_seqExpect = seq;
+            }
+            else
+            {
+                uint8_t want = (uint8_t)((STORE_Uploaded() / 6u) & 0xFFu);
+
+                if (seq != want)
+                {
+                    s_seqExpect = seq;
+                    ack(1, 9);                   /* 9 = gap: ask OP_PROGRESS, resend from that offset */
+                    return;
+                }
+            }
+        }
+        /* V2.49: ACK FIRST, then store - and ack CAN every 16 frames, not 64.
+           Why: STORE_Data programs a 2 KB NAND page when its buffer fills (tPROG ~1 ms, sometimes more), and it
+           used to do that *before* the ack. At 500 kbit/s a 2 KB page is 341 frames = ~80 ms of wire, so a page
+           program inside one frame's handler overflowed the 32-deep RX queue: BEGIN was dropped, the host kept
+           streaming, and the node answered NAK 7 ("transfer not open") half an object later.
+           The bytes are checked in RAM already (store.c keeps s_upCrcRun over exactly the payload it accepted),
+           so "received" and "verified" are separate facts: this ack says received, OP_END's CRC says verified.
+           NAND is never allowed to pace CAN - the only cost of acking early is that a length overflow is then
+           reported at OP_END instead of here, and STORE_Data's overflow is deterministic from BEGIN's length. */
+        s_seqExpect = (uint8_t)(s_seqExpect + 1);
+        s_dataCount++;
+        if (s_dataCount >= 16)
+        {
+            s_dataCount = 0;
+            ack(0, s_seqExpect);
         }
         rc = (uint8_t)STORE_Data(payload, 6);
         if (rc)
@@ -211,21 +260,6 @@ static void handle_frame(const uint8_t *f)
             STORE_Abort();
             ack(1, rc);
             return;
-        }
-        s_seqExpect = (uint8_t)(s_seqExpect + 1);
-        s_dataCount++;
-        /* 64 data frames per ack (not 4, not 32). The upload was never baud-bound: each ack costs a round
-           trip through the FTDI virtual COM port, and its latency timer is 16 ms by default, so the ack -
-           not the wire - sets the pace. Measured on this bench: 654 060 B in 121 112 ms = 5.4 KB/s, of which
-           only 10.6 s was wire time; 3 407 acks x ~35 ms accounts for the rest.
-           64 frames is 384 B of payload = 576 B on the wire per round trip, which still fits the 1 024 B RX
-           ring with the node's 2 KB page-program pause (4-10 ms) taken into account, and it halves the
-           number of round trips again. The host uses the same number (lcd-upload-uart.ps1, $sent % 64);
-           both sides must agree or the host waits for an ack that never comes. */
-        if (s_dataCount >= 64)
-        {
-            s_dataCount = 0;
-            ack(0, s_seqExpect);
         }
         break;
     }
@@ -261,10 +295,12 @@ static void handle_frame(const uint8_t *f)
             ack(1, rc);
             break;
         }
-        FONT_Load(0); FONT_Load(1); FONT_Load(2);             /* use it straight away */
-        LAYOUT_LoadAll();
-        LAYOUT_Invalidate();                                  /* new pack: repaint everything, do not trust s_pe */
-        g_scene.dirty = 1;
+        /* V2.52: ACK FIRST, RELOAD LATER. FONT_Load(0..2) + LAYOUT_LoadAll() read the object that was just
+           committed back out of NAND - hundreds of milliseconds for a 100 KB font - and doing that here meant
+           the next object's BEGIN arrived while the loop was inside the reload: it was never acknowledged
+           ("BEGIN not acked (try 1..6) for object 1 (107769 B)"), so a 2.7 MB pack stalled on its second
+           object. The reload is now a flag that main.c honours when the bus is quiet. */
+        s_reloadPending = 1;
         /* Tell main.c that an object was just committed: it will hold the repaint back for 3 s, because
            in a pack the next object is already on the wire and a 20 s paint would swallow it. */
         g_lastCommitMs = msTimer;
@@ -307,6 +343,47 @@ static void handle_frame(const uint8_t *f)
         ack(0, 0);
         break;
 
+    case OP_ARM:
+        /* V2.56: the sender says it can resume (it will ask OP_PROGRESS and resend from the answer), so from here
+           a DATA frame that is not next is refused instead of shifting the stream. Senders that never send this -
+           the old UART path, any older tool - keep the V2.13 resync behaviour exactly as before. */
+        s_gapGate   = 1;
+        s_seqExpect = 0;
+        ack(0, 0);
+        break;
+
+    case OP_PROGRESS:
+    {
+        /* V2.55: "how far did you get?" - the answer that makes a CAN upload resumable.
+           Answer on 0x2A1: status 5 = PROGRESS, detail 0, D2..D5 = bytes accepted (little endian), D6 = 1 while
+           a transfer is open. A single lost frame over CAN used to cost the whole object (the stream shifts and
+           only END's CRC notices). Now the host sends a window, asks this, and continues from the byte the node
+           really has - so loss costs one window, never the object. Large objects (1.2 MB backgrounds) only
+           become possible this way. */
+        uint8_t  p[8];
+        uint32_t n = STORE_Uploaded();
+
+        /* asking for progress is what arms the V2.56 gap gate for this transfer: only a sender that can resume
+           may have frames refused */
+        if (STORE_UploadOpen())
+            s_gapGate = 1;
+
+        /* no transfer open: report 0 and open=0, so the host can tell "nothing yet" from "in progress" */
+        if (!STORE_UploadOpen())
+            n = 0;
+
+        p[0] = (uint8_t)(n & 0xFF);
+        p[1] = (uint8_t)((n >> 8) & 0xFF);
+        p[2] = (uint8_t)((n >> 16) & 0xFF);
+        p[3] = (uint8_t)((n >> 24) & 0xFF);
+        p[4] = STORE_UploadOpen();
+        p[5] = 0;
+        p[6] = 0;
+        p[7] = 0;
+        send_frame(5, 0, p);
+        break;
+    }
+
     default:
         ack(1, 1);                                           /* bad opcode           */
         break;
@@ -343,10 +420,17 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
     s_canLastMs = (uint16_t)msTimer;
     s_canSeen   = 1;
 
-    if (id == 0x7E0 && dlc == 8 && (data[2] & 0x01))         /* v2.4 bench: NODE ALIVE */
+    /* V2.43: 0x7E0 is the doctor's OWN address - request and answer both travel on it, because a dedicated
+       id names the function, not the direction (0x7E0 is not an iCan address, so the controller ignores
+       everything sent or received there). Request: d0 = 0, d2 bit0 = 1, d3 = floor (0 = every node).
+       Answer: d0 = 'N'. The d0 test is required, not cosmetic: d2 of an answer carries the version major,
+       whose bit0 is set for an odd minor/major pair, so without it a node would answer another node's
+       answer and two nodes on the bench would echo each other forever. */
+    if (id == 0x7E0 && dlc == 8 && data[0] != 0x4E && (data[2] & 0x01))   /* v2.4 bench: NODE ALIVE */
     {
         /* V2.40: CAN DOCTOR. Until now this branch only printed to the console - a node proved "something on
-           the bus is alive" and nothing else. Now it ANSWERS on 0x7E1 with what the shaft diagnosis needs:
+           the bus is alive" and nothing else. Now it ANSWERS on the SAME address with what the shaft
+           diagnosis needs:
 
                data[3] of the request = the floor to interrogate, 0 = every node
                reply: d0 'N', d1 floor (menu "node address", 0..63), d2 version major, d3 version minor,
@@ -354,7 +438,9 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
                                 8 = CAN is not at 100 kbit/s), d5 uptime/5 s, d6 TEC, d7 REC
 
            One floor at a time, so two nodes can never collide on the answer and "floor 7 did not reply" is a
-           statement about floor 7 and not about arbitration. */
+           statement about floor 7 and not about arbitration. A broadcast (d3 = 0) is for "who is there" only:
+           two nodes answering the same id can lose an arbitration, which is why the scan asks floor by floor.
+           A node with floor_base = 0 stays silent on purpose - that is "not configured", not a fault. */
         uint8_t want = data[3];
         uint8_t fl   = floor_base;
 
@@ -380,7 +466,7 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
             r[5] = (uint8_t)(msTimer / 5000UL);
             r[6] = (uint8_t)((esr >> 16) & 0xFF);            /* TEC */
             r[7] = (uint8_t)((esr >> 24) & 0xFF);            /* REC */
-            ICAN_Send(0x7E1, r);
+            ICAN_Send(0x7E0, r);                             /* V2.43: the answer goes back on the same id */
         }
         return 1;
     }
@@ -640,6 +726,39 @@ static void proto_byte(uint8_t b)
             UART_Debug(" ms  bad=");
             UART_DebugNum(bad);
             UART_Debug("\r\n");
+        }
+        else if (b == 'Z')
+        {
+            /* V2.51: wipe the pack. The recovery key for a node whose content is unusable or incomplete - the
+               directory is cleared, the pages are released and the node falls back to the vendor look, so the
+               next upload starts from a known state instead of on top of a half pack.
+                   Z  -> "store wipe: ok (pack removed)", content: none, pack: fonts 0/9 ... */
+            int rc = STORE_Wipe();
+            UART_Debug("store wipe: ");
+            UART_Debug(rc == 0 ? "ok (pack removed)\r\n" : "FAILED (the directory did not commit)\r\n");
+            g_scene.dirty = 1;
+        }
+        else if (b == 'Q')
+        {
+            /* V2.50: this is the self-report OP_PING used to run BEFORE answering - clock, panel id, USB, the
+               store report and a NAND scratch write/read test. It is a console diagnostic, so it lives on the
+               console now: pressing Q is the only thing that pays for a NAND test, and a PING on the bus is
+               answered immediately instead of after it. */
+            UART_Debug("clock: ");
+            UART_DebugNum(g_core_hz / 1000UL);
+            UART_Debug(" kHz core, ");
+            UART_DebugNum(g_apb2_hz / 1000UL);
+            UART_Debug(" kHz apb2\r\n");
+            UART_Debug("panel: id=");
+            UART_DebugHex(LCD_ReadID());
+            UART_Debug("\r\n");
+            USB_DbgPrint();
+            STORE_DbgPrint();
+            NAND_DbgPrint();
+            /* V2.52: NAND_SelfTestPrint() used to be here too. It writes and reads a scratch page, and with the
+               console ring flushed by the main loop that meant Q printed nothing at all (measured: 0 bytes in
+               9 s). Q is a diagnostic and must never block; the scratch test stays on its own key ('R'). */
+            UART_Debug("Q: done (NAND scratch test is 'R')\r\n");
         }
         else if (b == 'B')
         {
@@ -957,6 +1076,15 @@ void PROTO_Poll(void)
 uint8_t PROTO_IsBusy(void)
 {
     return (uint8_t)(STORE_Busy() || s_pendOn);
+}
+
+/* V2.52: consume the "an object was committed, reload the content" flag. main.c calls this when the bus is
+   quiet, so the NAND reads that reloading costs never delay the answer to a frame. */
+uint8_t PROTO_TakeReload(void)
+{
+    uint8_t r = s_reloadPending;
+    s_reloadPending = 0;
+    return r;
 }
 
 /* Has the line been quiet for `ms` milliseconds?

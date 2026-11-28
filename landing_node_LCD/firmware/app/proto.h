@@ -20,6 +20,8 @@
 #define OP_APPLY        0x05
 #define OP_READ         0x06
 #define OP_ABORT        0x07
+#define OP_PROGRESS     0x09        /* V2.55: "how many bytes of the open object have you accepted?" */
+#define OP_ARM          0x0A        /* V2.56: "this sender can resume - refuse frames that are not next"  */
 /* BEGIN for objects larger than 65 535 B. The frame is 8 bytes, and BEGIN already spends kind + a u16
    length + a CRC-32 = exactly 7 payload bytes, so a u32 length cannot be added there. BEGIN2 therefore
    sends kind + a 32-bit length and leaves the CRC-32 to OP_END (f[1..4], f[5] = 1 marks it present). */
@@ -29,6 +31,7 @@
 #define APPLY_MODE      1           /* activate design N in D2                     */
 #define APPLY_SETTINGS  2           /* re-read config, reload fonts/designs        */
 #define APPLY_RESET     3           /* soft reset                                   */
+#define APPLY_WIPE      6           /* V2.54: drop every stored object (recovery)   */
 #define APPLY_VENDOR    4           /* vendor picture mode (nothing stored)        */
 #define APPLY_FLOOR     5           /* set the node address in D2                  */
 
@@ -41,6 +44,7 @@ void        PROTO_PollCan(void);
    element wants a duration ("nothing for 3 s"), which a one-shot flag cannot express. */
 uint16_t    PROTO_CanAge(void);
 uint8_t     PROTO_IsBusy(void);
+uint8_t     PROTO_TakeReload(void);   /* V2.52: consume the post-commit reload flag */
 /* true when nothing has arrived for `ms` ms - the painter waits for this so a repaint never runs while the
    host is streaming an upload (LAYOUT_Render blocks, and the frames would be lost) */
 uint8_t     PROTO_Quiet(uint16_t ms);

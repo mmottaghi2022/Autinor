@@ -35,6 +35,9 @@ void     STORE_SetExpectedCrc(uint32_t crc);
 int      STORE_Data(const uint8_t *buf, uint16_t len);
 int      STORE_End(void);                        /* commit: write the new directory        */
 void     STORE_Abort(void);
+int      STORE_Wipe(void);                       /* V2.51: drop every object (recovery)     */
+uint32_t STORE_Uploaded(void);                   /* V2.55: bytes of the open object accepted */
+uint8_t  STORE_UploadOpen(void);                  /* V2.55: is an object being received?      */
 uint8_t  STORE_Busy(void);
 /* V2.8: 2 KB render scratch (the upload buffer), NULL while an upload is open - see store.c */
 uint8_t *STORE_RenderScratch(void);

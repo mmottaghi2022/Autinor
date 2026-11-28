@@ -453,6 +453,49 @@ void STORE_Abort(void)
     s_upFill = 0;
 }
 
+/* V2.51: wipe the pack. This is the recovery path for a store the renderer cannot use - a pack that was only
+   half uploaded, an object from a foreign pack, or a board whose content has to be proven clean before the next
+   upload. The data pages are simply released (the directory stops naming them; they are reused by the next
+   upload), the directory is committed twice-safe through dir_commit(), and store_refresh() drops the RAM map,
+   the picture mask and the "content ready" flag - so the node goes back to the vendor look instead of serving
+   something broken. */
+int STORE_Wipe(void)
+{
+    uint16_t i;
+
+    for (i = 0; i < ENT_MAX; i++)
+    {
+        s_dir.ent[i].used = 0;
+        s_dir.ent[i].kind = 0;
+        s_dir.ent[i].index = 0;
+        s_dir.ent[i].pages = 0;
+        s_dir.ent[i].len = 0;
+    }
+    s_dir.count    = 0;
+    s_dir.nextPage = DATA_FIRST_PG;
+
+    if (dir_commit() != 0)
+        return -1;
+
+    store_refresh();
+    return 0;
+}
+
+/* V2.55: how much of the object now being received the node has actually accepted. This is the number that
+   makes a CAN upload resumable: the host asks, and continues from where the node really is, instead of
+   guessing. It counts what is in NAND (s_upWritten) plus what is in the page buffer (s_upFill), i.e. exactly
+   the bytes the running CRC has covered. */
+uint32_t STORE_Uploaded(void)
+{
+    return (uint32_t)(s_upWritten + s_upFill);
+}
+
+uint8_t STORE_UploadOpen(void)
+{
+    return (uint8_t)(s_upOn ? 1 : 0);
+}
+
+
 /* V2.8: a 2 KB scratch for the renderer, valid ONLY while no upload is open.
  *
  * The partial repaint used to read one background row per STORE_ObjRead, and every call costs a NAND page

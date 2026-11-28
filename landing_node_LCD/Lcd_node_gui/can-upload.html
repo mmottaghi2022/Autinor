@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CAN upload &mdash; LCD node (resumable)</title>
+<style>
+ body{font-family:Segoe UI,Arial,sans-serif;background:#11151b;color:#e8eef6;margin:0;padding:18px 22px}
+ h1{font-size:19px;margin:0 0 4px}
+ .sub{color:#7d93a8;font-size:12px;margin-bottom:14px}
+ .panel{background:#161c24;border:1px solid #24303d;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+ label{color:#8fa6bd;font-size:12px;margin-right:4px}
+ input[type=text],input[type=number]{background:#0e1217;border:1px solid #263041;color:#e8eef6;border-radius:4px;padding:4px 6px;font-size:12px}
+ button{background:#1d6f42;border:0;color:#fff;border-radius:4px;padding:6px 14px;font-size:13px;cursor:pointer}
+ button:disabled{background:#2a3540;color:#7d93a8;cursor:default}
+ button.alt{background:#243447}
+ #log{height:46vh;overflow:auto;background:#0b0f13;border:1px solid #263041;border-radius:4px;
+      padding:8px 10px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;line-height:1.35}
+ .ok{color:#7ee2a8}.bad{color:#ff9a9a}.dim{color:#7d93a8}
+ .note{color:#c8b273;font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>CAN upload &mdash; resumable pack sender</h1>
+<div class="sub">Separate from the designer and the CAN pages on purpose: this talks to the dongle over its SLCAN
+socket, asks the node how many bytes it really accepted (<code>OP_PROGRESS</code>, firmware v2.55), and resumes
+from there. A lost CAN frame costs one window, not the object &mdash; which is what makes the 1.2 MB
+backgrounds possible over CAN at all.</div>
+
+<div class="panel">
+  <label>dongle</label><input id="host" type="text" value="192.168.1.52" size="14">
+  <label>port</label><input id="port" type="number" value="8090" size="5" style="width:64px">
+  <label>kbit/s</label><input id="kbps" type="number" value="500" size="5" style="width:64px">
+  <label>window</label><input id="window" type="number" value="200" size="5" style="width:64px">
+  <label>burst</label><input id="burst" type="number" value="10" size="4" style="width:56px">
+  <label>gap ms</label><input id="gap" type="number" value="3" size="4" style="width:52px">
+  <label style="margin-left:8px"><input id="wipe" type="checkbox"> wipe the store first</label>
+</div>
+
+<div class="panel">
+  <input id="file" type="file" accept=".bin">
+  <button id="go" onclick="start()">send over CAN</button>
+  <button class="alt" onclick="document.getElementById('log').textContent=''">clear log</button>
+  <span id="state" class="dim" style="margin-left:10px">idle</span>
+  <div class="note">The node must be on this bus at the rate above, and the firmware must be <b>v2.55</b> or newer
+  (older ones cannot report progress &mdash; the page will say so). The dongle's SLCAN socket accepts one client:
+  close the CAN pages while this runs.</div>
+</div>
+
+<div id="log"></div>
+
+<script>
+function $(id){ return document.getElementById(id); }
+function say(s, cls){
+  const log = $('log');
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+  const span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = s + '\n';
+  log.appendChild(span);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+let polling = null;
+function pollLog(){
+  fetch('/api/log').then(r => r.json()).then(d => {
+    if (d.lines && d.lines.length) {
+      for (const l of d.lines) say(l, /ABORT|ERROR|refused|FAIL|NAK|no answer|stalled/i.test(l) ? 'bad'
+                                    : /committed|RESULT|IDENT/i.test(l) ? 'ok' : '');
+    }
+    $('state').textContent = d.running ? 'sending…' : (d.exit === null ? 'idle' : 'finished');
+    $('go').disabled = !!d.running;
+    if (!d.running && d.exit !== null) { clearInterval(polling); polling = null; }
+  }).catch(e => { say('server: ' + e.message, 'bad'); });
+}
+
+function start(){
+  const f = $('file').files[0];
+  if (!f) { say('choose a pack file first', 'bad'); return; }
+  const q = '?host=' + encodeURIComponent($('host').value) +
+            '&port=' + encodeURIComponent($('port').value) +
+            '&kbps=' + encodeURIComponent($('kbps').value) +
+            '&window=' + encodeURIComponent($('window').value) +
+            '&burst=' + encodeURIComponent($('burst').value) +
+            '&gap=' + encodeURIComponent($('gap').value) +
+            '&wipe=' + ($('wipe').checked ? '1' : '0') +
+            '&name=' + encodeURIComponent(f.name);
+  $('go').disabled = true;
+  $('state').textContent = 'uploading the file to the sender…';
+  say('--- ' + f.name + ' (' + f.size + ' B) ---', 'dim');
+  f.arrayBuffer().then(buf => fetch('/api/upload' + q, { method: 'POST', body: buf }))
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) { say('start failed: ' + d.error, 'bad'); $('go').disabled = false; return; }
+      say('sender started', 'dim');
+      if (polling) clearInterval(polling);
+      polling = setInterval(pollLog, 700);
+      pollLog();
+    })
+    .catch(e => { say('start failed: ' + e.message, 'bad'); $('go').disabled = false; });
+}
+$('file').onchange = () => say('pack: ' + $('file').files[0].name, 'dim');
+</script>
+</body>
+</html>
