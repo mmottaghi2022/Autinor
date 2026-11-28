@@ -64,12 +64,12 @@ powershell -ExecutionPolicy Bypass -File firmware_2\link-cmsis.ps1 -Check
 
 | | used | region | headroom |
 |---|---|---|---|
-| app FLASH | 47 616 B | 55 KB | 8 704 B |
+| app FLASH | 47 656 B | 55 KB | 8 664 B |
 | app RAM | 17 432 B | 20 KB | 3 048 B |
 | bootloader FLASH | 1 716 B (`boot/out/boot.bin`, the production bootloader) | 8 KB | 6 476 B |
-| merged image | 55 808 B (= 8 192 boot region + 47 616 app) | — | — |
+| merged image | 55 848 B (= 8 192 boot region + 47 656 app) | — | — |
 
-Against V2.56 (44 804 B flash / 17 376 B RAM) that is **+2 812 B flash, +56 B RAM** for identity, seeded
+Against V2.56 (44 804 B flash / 17 376 B RAM) that is **+2 852 B flash, +56 B RAM** for identity, seeded
 discovery, sessions, the persisted generation with its write ordering, and the reserved-block audit.
 SP=0x20005000, reset PC=0x08000559 — inside the bootloader, so the merged file is the one to flash.
 

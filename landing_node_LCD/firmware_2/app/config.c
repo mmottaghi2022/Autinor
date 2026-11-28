@@ -44,29 +44,47 @@ typedef union {
         uint32_t oos        : 2;
         uint32_t            : 14;
     } s;
-    /* V3.1: the generation record - same page, same log, a third `valid` byte, so neither of the two
-       formats above is touched. An update must not cost the operator his settings or the glass its floor.
-       V3.2 adds `chk`: a power cut in the middle of the two half-word programs used to leave a record whose
-       `valid` byte had already landed and whose upper half was still erased - i.e. a record that LOOKS valid
-       and carries a wrong generation. The check byte makes such a record rejectable, and it is written in
-       the UPPER half-word, which is programmed FIRST (see cfg_write_gen), so the record cannot become
-       recognisable before its data is complete. */
-    struct {
-        uint32_t valid      : 8;
-        uint32_t gen        : 16;
-        uint32_t chk        : 8;
-    } g;
+    /* THE GENERATION RECORD IS NOT A BITFIELD - see GEN_* below. It is defined by shifts and masks so the
+       layout is a property of this source file rather than of the compiler's bitfield allocation order,
+       and because it is the one record whose integrity decides whether a replayed TARGET is accepted. */
     uint32_t v;
 } CfgWord;
 
 #define CFG_VALID_SCENE     0x5B
 #define CFG_VALID_GEN       0x5C
 
-/* The check byte of a generation record: cheap, covers both bytes of the value, and folds in the record
-   marker so a word that is not a generation record cannot pass by accident. */
+/* ---- the generation record, bit by bit ---------------------------------------------------------
+ *   bits  0.. 7   marker, always CFG_VALID_GEN (0x5C)
+ *   bits  8..15   generation, LOW byte
+ *   bits 16..23   generation, HIGH byte
+ *   bits 24..31   check byte
+ *
+ * Split across the two 16-bit flash half-words the STM32 programs separately:
+ *   lower half-word (bits 0..15)  = marker | gen low      <- programmed LAST
+ *   upper half-word (bits 16..31) = gen high | check      <- programmed FIRST
+ * That order is what makes an interrupted write harmless; §2.5 of docs/stage3-discovery-and-generation.md
+ * walks through it, and cfg_write_gen implements it. */
+#define GEN_VALID           0x5Cu
+#define GEN_WORD(g, c)      ((uint32_t)GEN_VALID                                         | \
+                             ((uint32_t)((uint16_t)(g) & 0x00FFu) << 8)                   | \
+                             ((uint32_t)((uint16_t)(g) >> 8) << 16)                       | \
+                             ((uint32_t)(c) << 24))
+#define GEN_MARK(w)         ((uint8_t)((w) & 0xFFu))
+#define GEN_VALUE(w)        ((uint16_t)(((w) >> 8) & 0xFFFFu))
+#define GEN_CHK(w)          ((uint8_t)((w) >> 24))
+
+/* The check byte: covers both bytes of the value and folds in the record marker, so a word that is not a
+   generation record cannot pass by accident.
+ *
+ * 0xFF IS THE ERASED VALUE. The check byte lives in the half-word that is programmed FIRST, so "upper half
+ * never programmed" leaves chk = 0xFF; a generation whose own xor happens to be 0xFF would then match a
+ * record that was never written. Mapping 0xFF to 0xFE (writer and loader use this same function) makes
+ * that state unmatchable by construction, at the cost of folding exactly two check values together. */
 static uint8_t gen_chk(uint16_t gen)
 {
-    return (uint8_t)(((uint8_t)(gen & 0xFFu)) ^ ((uint8_t)(gen >> 8)) ^ (uint8_t)CFG_VALID_GEN);
+    uint8_t c = (uint8_t)(((uint8_t)(gen & 0xFFu)) ^ ((uint8_t)(gen >> 8)) ^ GEN_VALID);
+
+    return (c == 0xFFu) ? 0xFEu : c;
 }
 
 static uint8_t  s_sceneCode, s_sceneArrows, s_sceneOos;
@@ -129,26 +147,32 @@ void CFG_Load(void)
     }
 
     /* V3.1: the generation record, for the same reason - it is read even when the settings were never
-       saved. A node that has only ever been targeted keeps its replay window across a power cut. */
+       saved. A node that has only ever been targeted keeps its replay window across a power cut.
+       V3.2: read with the GEN_* masks, and a record that fails the check is skipped rather than repaired -
+       the last GOOD record still stands, so the window can only ever be older than the truth, never newer,
+       and a torn write is not a generation. */
     {
-        CfgWord gr;
+        uint32_t bestGen = 0xFFFFFFFFUL;
 
-        gr.v = 0xFFFFFFFFUL;
         for (i = 0; i < CFG_WORDS; i++)
         {
-            if (p[i].g.valid == CFG_VALID_GEN)
-                gr = p[i];
+            uint32_t w = p[i].v;
+            uint16_t g;
+
+            if (GEN_MARK(w) != GEN_VALID)
+                continue;                                   /* not a generation record            */
+            g = GEN_VALUE(w);
+            if (g == 0)
+                continue;                                   /* 0 = "never targeted"               */
+            if (GEN_CHK(w) != gen_chk(g))
+                continue;                                   /* torn or damaged: ignore this one   */
+            bestGen = w;                                    /* later records win: it is a log     */
         }
-        if (gr.g.valid == CFG_VALID_GEN &&
-            gr.g.gen != 0 &&
-            gr.g.chk == (uint32_t)gen_chk((uint16_t)gr.g.gen))
+        if (bestGen != 0xFFFFFFFFUL)
         {
-            s_otaGen      = (uint16_t)gr.g.gen;
+            s_otaGen      = GEN_VALUE(bestGen);
             s_otaGenValid = 1;
         }
-        /* A record that fails the check is IGNORED, not repaired: the previous good record (if any) still
-           stands, which is the conservative direction - the window can only ever be older than the truth,
-           never newer, so no replay becomes possible. A torn write is not a generation. */
     }
 
     if (best.f.valid != CFG_VALID)
@@ -239,15 +263,9 @@ static CfgWord scene_record(void)
     return w;
 }
 
-static CfgWord gen_record(uint16_t gen)
+static uint32_t gen_record(uint16_t gen)
 {
-    CfgWord w;
-
-    w.v = 0;
-    w.g.valid = CFG_VALID_GEN;
-    w.g.gen   = (uint32_t)(gen & 0xFFFFu);
-    w.g.chk   = (uint32_t)gen_chk(gen);
-    return w;
+    return GEN_WORD(gen, gen_chk(gen));
 }
 
 /* V3.2: write the generation record UPPER HALF-WORD FIRST.
@@ -279,7 +297,26 @@ static int cfg_write_gen(int slot, uint32_t v)
     while (FLASH->SR & FLASH_SR_BSY) { }
     FLASH->CR &= ~FLASH_CR_PG;
 
-    rc = (*(volatile uint32_t *)addr == v) ? 0 : -1;   /* read-back is the verification */
+    if (*(volatile uint32_t *)addr == v)
+    {
+        rc = 0;                                        /* read-back is the verification      */
+    }
+    else
+    {
+        /* The record did not take. POISON THE MARKER, so that a half-programmed word cannot be read back as
+           a generation on the next boot. Programming only clears bits and 0x0000 is reachable from anything,
+           so writing zero into the lower half-word always leaves marker 0x00 (never 0x5C) - the record is
+           dead, and dead is the correct state for something that was not verified.
+           This is the only place in this file that deliberately makes a record unusable, and it is why an
+           interruption that the CPU survived cannot become a window. A power CUT never reaches here (the
+           marker write is the step that follows, so the marker is still erased), which is the other half of
+           the argument - see docs/stage3-discovery-and-generation.md §2.5. */
+        FLASH->CR |= FLASH_CR_PG;
+        *(volatile uint16_t *)addr = 0x0000;
+        while (FLASH->SR & FLASH_SR_BSY) { }
+        FLASH->CR &= ~FLASH_CR_PG;
+        rc = -1;
+    }
 
     FLASH->CR |= FLASH_CR_LOCK;
     __enable_irq();
@@ -295,7 +332,7 @@ static int scene_write_next(void)
 static int gen_write_next(uint16_t gen)
 {
     int slot = cfg_free_slot();
-    return (slot < 0) ? -1 : cfg_write_gen(slot, gen_record(gen).v);
+    return (slot < 0) ? -1 : cfg_write_gen(slot, gen_record(gen));
 }
 
 int CFG_Save(void)

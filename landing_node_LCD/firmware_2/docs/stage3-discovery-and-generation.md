@@ -14,6 +14,16 @@ A second review round then found the **ordering** defect and the atomicity quest
 5. the 16‑bit comparison is **plain unsigned arithmetic** instead of an implementation‑defined signed cast
    (§2.1), and **every** path that can create a session re‑checks the programming network (§3).
 
+A third pass, on the review's final documentation check:
+
+6. the generation record is defined by **shifts and masks** instead of bitfields, so its layout is a property
+   of the source and not of the compiler, and its behaviour under **every** interruption point is written
+   down case by case (§2.5). A write the CPU survived but the flash rejected now **poisons the marker**, so a
+   half‑programmed word can never be read back as a generation;
+7. the **flash‑wear estimate is recomputed from the page's real capacity** (§2.6). The earlier "≈29 days" was
+   wrong by a factor of five: it multiplied 2.5 million *sessions* by one second each. At the 5 s session
+   timeout the correct figure is ≈145 days, and the realistic ones are decades.
+
 Nothing else moved: the six‑byte DATA payload, the sequence numbering, the bounded windows, `OP_PROGRESS`
 and the V2.56 gap gate are untouched, and `firmware/` (V2.56, the shipping line) is unchanged. Stage 5/6 —
 the NAND staging writer and bootloader application programming — remain gated and are **not** in this
@@ -258,59 +268,148 @@ the intended failure direction: a host that has not been told "open" has no sess
 It costs a retry, exactly as if the TARGET had been lost, and it cannot corrupt anything. Nobody commissions
 a node while standing at its panel, but the behaviour is written down rather than discovered.
 
-### 2.5 A torn write is not a generation
+### 2.5 The generation record, bit by bit, and what a power cut does to it
 
-The settings page is an append‑only log of 32‑bit words. "Atomic" needs saying precisely, because the
-mechanism has a real window:
+The settings page is an append‑only log of 32‑bit words, each carrying its own 8‑bit marker. The generation
+record is **the one record defined by shifts and masks instead of bitfields** (`config.c`, `GEN_*`), because
+its integrity is what decides whether a replayed TARGET is accepted — the layout should not depend on how a
+compiler happens to allocate bits:
 
-- a word is programmed as **two half‑words**, and before V3.2 they went low‑first;
-- `valid` sits in the **low** half‑word;
-- so a power cut between them left `valid = 0x5C` already programmed and the upper half still erased — a
-  record that loads as a *plausible but wrong* generation (`0xFFxx`).
+```
+bits   0.. 7   marker         always 0x5C  (CFG_VALID_GEN)
+bits   8..15   generation     low byte
+bits  16..23   generation     high byte
+bits  24..31   check byte     gen_lo ^ gen_hi ^ 0x5C, with 0xFF mapped to 0xFE (see below)
+```
 
-V3.2 closes it twice:
+The STM32F103 programs flash **16 bits at a time**, so that word is two operations:
 
-1. **the generation record is written upper half‑word first** (`cfg_write_gen`), so the record only becomes
-   recognisable when its data is already in place:
+```
+lower half-word  bits 0..15   = 0x5C.. | gen low     <- written SECOND (the marker write)
+upper half-word  bits 16..31  = gen high | check     <- written FIRST
+```
 
-   | cut point | what the loader sees |
-   |---|---|
-   | before the high half‑word | word still erased — nothing recognised |
-   | between the halves | `valid` still `0xFF` — nothing recognised |
-   | after both | complete record, verified by read‑back |
+Worked example, `gen = 0x1234`: `chk = 0x34 ^ 0x12 ^ 0x5C = 0x7A`, so the word is `0x7A12345C`, stored in order
+`5C 34 12 7A`; the lower half‑word is `0x345C` and the upper `0x7A12`.
 
-2. **a check byte** (`chk = gen_lo ^ gen_hi ^ 0x5C`) is part of the record and is validated on load. A record
-   that fails is *ignored*, never repaired: the previous good record still stands, so the window can only ever
-   be **older** than the truth, never newer — the conservative direction, since an older window refuses more
-   rather than less.
+Why the order matters: the marker lives in the **lower** half‑word, so programming the upper one first means a
+record only becomes *recognisable* once its data is already in place. Until V3.2 the order was low‑first, which
+left a real window: a cut between the halves produced `valid = 0x5C` with the upper half still erased, i.e. a
+record that loads as a *plausible but wrong* generation (`0xFFxx`).
 
-`CFG_SetGen()` also only advances its RAM copy **after** the record has read back correctly, which is what lets
-the service function promise anything at all.
+V3.2 covers the whole sequence with four rules. **R1** is the write order above; **R2** is the check byte
+validated on load; **R3** is read‑back verification before anything is acknowledged (§2.4); **R4** is that a
+detected failure *poisons* the marker. Here is every interruption point, in the order the code performs them:
+
+| # | interrupted | lower half‑word (marker) | upper half‑word | what the loader sees on the next boot |
+|---|---|---|---|---|
+| 1 | before the upper write | `0xFFFF` | `0xFFFF` | marker ≠ 0x5C → **rejected** |
+| 2 | during the upper write | `0xFFFF` | partially programmed | marker ≠ 0x5C → **rejected** |
+| 3 | between the writes | `0xFFFF` | complete | marker ≠ 0x5C → **rejected** |
+| 4 | during the marker write, marker bits incomplete | ≠ `0x5C` | complete | marker ≠ 0x5C → **rejected** |
+| 5 | during the marker write, marker bits complete but `gen_lo` partially programmed | `0x5C` + wrong `gen_lo` | complete | check byte mismatch → **rejected** |
+| 6 | after both writes | complete | complete | **accepted — and it holds exactly the intended generation** |
+| 7 | a write the CPU survived but the flash did not take | marker forced to `0x00` by R4 | partial/complete | marker ≠ 0x5C → **rejected** |
+
+Cases 1–4 and 7 are rejected **by construction**, with no probabilistic argument: the marker byte is erased
+(`0xFF`) or zeroed (`0x00`), and neither equals `0x5C`.
+
+Case 5 is the only one that needs the check byte, and it is worth showing why the check is enough. The marker
+and `gen_lo` are programmed in the *same* half‑word, so a cut can leave the four bits of `0x5C` cleared while a
+bit of `gen_lo` is still set. The stored check byte was computed from the **intended** value, while the loader
+computes it from the **stored** bytes:
+
+```
+stored:   chk = C(g_lo)   with  C(x) = x ^ gen_hi ^ 0x5C
+loader:   C(X)  where X is whatever gen_lo actually reads as
+          C(X) == C(g_lo)   <=>   X == g_lo          (xor is invertible)
+```
+
+so any wrong `gen_lo` is caught — deterministically, not on average. The one exception is the erasure guard:
+`0xFF` is mapped to `0xFE` so that an *erased* check byte (upper half never written) can never match. That fold
+merges exactly two values, which means a single corruption of `gen_lo` that flips its lowest bit can alias. If
+it does, the loaded generation differs from the intended one by **exactly one** in the low byte (bit 0), because
+`gen_hi` was written and verified in the earlier half‑word. So the worst possible outcome of case 5 is a window
+`gen ± 1` instead of `gen`:
+
+- a window **one too low** is harmless: the intended generation is still newer than it, so the host's next
+  TARGET is accepted;
+- a window **one too high** is *loud*: the host's next TARGET (the intended generation) is refused with
+  `SES_STALE_GEN`, and its retry has to step forward — a retry, not a replay;
+- **neither can accept a replayed TARGET**: a replay carries a generation the node already accepted, and the
+  window is at or above that value in all three cases.
+
+Putting it together, the claim the review asked for:
+
+> An interrupted generation write cannot be accepted as a valid **newer** generation. Either the marker never
+> lands (cases 1–4, 7 — rejected by construction), or it lands with a wrong value that the check byte rejects
+> (case 5, with the ±1 bound above), or both halves completed, in which case the word is byte‑for‑byte the
+> intended record and the generation is exactly the one the host asked for (case 6). And in every case the
+> session was already refused unless the read‑back matched, so no host was told a session was open.
+
+Two consequences worth knowing:
+
+- an interrupted write **consumes its log slot for ever** (flash cannot be un‑programmed, and the slot is no
+  longer `0xFFFFFFFF`), so wear is quoted per *write attempt*, not per successful session;
+- a rejected record is never "repaired": the loader takes the last *good* record, so the window can only ever be
+  **older** than the truth, never newer — the conservative direction, because an older window refuses more.
+
+`CFG_SetGen()` also only advances its RAM copy **after** the read‑back succeeded, which is what lets
+`PROTO_ServiceSession()` promise anything at all.
 
 ### 2.6 Flash wear under repeated commissioning
 
-The page is 1 KB = **256 records**; the log is erased and rewritten only when it fills, and that rewrite puts
-back the settings, the floor (scene) and the generation records. One confirmed session appends **one word**.
+**Correction first.** The V3.2 draft said the worst case wears the page out in "≈29 days". That was arithmetic
+on the wrong basis — 2.5 million **seconds** is 29 days, i.e. it assumed one session per *second*. At the rate
+the protocol actually allows (one session per 5 s session timeout) the same 2.5 million sessions take
+**≈145 days**, as the review pointed out. The figures below are redone from the capacity, not from memory.
 
-| writer | rate | words per page fill | page erases per… |
-|---|---|---|---|
-| generation | 1 per confirmed session | ~253 sessions (less the scene/settings words used) | 1 erase / ~250 sessions |
-| floor (scene) | ≤ 1 per 30 min while the floor changes | 2 words/hour | 1 erase / ~128 h |
-| settings | only when someone saves from the menu | — | negligible |
+**The capacity of one erase cycle.** The page is 1 KB = **256 words**. When it fills, the caller erases it and
+immediately writes back three records — settings, floor (scene, if one exists) and generation — so:
 
-With the STM32F103 datasheet minimum of **10 000 erase cycles per page** (typical parts do more, so these are
-lower bounds):
+```
+256 words
+  - 1  settings record written back after the erase
+  - 1  floor (scene) record written back after the erase
+  = 254 words for generation records per cycle
+      of which 1 is the generation written at the rewrite itself
+      and 253 are appended by later sessions
+  => 254 confirmed sessions per page erase          (nothing else writing)
+```
 
-- **generation**: 10 000 × 250 ≈ **2.5 million confirmed sessions** before the page is worn. At a punishing
-  120 sessions/day (24 nodes × 5 packs) that is ≈ 58 years; at 1 000 sessions/day ≈ 7 years.
-- **floor**: 10 000 × 128 h ≈ 146 years of continuous floor changes.
+The floor record does not sit idle on a live bus: it is written at most once per 30 minutes while the floor
+changes. A pack upload was measured at ~83 s for 22 objects, so one erase cycle (254 sessions) spans roughly
+5.9 h of uploading, during which the floor can cost at most ~12 more words:
 
-Two things bound it further: a session needs a *successful 96‑bit UID confirm* (the host must know the board),
-and `CFG_SetGen()` skips the write when the value is unchanged, so a retried or replayed TARGET costs nothing.
-The pathological case is a host deliberately asking for a new generation as fast as the 5 s session timeout
-allows: that would wear the page in ≈ 29 days of non‑stop hammering. It is written down rather than guarded
-against, because a throttle would be a new failure mode in the commissioning path for a scenario that requires
-a host actively trying to destroy the flash.
+```
+254 − 12 = 242 confirmed sessions per page erase   (node on a live bus with changing floors)
+```
+
+That is a 5 % effect — the first draft's "≈250" was right in substance, and the real range is **242 … 254**.
+
+**Sessions before the page is worn**, with the STM32F103 datasheet minimum of **10 000 erase cycles** per page
+(typical parts exceed it, so every figure here is a lower bound):
+
+| sessions per erase | sessions before wear | at 120/day | at 1 000/day | at 1 per 5 s (17 280/day) |
+|---|---|---|---|---|
+| 254 (quiet node) | 2 540 000 | **58 years** | 7.0 years | **147 days** |
+| 250 (first draft) | 2 500 000 | 57 years | 6.9 years | **145 days** |
+| 242 (live floor) | 2 420 000 | **55 years** | 6.6 years | **140 days** |
+
+The 5‑second row is the pathological case a reviewer should see: a host that asks for a **new** generation as
+fast as the session timeout allows. Everything realistic is decades. It is written down rather than throttled,
+because a throttle would add a failure mode to the commissioning path in exchange for protecting a page that no
+realistic workflow touches.
+
+Two things bound it further, and both are properties of the protocol rather than of the flash:
+
+- a session needs a **successful 96‑bit UID confirm**, so the host must know the board's identity;
+- `CFG_SetGen()` **skips the write when the value is unchanged**, so a retried or replayed TARGET costs nothing —
+  the wear is per *new* generation, not per connection attempt.
+
+And the other writer, for scale: the floor record at ≤ 1 per 30 min fills a page in ~128 h, so 10 000 erases is
+≈ 146 years of continuous floor changes. The generation record is the heavier writer, and even it is measured in
+decades.
 
 
 ### 2.7 Stale frames, frame by frame
@@ -371,18 +470,18 @@ field build is the same script with no define. Neither is a runtime switch — t
 
 ```
 app build (500k bench)            exit 0
-FLASH: 47 616 B / 55 KB (84.55 %)     RAM: 17 432 B / 20 KB (85.12 %)
-merged image: lcdnode-full-v3.2.bin  55 808 B
+FLASH: 47 656 B / 55 KB (84.62 %)     RAM: 17 432 B / 20 KB (85.12 %)
+merged image: lcdnode-full-v3.2.bin  55 848 B
 SP=0x20005000  PC=0x08000559  -> inside the 8 KB bootloader: this is the flashable image
 staged: firmware_2/uploads/FLASH-ME-v3.2-bench-500k-full.bin
 ```
 
-Delta against the V3.0 Stage‑2/3 build (46 184 B / 17 416 B): **+1 432 B flash, +16 B RAM** for the seeded
+Delta against the V3.0 Stage‑2/3 build (46 184 B / 17 416 B): **+1 472 B flash, +16 B RAM** for the seeded
 discovery, the persisted generation with its ordering, the frame bindings, the network gates and the
-boot‑time self test. Of that, **+476 B** is the V3.2 ordering work (service function, check byte, half‑word
-order, the extra gates). Free: 8 704 B flash, 3 048 B RAM.
+boot‑time self test. Of that, **+516 B** is the ordering and record‑integrity work. Free: 8 664 B flash,
+3 048 B RAM.
 
-The default build (no define, 100 kbit/s field rate) links at **47 392 B / 17 432 B**, merged 55 584 B — same
+The default build (no define, 100 kbit/s field rate) links at **47 432 B / 17 432 B**, merged 55 624 B — same
 sources; the bench figure is larger because of the rate table. The bench image is the one staged in
 `firmware_2/uploads/`; the field image is the one that goes back on a node after commissioning. The V3.1
 bench image was removed from `uploads/` when V3.2 was staged: it carries the ack‑before‑write ordering and
