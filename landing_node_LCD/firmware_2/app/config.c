@@ -45,17 +45,29 @@ typedef union {
         uint32_t            : 14;
     } s;
     /* V3.1: the generation record - same page, same log, a third `valid` byte, so neither of the two
-       formats above is touched. An update must not cost the operator his settings or the glass its floor. */
+       formats above is touched. An update must not cost the operator his settings or the glass its floor.
+       V3.2 adds `chk`: a power cut in the middle of the two half-word programs used to leave a record whose
+       `valid` byte had already landed and whose upper half was still erased - i.e. a record that LOOKS valid
+       and carries a wrong generation. The check byte makes such a record rejectable, and it is written in
+       the UPPER half-word, which is programmed FIRST (see cfg_write_gen), so the record cannot become
+       recognisable before its data is complete. */
     struct {
         uint32_t valid      : 8;
         uint32_t gen        : 16;
-        uint32_t            : 8;
+        uint32_t chk        : 8;
     } g;
     uint32_t v;
 } CfgWord;
 
 #define CFG_VALID_SCENE     0x5B
 #define CFG_VALID_GEN       0x5C
+
+/* The check byte of a generation record: cheap, covers both bytes of the value, and folds in the record
+   marker so a word that is not a generation record cannot pass by accident. */
+static uint8_t gen_chk(uint16_t gen)
+{
+    return (uint8_t)(((uint8_t)(gen & 0xFFu)) ^ ((uint8_t)(gen >> 8)) ^ (uint8_t)CFG_VALID_GEN);
+}
 
 static uint8_t  s_sceneCode, s_sceneArrows, s_sceneOos;
 static uint8_t  s_sceneValid;                  /* a scene record was found at load / has been written   */
@@ -127,11 +139,16 @@ void CFG_Load(void)
             if (p[i].g.valid == CFG_VALID_GEN)
                 gr = p[i];
         }
-        if (gr.g.valid == CFG_VALID_GEN)
+        if (gr.g.valid == CFG_VALID_GEN &&
+            gr.g.gen != 0 &&
+            gr.g.chk == (uint32_t)gen_chk((uint16_t)gr.g.gen))
         {
             s_otaGen      = (uint16_t)gr.g.gen;
             s_otaGenValid = 1;
         }
+        /* A record that fails the check is IGNORED, not repaired: the previous good record (if any) still
+           stands, which is the conservative direction - the window can only ever be older than the truth,
+           never newer, so no replay becomes possible. A torn write is not a generation. */
     }
 
     if (best.f.valid != CFG_VALID)
@@ -222,14 +239,51 @@ static CfgWord scene_record(void)
     return w;
 }
 
-static CfgWord gen_record(void)
+static CfgWord gen_record(uint16_t gen)
 {
     CfgWord w;
 
     w.v = 0;
     w.g.valid = CFG_VALID_GEN;
-    w.g.gen   = (uint32_t)(s_otaGen & 0xFFFFu);
+    w.g.gen   = (uint32_t)(gen & 0xFFFFu);
+    w.g.chk   = (uint32_t)gen_chk(gen);
     return w;
+}
+
+/* V3.2: write the generation record UPPER HALF-WORD FIRST.
+ *
+ * A generation record becomes recognisable through its `valid` byte, and `valid` lives in the LOW half-word.
+ * Programming low-then-high (what cfg_program does, and what the settings record wants) means a power cut
+ * between the two leaves `valid` = 0x5C already programmed with the upper half still erased: a record that
+ * loads as a generation of 0xFFxx . Writing the upper half first removes that window entirely -
+ *
+ *      cut before the high half        -> the word is still erased, nothing is recognised
+ *      cut between high and low        -> `valid` is still 0xFF, nothing is recognised
+ *      both halves written             -> complete record, and cfg_program() verifies it by read-back
+ *
+ * The check byte is the second line of defence, for a programming glitch rather than a power cut. */
+static int cfg_write_gen(int slot, uint32_t v)
+{
+    uint32_t addr = CFG_BASE + (uint32_t)slot * 4UL;
+    int rc;
+
+    __disable_irq();
+    IWDG->KR = 0xAAAA;
+    FLASH->KEYR = 0x45670123UL;
+    FLASH->KEYR = 0xCDEF89ABUL;
+
+    FLASH->CR |= FLASH_CR_PG;
+    *(volatile uint16_t *)(addr + 2) = (uint16_t)(v >> 16);
+    while (FLASH->SR & FLASH_SR_BSY) { }
+    *(volatile uint16_t *)addr       = (uint16_t)(v & 0xFFFF);
+    while (FLASH->SR & FLASH_SR_BSY) { }
+    FLASH->CR &= ~FLASH_CR_PG;
+
+    rc = (*(volatile uint32_t *)addr == v) ? 0 : -1;   /* read-back is the verification */
+
+    FLASH->CR |= FLASH_CR_LOCK;
+    __enable_irq();
+    return rc;
 }
 
 static int scene_write_next(void)
@@ -238,10 +292,10 @@ static int scene_write_next(void)
     return (slot < 0) ? -1 : cfg_write_new(slot, scene_record().v);
 }
 
-static int gen_write_next(void)
+static int gen_write_next(uint16_t gen)
 {
     int slot = cfg_free_slot();
-    return (slot < 0) ? -1 : cfg_write_new(slot, gen_record().v);
+    return (slot < 0) ? -1 : cfg_write_gen(slot, gen_record(gen).v);
 }
 
 int CFG_Save(void)
@@ -319,7 +373,7 @@ static int scene_append(void)
     {
         if (CFG_Save() != 0)                 /* erases the page and writes the settings record back */
             return -1;
-        if (s_otaGenValid && gen_write_next() != 0)
+        if (s_otaGenValid && gen_write_next(s_otaGen) != 0)
             return -1;
         if (cfg_free_slot() < 0)
             return -1;
@@ -367,17 +421,21 @@ uint16_t CFG_GenGet(void)
     return s_otaGenValid ? s_otaGen : 0;
 }
 
+/* V3.2: the RAM copy is only advanced AFTER the record is on the page and has read back correctly. That is
+ * what lets PROTO_ServiceSession() promise "a session is open only if its generation is persisted": if this
+ * returns -1, nothing in this function has changed, so the accepted window still holds the PREVIOUS value and
+ * a retry with the same generation is still a legitimate advance. */
 int CFG_SetGen(uint16_t gen)
 {
+    int slot;
+
     if (gen == 0)
         return -1;                            /* 0 = "never targeted", never a record                */
     if (s_otaGenValid && s_otaGen == gen)
         return 0;                             /* already the newest: do not wear the page for it     */
 
-    s_otaGen      = gen;
-    s_otaGenValid = 1;
-
-    if (cfg_free_slot() < 0)
+    slot = cfg_free_slot();
+    if (slot < 0)
     {
         /* The page is full: CFG_Save() erases it and writes the settings record back, which also takes
            the scene record - put it back, or the node returns on its default screen after the next
@@ -389,7 +447,13 @@ int CFG_SetGen(uint16_t gen)
         if (cfg_free_slot() < 0)
             return -1;
     }
-    return gen_write_next();
+
+    if (gen_write_next(gen) != 0)
+        return -1;                            /* RAM untouched: the old window still stands          */
+
+    s_otaGen      = gen;
+    s_otaGenValid = 1;
+    return 0;
 }
 
 

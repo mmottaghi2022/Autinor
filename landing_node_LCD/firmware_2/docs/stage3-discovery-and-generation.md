@@ -1,17 +1,26 @@
-# Stage 3 review changes — discovery collisions and generation handling (V3.1)
+# Stage 3 review changes — discovery collisions and generation handling (V3.1 → V3.2)
 
-Two protocol defects were named in the Stage‑2/3 review and are fixed here, before the stage is committed:
+Two protocol defects were named in the Stage‑2/3 review and are fixed here:
 
 1. **discovery slots collided** — eight slots for every unassigned board, and the slot never moved;
 2. **the generation window was 8 bits and lived in RAM** — so a reboot reopened any old transaction.
+
+A second review round then found the **ordering** defect and the atomicity question, both fixed in V3.2:
+
+3. **the session was acknowledged before its generation was persisted** (§2.4) — the ACCEPT now comes after
+   the write, and a failed write refuses the session;
+4. **a torn generation record could load as a wrong value** (§2.5) — the record is now written upper
+   half‑word first and carries a check byte;
+5. the 16‑bit comparison is **plain unsigned arithmetic** instead of an implementation‑defined signed cast
+   (§2.1), and **every** path that can create a session re‑checks the programming network (§3).
 
 Nothing else moved: the six‑byte DATA payload, the sequence numbering, the bounded windows, `OP_PROGRESS`
 and the V2.56 gap gate are untouched, and `firmware/` (V2.56, the shipping line) is unchanged. Stage 5/6 —
 the NAND staging writer and bootloader application programming — remain gated and are **not** in this
 change.
 
-Version: **V3.1** (`APP_VERSION_MINOR` 0 → 1) so a board on the bench cannot be confused with the V3.0
-build that had both defects.
+Version: **V3.2** (`APP_VERSION_MINOR` 1 → 2). V3.1 was the discovery/generation redesign; V3.2 is the
+ordering and portability correction, so a board on the bench cannot be confused with either.
 
 ---
 
@@ -156,8 +165,14 @@ hash lives in one shared file instead of being copied into two scripts.
 ### 2.1 The rule, in one place (`app/gen.h`)
 
 ```c
-GEN_Newer(n, o)  ==  ((int16_t)(uint16_t)(n - o) > 0)
+d = (uint16_t)(n - o);              /* unsigned subtraction wraps by definition */
+GEN_Newer(n, o)  ==  (d != 0) && (d < 0x8000)
 ```
+
+V3.1 wrote this as the usual `(int16_t)(uint16_t)(n - o) > 0`. That is not portable: converting a value above
+32767 to `int16_t` is **implementation-defined** in C99/C11 (and may raise a signal). It happens to do the
+right thing on GCC/ARM, which is not a property to build a replay defence on — so V3.2 uses unsigned
+arithmetic only, with no cast whose result nobody is promised.
 
 | case | result | why |
 |---|---|---|
@@ -183,7 +198,7 @@ TARGET was already full: `d1..d4` tag, `d5` session id, `d6` generation, `d7` op
 d5 = session id (1..127) | op << 7        d6..d7 = generation, 16-bit little endian
 ```
 
-`op` only needs one bit, session ids only need seven (0 is reserved to mean "not supplied" — see 2.4), and
+`op` only needs one bit, session ids only need seven (0 is reserved to mean "not supplied" — see 2.7), and
 the generation doubles in width. **The six‑byte DATA payload is untouched**, which is the constraint the
 whole transfer depends on.
 
@@ -199,16 +214,106 @@ Now:
 - the generation is **persisted** in the settings page as a third record type (`CFG_VALID_GEN 0x5C`, its own
   `valid` byte, so neither the settings nor the scene format changed);
 - `PROTO_Init()` loads it with `CFG_GenGet()` before the first frame is parsed;
-- it is written once per **confirmed** session (not per TARGET, not per frame) by `main.c` through
-  `PROTO_TakeGenSave()`, and only when no transfer is open — a flash page program blocks for milliseconds
-  and may sit in the path that accepts the next frame. Same rule as the post‑commit reload;
-- if the board loses power before the write lands, the RAM window still protects that power cycle and the
-  next TARGET (always newer) re‑opens it. The window never jumps backwards.
+- **and the ordering (V3.2): a session is not acknowledged until that record is on the page.**
 
-Wear: one 32‑bit record per transfer in a 256‑record log that is erased only when it fills — the same model
-as the scene record in production since V2.6, and this one is written far less often.
+### 2.4 The ordering: no ACCEPT before the write
 
-### 2.4 Stale frames, frame by frame
+V3.1 acknowledged the session in the frame handler and wrote the generation later from the main loop. Between
+those two moments the host had been told "session open" while the board still remembered the *old* window — so
+a power cut there produced the worst possible pair: a host convinced it had a session, and a board that would
+refuse the same generation after the reboot.
+
+V3.2 makes the session a three‑state machine and moves the acknowledgement behind the write:
+
+```
+UID halves match  ->  state = SES_PENDING       no answer is sent at all
+main loop         ->  PROTO_ServiceSession()
+                        CFG_SetGen(gen)  ... programs the record and reads it back
+                        ok    -> window advances, state = SES_OPEN, answer SES_ACCEPT
+                        fail  -> session dropped, window untouched, answer SES_GEN_FAIL (6)
+                        late  -> dropped silently before the write starts
+```
+
+Consequences, each of which is the point of the change:
+
+| event | before (V3.1) | now (V3.2) |
+|---|---|---|
+| power cut after UID confirm, before the write | host had an ACCEPT, board had the old window | **no ACCEPT was ever sent**; after the reboot the old window still refuses that generation |
+| settings write fails | session open, generation not remembered | session refused with `SES_GEN_FAIL`, window untouched, a retry with the same generation still works |
+| `BEGIN` arrives in the gap | accepted | **NAK 10**: `session_alive()` is only true in `SES_OPEN` |
+| the gap itself | milliseconds, invisible | visible, and testable: `lcd-can-ident.js --session --no-wait` fires `BEGIN` the instant the UID halves go out and requires NAK 10, then the ACCEPT |
+
+Why not write the flash inside the frame handler, which would close the gap entirely: a settings append
+programs flash and, when the log fills, erases a 1 KB page — tens of milliseconds in which the CAN queue (8
+frames) would overflow. That is the rule this line of firmware learned three times over (`docs/lcd-node-can-upload-diagnosis.md`):
+nothing that blocks may sit between a received frame and its answer. So the gap exists, and the protocol is
+built to make it harmless instead of pretending it is not there. A host must wait for `SES_ACCEPT`; the tool
+does, and retries once before complaining.
+
+One consequence worth stating: while the panel menu is open, the main loop is inside `MENU_Run()` (which does
+call `PROTO_PollCan()`, so frames are still answered), and `PROTO_ServiceSession()` is not reached until the
+menu exits. A confirm that arrives during a menu visit therefore sits in `SES_PENDING` and, if the menu lasts
+longer than the 5 s window, times out **without any answer** — the host sees no ACCEPT and retries. That is
+the intended failure direction: a host that has not been told "open" has no session, and nothing was written.
+It costs a retry, exactly as if the TARGET had been lost, and it cannot corrupt anything. Nobody commissions
+a node while standing at its panel, but the behaviour is written down rather than discovered.
+
+### 2.5 A torn write is not a generation
+
+The settings page is an append‑only log of 32‑bit words. "Atomic" needs saying precisely, because the
+mechanism has a real window:
+
+- a word is programmed as **two half‑words**, and before V3.2 they went low‑first;
+- `valid` sits in the **low** half‑word;
+- so a power cut between them left `valid = 0x5C` already programmed and the upper half still erased — a
+  record that loads as a *plausible but wrong* generation (`0xFFxx`).
+
+V3.2 closes it twice:
+
+1. **the generation record is written upper half‑word first** (`cfg_write_gen`), so the record only becomes
+   recognisable when its data is already in place:
+
+   | cut point | what the loader sees |
+   |---|---|
+   | before the high half‑word | word still erased — nothing recognised |
+   | between the halves | `valid` still `0xFF` — nothing recognised |
+   | after both | complete record, verified by read‑back |
+
+2. **a check byte** (`chk = gen_lo ^ gen_hi ^ 0x5C`) is part of the record and is validated on load. A record
+   that fails is *ignored*, never repaired: the previous good record still stands, so the window can only ever
+   be **older** than the truth, never newer — the conservative direction, since an older window refuses more
+   rather than less.
+
+`CFG_SetGen()` also only advances its RAM copy **after** the record has read back correctly, which is what lets
+the service function promise anything at all.
+
+### 2.6 Flash wear under repeated commissioning
+
+The page is 1 KB = **256 records**; the log is erased and rewritten only when it fills, and that rewrite puts
+back the settings, the floor (scene) and the generation records. One confirmed session appends **one word**.
+
+| writer | rate | words per page fill | page erases per… |
+|---|---|---|---|
+| generation | 1 per confirmed session | ~253 sessions (less the scene/settings words used) | 1 erase / ~250 sessions |
+| floor (scene) | ≤ 1 per 30 min while the floor changes | 2 words/hour | 1 erase / ~128 h |
+| settings | only when someone saves from the menu | — | negligible |
+
+With the STM32F103 datasheet minimum of **10 000 erase cycles per page** (typical parts do more, so these are
+lower bounds):
+
+- **generation**: 10 000 × 250 ≈ **2.5 million confirmed sessions** before the page is worn. At a punishing
+  120 sessions/day (24 nodes × 5 packs) that is ≈ 58 years; at 1 000 sessions/day ≈ 7 years.
+- **floor**: 10 000 × 128 h ≈ 146 years of continuous floor changes.
+
+Two things bound it further: a session needs a *successful 96‑bit UID confirm* (the host must know the board),
+and `CFG_SetGen()` skips the write when the value is unchanged, so a retried or replayed TARGET costs nothing.
+The pathological case is a host deliberately asking for a new generation as fast as the 5 s session timeout
+allows: that would wear the page in ≈ 29 days of non‑stop hammering. It is written down rather than guarded
+against, because a throttle would be a new failure mode in the commissioning path for a scenario that requires
+a host actively trying to destroy the flash.
+
+
+### 2.7 Stale frames, frame by frame
 
 | frame | spare byte? | binding in V3.1 |
 |---|---|---|
@@ -245,6 +350,18 @@ masters. This change adds the **logical** half, which was missing:
 - `tools/lcd-can-ident.js` prints which network it is on and reports `4 (wrong network - 100k field bus)`
   in words rather than as a bare number.
 
+**Every path that can bring a session into existence checks it** (V3.2 makes this explicit rather than
+implied). There are exactly three, and each one is gated:
+
+| step | where | gate |
+|---|---|---|
+| the skeleton (tag hit) | `OP_TARGET` | `session_net_ok()` — refuses at once, `SES_NET` |
+| the activation (96‑bit UID matched) | `OP_UID_LO/HI` | `session_net_ok()` **and** the `netAllow` recorded at TARGET — a link that has changed rate in between is caught too |
+| the session becoming open | `PROTO_ServiceSession()` | `netAllow` again, as the last gate before the state changes to `SES_OPEN` |
+
+`OP_UID_LO/HI` cannot create a session on their own: they need the `id` and the deadline that only a TARGET
+installs, so there is no second way in.
+
 The two images stay two images: the bench build is produced by adding `-Define CAN_RATE_KBPS=500`, and the
 field build is the same script with no define. Neither is a runtime switch — that is deliberate.
 
@@ -254,19 +371,22 @@ field build is the same script with no define. Neither is a runtime switch — t
 
 ```
 app build (500k bench)            exit 0
-FLASH: 47 140 B / 55 KB (83.70 %)     RAM: 17 432 B / 20 KB (85.12 %)
-merged image: lcdnode-full-v3.1.bin  55 332 B
+FLASH: 47 616 B / 55 KB (84.55 %)     RAM: 17 432 B / 20 KB (85.12 %)
+merged image: lcdnode-full-v3.2.bin  55 808 B
 SP=0x20005000  PC=0x08000559  -> inside the 8 KB bootloader: this is the flashable image
-staged: firmware_2/uploads/FLASH-ME-v3.1-bench-500k-full.bin
+staged: firmware_2/uploads/FLASH-ME-v3.2-bench-500k-full.bin
 ```
 
-Delta against the V3.0 Stage‑2/3 build (46 184 B / 17 416 B): **+956 B flash, +16 B RAM** for the seeded
-discovery, the 16‑bit persisted generation, the frame bindings and the boot‑time self test. Free: 9 180 B
-flash, 3 048 B RAM.
+Delta against the V3.0 Stage‑2/3 build (46 184 B / 17 416 B): **+1 432 B flash, +16 B RAM** for the seeded
+discovery, the persisted generation with its ordering, the frame bindings, the network gates and the
+boot‑time self test. Of that, **+476 B** is the V3.2 ordering work (service function, check byte, half‑word
+order, the extra gates). Free: 8 704 B flash, 3 048 B RAM.
 
-The default build (no define, 100 kbit/s field rate) links at 46 916 B / 17 432 B, merged 55 108 B — same
-sources, the bench figure is larger because of the rate table. The bench image is the one staged in
-`firmware_2/uploads/`; the field image is the one that goes back on a node after commissioning.
+The default build (no define, 100 kbit/s field rate) links at **47 392 B / 17 432 B**, merged 55 584 B — same
+sources; the bench figure is larger because of the rate table. The bench image is the one staged in
+`firmware_2/uploads/`; the field image is the one that goes back on a node after commissioning. The V3.1
+bench image was removed from `uploads/` when V3.2 was staged: it carries the ack‑before‑write ordering and
+must not be flashed by mistake.
 
 ---
 
@@ -275,15 +395,24 @@ sources, the bench figure is larger because of the rate table. The bench image i
 | test | status |
 |---|---|
 | discovery converges for 20 boards, incl. colliding pairs and a shared tag | **verified by simulation** — `tools/lcd-disc-sim.js`, 300 sweeps each, `complete 300/300`; V3.0 rule `0/300` |
-| the slot function (C ↔ host) | **model check built into the tool** (predicted slot vs answer arrival time); **the C side is confirmed on hardware** — see the acceptance step below |
-| generation truth table, all 65 535 stored values | **verified at boot on the target** — `PROTO_SelfTest()` runs exhaustively every boot and prints `gen: window 1..32767 ok, wrap ok, 0 and +32768 refused`; **the console line itself has not been read on a board yet** |
-| generation survives a reboot | code path verified (persisted record + load in `PROTO_Init`); **hardware‑pending** (power‑cycle + `--replay`) |
-| replayed TARGET / older generation refused | **hardware‑pending** — `lcd-can-ident.js --session --replay` |
-| stale END refused with NAK 11 | **hardware‑pending** — `lcd-can-ident.js --session --stale-end` |
-| broadcast BEGIN refused (NAK 10), session expiry | **hardware‑pending** — `--deselect`, `--session --expire` |
-| session refused on the 100 kbit/s field bus (SES_NET) | **hardware‑pending** — run the tool on the field build |
+| the slot function (C ↔ host) | **model check built into the tool** (predicted slot vs answer arrival time); **the C side is confirmed on hardware** — see the acceptance step below. **HARDWARE‑PENDING until run** |
+| generation truth table, all 65 535 stored values | **verified at boot on the target** — `PROTO_SelfTest()` runs exhaustively every boot and prints `gen: window 1..32767 ok, wrap ok, 0 and +32768 refused`; **the console line itself has not been read on a board yet → HARDWARE‑PENDING** |
+| generation survives a reboot | code path verified (persisted record + load in `PROTO_Init`); **HARDWARE‑PENDING** (power‑cycle + `--replay`) |
+| **no session before the generation is persisted** | code path reviewed; **HARDWARE‑PENDING** — `lcd-can-ident.js --session --no-wait` (BEGIN must get NAK 10, then the ACCEPT) |
+| **a failed settings write refuses the session** | code path verified (`SES_GEN_FAIL`, window untouched); **HARDWARE‑PENDING** — needs a board whose settings page is deliberately made unwritable, e.g. after a page erase fails |
+| **a torn generation record is not loaded** | argued from the half‑word order + check byte; **HARDWARE‑PENDING** — power‑cut during a session open, then reboot and read `--replay` |
+| replayed TARGET / older generation refused | **HARDWARE‑PENDING** — `lcd-can-ident.js --session --replay` |
+| stale END refused with NAK 11 | **HARDWARE‑PENDING** — `lcd-can-ident.js --session --stale-end` |
+| broadcast BEGIN refused (NAK 10), session expiry | **HARDWARE‑PENDING** — `--deselect`, `--session --expire` |
+| session refused on the 100 kbit/s field bus (SES_NET), all three gates | **HARDWARE‑PENDING** — run the tool on the field build; the console prints `target: refused, this is the 100k field bus` |
+| **multi‑node discovery on a real bench (2+ boards, one with a shared tag)** | **HARDWARE‑PENDING** — the simulation is not a bench; nothing about timing, arbitration or the dongle is proven by it |
 | graphics transfer byte‑identical to V2.56 | DATA path unchanged (source identical except the session hook) |
-| NODE ID page on the panel | **hardware‑pending** (unchanged from the Stage‑2 report) |
+| NODE ID page on the panel | **HARDWARE‑PENDING** (unchanged from the Stage‑2 report) |
+
+Nothing in this table that says *hardware‑pending* may be quoted as verified until the command beside it has
+been run and its output is in the log. That includes the discovery timing cross‑check and every multi‑node
+test: they are the ones most likely to surprise us, because the simulator models the bus as "collision = both
+lost" and a real transceiver may do something else.
 
 ### Acceptance step for the slot model (needs the board, one minute)
 

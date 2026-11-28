@@ -1,4 +1,4 @@
-# firmware_2 — the type-2 line, version **V3.1**
+# firmware_2 — the type-2 line, version **V3.2**
 
 This tree is the next generation of the landing-node firmware. It was created from the working **V2.56**
 sources in `../firmware/` so that the field line stays exactly as it is while the commissioning work happens
@@ -6,11 +6,11 @@ here. **`firmware/` is the shipping line. `firmware_2/` is the development line.
 
 ```
 firmware/     V2.56  field + bench, graphics upload over CAN proven, 22-object pack in NAND
-firmware_2/   V3.1   same graphics protocol byte for byte + UID identity, seeded discovery,
-                     96-bit targeting with persisted generations
+firmware_2/   V3.2   same graphics protocol byte for byte + UID identity, seeded discovery,
+                     96-bit targeting with a generation that is persisted before it is acknowledged
 ```
 
-## What V3.1 adds (and what it deliberately does not)
+## What V3.2 adds (and what it deliberately does not)
 
 | | |
 |---|---|
@@ -18,8 +18,9 @@ firmware_2/   V3.1   same graphics protocol byte for byte + UID identity, seeded
 | console | one boot line `id: uid=AABBCCDDEEFF001122334455` and one `gen: window 1..32767 ok …` |
 | audit fixes | `boot/flashmap.h`: config page `0x0800FC00` (was `0x0801F000`, past the end of 64 KB flash) and `APP_MAX_SIZE` 55 KB (was 47 KB) |
 | discovery | host-seeded rounds, `slot = disc_slot(uid, seed, round) & 15` × 40 ms; answers are marked as answers (`d1`) — see `docs/stage3-discovery-and-generation.md` |
-| targeting | 96-bit confirmation before any upload; **generation** 16-bit, modular compare, persisted so a reboot cannot reopen an old transaction |
-| field/programming split | a session opens only on the programming link: a TARGET at 100 kbit/s on the iCan bus is refused (`SES_NET`) |
+| targeting | 96-bit confirmation before any upload; **generation** 16-bit, unsigned modular compare, persisted so a reboot cannot reopen an old transaction |
+| **ordering** | a session is **not acknowledged until its generation is on the settings page and read back**; a failed write refuses the session (`SES_GEN_FAIL`); a torn record is not recognised as a generation |
+| field/programming split | a session opens only on the programming link — checked at TARGET, at the 96-bit confirm and again at activation; a TARGET at 100 kbit/s on the iCan bus is refused (`SES_NET`) |
 | graphics protocol | **unchanged** — `0x2A0`/`0x2A1`, PING/BEGIN/DATA/END/APPLY/READ/ABORT/BEGIN2/PROGRESS/ARM; the six-byte DATA payload is untouched |
 | runtime iCan bus | **unchanged** — 100 kbit/s, `0x040+floor` |
 | not yet | firmware update over CAN (NAND staging + bootloader programming). Designed in `docs/`, **gated** on the bootloader NAND self-test, not implemented |
@@ -59,18 +60,18 @@ tree for a manual check:
 powershell -ExecutionPolicy Bypass -File firmware_2\link-cmsis.ps1 -Check
 ```
 
-## Measured (V3.1, bench 500 kbit/s build)
+## Measured (V3.2, bench 500 kbit/s build)
 
 | | used | region | headroom |
 |---|---|---|---|
-| app FLASH | 47 140 B | 55 KB | 9 180 B |
+| app FLASH | 47 616 B | 55 KB | 8 704 B |
 | app RAM | 17 432 B | 20 KB | 3 048 B |
 | bootloader FLASH | 1 716 B (`boot/out/boot.bin`, the production bootloader) | 8 KB | 6 476 B |
-| merged image | 55 332 B (= 8 192 boot region + 47 140 app) | — | — |
+| merged image | 55 808 B (= 8 192 boot region + 47 616 app) | — | — |
 
-Against V2.56 (44 804 B flash / 17 376 B RAM) that is **+2 336 B flash, +56 B RAM** for identity, seeded
-discovery, sessions, the generation record and the reserved-block audit. SP=0x20005000, reset PC=0x08000559 —
-inside the bootloader, so the merged file is the one to flash.
+Against V2.56 (44 804 B flash / 17 376 B RAM) that is **+2 812 B flash, +56 B RAM** for identity, seeded
+discovery, sessions, the persisted generation with its write ordering, and the reserved-block audit.
+SP=0x20005000, reset PC=0x08000559 — inside the bootloader, so the merged file is the one to flash.
 
 The bootloader self-test variant (`boot_nand.c` + `STAGE1_NAND_SELFTEST`) is a **separate** build and is not
 the 1 716 B artefact above; it is hardware-pending (see `docs/stage1-nand-feasibility.md`).

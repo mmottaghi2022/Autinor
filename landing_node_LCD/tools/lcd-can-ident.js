@@ -8,6 +8,8 @@
  *      node tools/lcd-can-ident.js --session --tag 1A2B3C4D     target one board (tag -> uid -> confirm)
  *      node tools/lcd-can-ident.js --session --replay           ...then prove a replayed TARGET is refused
  *      node tools/lcd-can-ident.js --session --stale-end        ...then prove a stale END is refused
+ *      node tools/lcd-can-ident.js --session --no-wait          ...and prove a session is NOT usable before
+ *                                                              its generation has been persisted
  *      node tools/lcd-can-ident.js --session --expire           ...then prove the 5 s timeout
  *
  *  NOTHING HERE UPLOADS GRAPHICS. This is the addressing and replay test; it must pass before a transfer
@@ -33,7 +35,7 @@ const H = require('./lcd-disc-hash.js');
 const args = process.argv.slice(2);
 const opt = {
   host: '', port: 8090, kbps: 500, tag: null, gen: null, sid: null, op: 1,
-  session: false, deselect: false, expire: false, replay: false, staleEnd: false,
+  session: false, deselect: false, expire: false, replay: false, staleEnd: false, noWait: false,
   rounds: 12, mask: false, quiet: false,
 };
 for (let i = 0; i < args.length; i++) {
@@ -44,13 +46,14 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--tag') opt.tag = parseInt(args[++i], 16) >>> 0;
   else if (a === '--gen') opt.gen = parseInt(args[++i], 10) & 0xFFFF;
   else if (a === '--sid') opt.sid = parseInt(args[++i], 10) & 0x7F;
-  else if (a === '--op') opt.op = parseInt(args[++i], 10) & 1;
+  else if (a === '--op') opt.op = parseInt(args[++i], 1) & 1;
   else if (a === '--rounds') opt.rounds = parseInt(args[++i], 10);
   else if (a === '--session') opt.session = true;
   else if (a === '--deselect') opt.deselect = true;
   else if (a === '--expire') opt.expire = true;
   else if (a === '--replay') opt.replay = true;
   else if (a === '--stale-end') opt.staleEnd = true;
+  else if (a === '--no-wait') opt.noWait = true;
   else if (a === '--mask') opt.mask = true;
   else if (a === '--quiet') opt.quiet = true;
 }
@@ -203,19 +206,27 @@ async function targetSent(uid12, sid, gen, op) {
   return a.length ? a[a.length - 1].bytes[1] : null;
 }
 
-async function uidConfirm(uid12, sid) {
-  const t0 = Date.now();
+/* Send the two UID halves. THE ACCEPT DOES NOT COME FROM THESE FRAMES: since V3.2 the node answers SES_ACCEPT
+   only after it has written the generation to its settings page and read it back. So the answer is a little
+   later than V3.1 made it look, and a quiet window is retried once instead of being called a failure. */
+async function uidConfirmSend(uid12, sid) {
   frames.length = 0;
+  const t0 = Date.now();
   send(0x2A0, [0x0C, uid12[0], uid12[1], uid12[2], uid12[3], uid12[4], uid12[5], sid]);
-  await sleep(120);
+  await sleep(60);
   send(0x2A0, [0x0D, uid12[6], uid12[7], uid12[8], uid12[9], uid12[10], uid12[11], sid]);
-  await sleep(400);
+  return t0;
+}
+
+async function waitSessionAccept(t0, ms) {
+  await sleep(ms);
   const a = since(t0).filter(f => f.id === 0x2A1 && f.bytes[0] === 0x8B);
   return a.length ? a[a.length - 1].bytes[1] : null;
 }
 
 const SES = { 0: 'accepted', 1: 'uid halves wanted', 2: 'uid mismatch', 3: 'stale generation',
-              4: 'wrong network - 100k field bus', 5: 'bad session id' };
+              4: 'wrong network - 100k field bus', 5: 'bad session id',
+              6: 'generation could NOT be persisted - session refused' };
 const sesName = d => (d === null ? 'no answer' : `${d} (${SES[d] || '?'})`);
 
 async function beginBroadcast() {
@@ -281,9 +292,37 @@ async function endWithSid(sid) {
               dTag === 4 ? 'the board is on the 100 kbit/s field bus: sessions are refused there by design'
                          : 'expected 1 (uid halves wanted)');
 
-      const dUid = await uidConfirm(pick.uid12, sid);
-      say(`    uid confirm: ${sesName(dUid)}`);
-      verdict(dUid === 0, 'full 96-bit UID matched, session open', 'expected 0 (accepted)');
+      const tUid = await uidConfirmSend(pick.uid12, sid);
+      let dUid = null;
+
+      if (opt.noWait) {
+        /* THE ORDERING PROBE. BEGIN is sent the instant the UID halves go out, i.e. before the node can have
+           written anything. It must be refused with NAK 10, and the ACCEPT must arrive afterwards. Run this
+           to see the promise "no session before persistence" hold on the wire rather than in a comment. */
+        say('');
+        say('--- 3b. ordering probe: BEGIN fired immediately after the UID halves ---');
+        const tBegin = Date.now();
+        send(0x2A0, [0x02, 1, 0x20, 0x00, 0x11, 0x22, 0x33, 0x44]);
+        await sleep(1000);
+        const nak = since(tBegin).filter(f => f.id === 0x2A1 && f.bytes[0] === 1);
+        dUid = await waitSessionAccept(tUid, 1);
+        say(`    BEGIN answer: ${nak.length ? `status 1 detail ${nak[0].bytes[1]}` : 'silent'}`);
+        say(`    UID confirm answer: ${sesName(dUid)}`);
+        verdict(nak.some(f => f.bytes[1] === 10),
+                'BEGIN refused with NAK 10 - the session did not exist before its generation was persisted',
+                'expected NAK 10 here: a session that answers before the write is the defect this test looks for');
+        verdict(dUid === 0, 'the session opened afterwards (ACCEPT came after the write)',
+                'expected 0 (accepted) once the generation is on the settings page');
+      } else {
+        dUid = await waitSessionAccept(tUid, 900);
+        if (dUid === null) dUid = await waitSessionAccept(tUid, 900);   /* one retry, see above */
+        say(`    uid confirm: ${sesName(dUid)}`);
+        verdict(dUid === 0, 'full 96-bit UID matched and the generation was persisted: session open',
+                dUid === 6 ? 'the node could NOT persist the generation, so it refused the session (correct answer, ' +
+                             'but the settings page needs looking at)'
+                           : 'expected 0 (accepted) - if this is "no answer", the write may be slow or failing');
+      }
+
 
       if (opt.replay) {
         say('');

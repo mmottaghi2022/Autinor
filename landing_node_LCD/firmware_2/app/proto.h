@@ -37,6 +37,7 @@
 #define SES_STALE_GEN   3           /* generation not newer (or ambiguous): a replay of an earlier transfer*/
 #define SES_NET         4           /* V3.1: sessions exist only on the programming bus, not at 100 kbit/s*/
 #define SES_BAD_ID      5           /* V3.1: session id 0 is reserved (it means "not supplied")           */
+#define SES_GEN_FAIL    6           /* V3.2: the generation could NOT be persisted - the session is refused */
 
 /* NAK details added in V3.0 */
 #define NAK_NO_SESSION  10          /* BEGIN without a confirmed session - the node is not selected      */
@@ -91,11 +92,20 @@ void        PROTO_PollCan(void);
 uint16_t    PROTO_CanAge(void);
 uint8_t     PROTO_IsBusy(void);
 uint8_t     PROTO_TakeReload(void);   /* V2.52: consume the post-commit reload flag */
-/* V3.1: the generation of the session that was just confirmed, once. main.c persists it in the settings
-   page when the bus is quiet, so that a REBOOT cannot reopen an old transaction (docs/... §4.3).
-   Returns 0 when there is nothing to save. Never called from the frame path: a flash page program blocks
-   for milliseconds and would cost the frames behind it. */
-uint16_t    PROTO_TakeGenSave(void);
+/* V3.2: complete a session whose generation is still waiting to be PERSISTED. Call from the main loop on
+ * every pass.
+ *
+ * The ordering is the whole point. A session is NOT open when the 96-bit UID matches; it is open when this
+ * function has written the generation to the settings page, read it back and sent the ACCEPT answer. So
+ *   - a power cut between the UID confirm and the write leaves NO acknowledged session: the host never saw
+ *     an ACCEPT, and on the next boot the old window still stands, so the same transaction cannot be
+ *     replayed with the same generation;
+ *   - a write that fails refuses the session (SES_GEN_FAIL) and leaves the accepted window untouched, so
+ *     the host's retry with the same generation still works.
+ * It lives here rather than in the frame handler because it programs flash (about a millisecond, or a page
+ * erase when the log fills): nothing that blocks may sit between a received frame and its answer.
+ * See docs/stage3-discovery-and-generation.md §2.4. */
+void        PROTO_ServiceSession(void);
 /* V3.1: exhaustive check of the generation window (gen.h) over every stored value. Costs ~20 ms at boot
    and prints one console line. The comparison decides whether a replayed TARGET is refused, so it is
    tested on the target rather than argued about in a comment. Returns 0 when every case holds. */

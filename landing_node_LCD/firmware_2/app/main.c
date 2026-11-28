@@ -571,16 +571,11 @@ int main(void)
             uint8_t uploading = (uint8_t)(PROTO_IsBusy() ||
                                 (uint32_t)(msTimer - g_lastCommitMs) <= 3000U);
 
-            /* V3.1: persist the generation of the session that was just confirmed. Same rule as the reload
-               below and for the same reason: a settings-page append programs flash and can erase the page
-               (tens of milliseconds), so it must never sit in the path that accepts the next frame. 0 means
-               there is nothing to save. Until it lands, the RAM window already protects this power cycle. */
-            if (!uploading)
-            {
-                uint16_t gen = PROTO_TakeGenSave();
-                if (gen)
-                    (void)CFG_SetGen(gen);
-            }
+            /* V3.2: finish a session whose generation is not persisted yet. Called unconditionally: a session
+               pending persistence cannot coexist with a transfer (BEGIN is refused while it is pending), and
+               the write must happen even while the panel is busy. The ACCEPT the host is waiting for is sent
+               from inside this call, AFTER the write - see PROTO_ServiceSession(). */
+            PROTO_ServiceSession();
 
             /* V2.52: the post-commit reload, moved here from OP_END. FONT_Load/LAYOUT_LoadAll read the newly
                committed objects back out of NAND; doing that inside the END handler meant the next object's

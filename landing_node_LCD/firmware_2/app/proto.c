@@ -53,8 +53,15 @@ static uint8_t  s_gapGate;          /* V2.56: set once this transfer's sender ha
    ------------------------------------------------------------------------------------------------ */
 #define SESSION_MS      5000u       /* a session dies after 5 s without a valid in-session frame */
 
+/* V3.2: a session has three states, not a boolean, because "the UID matched" and "the session is open" are
+ * different facts and the gap between them is a flash write. See PROTO_ServiceSession(). */
+#define SES_NONE        0u          /* no session, or only the TARGET skeleton                        */
+#define SES_PENDING     1u          /* UID matched: the generation is NOT persisted yet, NOT open      */
+#define SES_OPEN        2u          /* generation persisted and verified, ACCEPT sent: uploads allowed */
+
 typedef struct {
-    uint8_t  open;                  /* 1 = UID confirmed, upload commands are accepted                */
+    uint8_t  state;                 /* SES_NONE / SES_PENDING / SES_OPEN                              */
+    uint8_t  netAllow;              /* V3.2: the link this session was opened on may carry sessions    */
     uint8_t  id;                    /* host-chosen session id (transport only, never an identity)     */
     uint16_t gen;                   /* V3.1: 16-bit now - the host walks it forward, one transfer at a
                                      *       time. Persisted in the settings page (config.c), because a
@@ -66,8 +73,7 @@ typedef struct {
 } Session;
 
 static Session  s_ses;
-static uint16_t s_lastGen;          /* highest generation accepted, loaded from the settings page     */
-static uint16_t s_genSave;          /* set on confirm, consumed by main.c -> CFG_SetGen()             */
+static uint16_t s_lastGen;          /* highest generation accepted AND persisted                     */
 static uint8_t  s_srcCan;           /* the frame being handled came off the bus, not the UART/USB     */
 
 /* ---- V3.1 discovery round state --------------------------------------------------------------
@@ -109,10 +115,21 @@ static uint8_t disc_slot(uint16_t seed, uint8_t round)
     return (uint8_t)(h & (uint32_t)(DISC_SLOTS - 1));
 }
 
+/* V3.2: may a session be opened on the link this frame arrived on?
+ *
+ * The programming network is the dedicated 500 kbit/s link; the 100 kbit/s iCan bus is the running lift and
+ * must never accept one. Frames from the UART/Mini-USB carriers are programming links whatever rate the
+ * board was built for, so they are allowed. This predicate is used at EVERY point where a session can come
+ * into existence - TARGET (skeleton) and the 96-bit confirm (activation) - so no path escapes it. */
+static uint8_t session_net_ok(void)
+{
+    return (uint8_t)(!s_srcCan || ICAN_Rate() != 100);
+}
+
 static uint8_t session_alive(void)
 {
-    if (!s_ses.open) return 0;
-    if ((int16_t)(msTimer - s_ses.deadline) > 0) { s_ses.open = 0; return 0; }
+    if (s_ses.state != SES_OPEN) return 0;                 /* pending is NOT alive: nothing may start */
+    if ((int16_t)(msTimer - s_ses.deadline) > 0) { s_ses.state = SES_NONE; return 0; }
     return 1;
 }
 
@@ -123,10 +140,12 @@ static void session_touch(void)
 
 /* Drop the session completely. Used when the 96-bit confirm does not match: leaving a half-filled
    session behind kept its deadline alive, so a frame from the SAME stale transaction could arrive a
-   second later and ride on state it no longer owns. */
+   second later and ride on state it no longer owns. Also used when the generation cannot be persisted:
+   a node that cannot remember the transaction must not accept it. */
 static void session_drop(void)
 {
-    s_ses.open    = 0;
+    s_ses.state   = SES_NONE;
+    s_ses.netAllow = 0;
     s_ses.id      = 0;
     s_ses.uidHave = 0;
 }
@@ -350,7 +369,7 @@ static void handle_frame(const uint8_t *f)
            so "received" and "verified" are separate facts: this ack says received, OP_END's CRC says verified.
            NAND is never allowed to pace CAN - the only cost of acking early is that a length overflow is then
            reported at OP_END instead of here, and STORE_Data's overflow is deterministic from BEGIN's length. */
-        if (s_ses.open) session_touch();      /* V3.0: a running transfer keeps its session alive */
+        if (s_ses.state == SES_OPEN) session_touch();      /* V3.0: a running transfer keeps its session alive */
         s_seqExpect = (uint8_t)(s_seqExpect + 1);
         s_dataCount++;
         if (s_dataCount >= 16)
@@ -402,7 +421,7 @@ static void handle_frame(const uint8_t *f)
             ack(1, NAK_BAD_SESSION);
             break;
         }
-        if (s_ses.open) session_touch();
+        if (s_ses.state == SES_OPEN) session_touch();
         /* Big objects could not fit a CRC-32 into their BEGIN frame, so it arrives here: f[1..4] = CRC-32
            and f[5] = 1 when present. Hosts that declare the CRC in BEGIN send zeros here, which is why
            this is conditional rather than unconditional. */
@@ -552,11 +571,12 @@ static void handle_frame(const uint8_t *f)
             UART_Debug("target: pre-empted an abandoned transfer\r\n");
         }
 
-        s_ses.id      = sid;
-        s_ses.gen     = gen;
-        s_ses.op      = op;
-        s_ses.uidHave = 0;
-        s_ses.open    = 0;                              /* not open until the full UID matches */
+        s_ses.id       = sid;
+        s_ses.gen      = gen;
+        s_ses.op       = op;
+        s_ses.uidHave  = 0;
+        s_ses.state    = SES_NONE;                      /* not open until the full UID matches */
+        s_ses.netAllow = session_net_ok();              /* recorded now, re-checked at activation */
         session_touch();
         ack(STS_SESSION, SES_UID);                      /* tag hit: send me my full 96-bit UID */
 
@@ -570,7 +590,7 @@ static void handle_frame(const uint8_t *f)
         uint8_t i;
         uint8_t base = (uint8_t)((f[0] == OP_UID_LO) ? 0 : 6);
 
-        if (s_ses.open || f[7] != s_ses.id) return;     /* not this session, or already confirmed */
+        if (s_ses.state != SES_NONE || f[7] != s_ses.id) return;  /* not this session, or already confirmed */
         if ((int16_t)(msTimer - s_ses.deadline) > 0) return;
 
         for (i = 0; i < 6; i++) s_ses.uid[base + i] = f[1 + i];
@@ -578,18 +598,29 @@ static void handle_frame(const uint8_t *f)
 
         if (s_ses.uidHave == 3u)
         {
-            if (UID_Matches(s_ses.uid))
+            /* V3.2: EVERY path into a session passes the network gate. TARGET already refuses the field
+               bus, but a session becomes real here, so the check is repeated at the point of activation
+               (and again in PROTO_ServiceSession, which is what actually opens it). */
+            if (!session_net_ok() || !s_ses.netAllow)
             {
-                s_ses.open = 1;
-                s_lastGen  = s_ses.gen;
-                s_genSave  = s_ses.gen;                 /* main.c persists it: see PROTO_TakeGenSave */
+                session_drop();
+                ack(STS_SESSION, SES_NET);
+                UART_Debug("target: refused, this is the 100k field bus\r\n");
+            }
+            else if (UID_Matches(s_ses.uid))
+            {
+                /* V3.2: THE ORDERING THAT MATTERS. The UID matches, so the transaction may exist - but the
+                   session is NOT open and NO answer is sent yet. It becomes open only when its generation is
+                   on the settings page and read back: PROTO_ServiceSession() does that from the main loop and
+                   sends the ACCEPT. A power cut in between therefore leaves no acknowledged session, and on
+                   the next boot the OLD window still stands, so this generation cannot be replayed either. */
+                s_ses.state = SES_PENDING;
                 session_touch();
-                ack(STS_SESSION, SES_ACCEPT);           /* CONFIRMED: upload commands accepted now */
-                UART_Debug("target: session open (uid confirmed)\r\n");
+                UART_Debug("target: uid confirmed, waiting for the generation to persist\r\n");
             }
             else
             {
-                /* V3.1: drop it completely, not just `open`. A half-filled session whose deadline is
+                /* V3.1: drop it completely, not just the state. A half-filled session whose deadline is
                    still alive is state that a frame from the same stale transaction can arrive into. */
                 session_drop();
                 ack(STS_SESSION, SES_UID_BAD);          /* 96-bit mismatch: never accept on a tag alone */
@@ -944,7 +975,6 @@ void PROTO_Init(void)
        before it starts the protocol). */
     memset(&s_ses, 0, sizeof(s_ses));
     s_lastGen  = CFG_GenGet();
-    s_genSave  = 0;
     s_srcCan   = 0;
     s_discPart = 0xFF;
     s_discSeen = 0;
@@ -1469,11 +1499,60 @@ uint8_t PROTO_TakeReload(void)
  * frame and its answer or in the path that accepts the next one. main.c calls this only when no transfer
  * is open. If the node loses power before the write lands, the RAM value is lost and the host's next
  * TARGET (which is always newer) simply re-opens the window - the window never jumps backwards. */
-uint16_t PROTO_TakeGenSave(void)
+/* V3.2: open a pending session - but only after its generation is safely on the settings page.
+ *
+ * This is the ordering the review asked for, and it is deliberately NOT done in the frame handler: a settings
+ * append programs flash (a millisecond, up to a page erase when the log fills), and nothing that blocks may
+ * sit between a received frame and its answer. So the UID confirm only decides "this transaction may exist";
+ * the session becomes real HERE, and the ACCEPT the host waits for goes out AFTER the write:
+ *
+ *   write succeeds -> the accepted window advances, state = SES_OPEN, answer SES_ACCEPT
+ *   write fails    -> session dropped, window untouched, answer SES_GEN_FAIL (the host must treat that as
+ *                     "no session"; a retry with the same generation is still a valid advance)
+ *   power fails    -> no ACCEPT was ever sent, and the OLD window still stands after the reboot, so the
+ *                     transaction cannot be replayed either. That is the whole point of the ordering.
+ *   deadline first -> dropped silently: as if the confirm had never arrived
+ *
+ * Called from the main loop on every pass. No transfer can be in flight while a session is pending: BEGIN and
+ * BEGIN2 require session_alive(), which is false in SES_PENDING. */
+void PROTO_ServiceSession(void)
 {
-    uint16_t g = s_genSave;
-    s_genSave = 0;
-    return g;
+    uint16_t gen;
+
+    if (s_ses.state != SES_PENDING)
+        return;
+
+    if ((int16_t)(msTimer - s_ses.deadline) > 0)
+    {
+        session_drop();
+        UART_Debug("target: confirm timed out before persist - no session\r\n");
+        return;
+    }
+
+    /* The link was vetted when the frame arrived (s_srcCan is meaningless here, outside the RX path), and it
+       is vetted again at the confirm. This is the last gate before the session exists. */
+    if (!s_ses.netAllow)
+    {
+        session_drop();
+        ack(STS_SESSION, SES_NET);
+        return;
+    }
+
+    gen = s_ses.gen;
+
+    if (CFG_SetGen(gen) != 0)
+    {
+        session_drop();
+        ack(STS_SESSION, SES_GEN_FAIL);
+        UART_Debug("target: generation NOT persisted - session refused\r\n");
+        return;
+    }
+
+    s_lastGen   = gen;
+    s_ses.state = SES_OPEN;
+    session_touch();
+    ack(STS_SESSION, SES_ACCEPT);          /* the session exists NOW - and not a moment before */
+    UART_Debug("target: session open (uid confirmed, generation persisted)\r\n");
 }
 
 /* V3.1: exhaustive check of gen.h, run once at boot (main.c prints the result).

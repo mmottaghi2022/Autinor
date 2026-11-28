@@ -11,7 +11,28 @@
 
 // ------------------------------------------------------------- constants ---
 #define APP_VERSION_MAJOR   3
-#define APP_VERSION_MINOR   1           /* V3.1 - the two protocol defects the Stage-2/3 review found, fixed before
+#define APP_VERSION_MINOR   2           /* V3.2 - the generation-persistence ordering the Stage-2/3 review asked for.
+                                         *  A session is no longer acknowledged before its generation is safely in
+                                         *  the settings page:
+                                         *    - the 96-bit UID confirm only marks the session PENDING and sends NO
+                                         *      answer at all;
+                                         *    - PROTO_ServiceSession() writes the generation from the main loop,
+                                         *      verifies it by read-back, and only then opens the session and
+                                         *      answers SES_ACCEPT;
+                                         *    - a write that fails refuses the session (SES_GEN_FAIL) and leaves the
+                                         *      accepted window untouched, so a retry with the same generation
+                                         *      still works;
+                                         *    - a power cut in between leaves NO acknowledged session, and the old
+                                         *      window still stands after the reboot, so that generation cannot be
+                                         *      replayed either.
+                                         *  The generation record is written UPPER HALF-WORD FIRST and carries a
+                                         *  check byte: before, `valid` was in the first half-word, so a torn
+                                         *  write loaded as a plausible but wrong generation.
+                                         *  The 16-bit comparison is plain unsigned arithmetic (the signed cast
+                                         *  it replaced is implementation-defined), and every path that can
+                                         *  create a session re-checks that it is on the programming network.
+                                         *
+                                         * V3.1 - the two protocol defects the Stage-2/3 review found, fixed before
                                          *  the stage was committed. Nothing else moved.
                                          *
                                          *  1. DISCOVERY COLLISIONS. V3.0 gave every unassigned board eight slots
