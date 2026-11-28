@@ -7,6 +7,19 @@ tools/out/
 # Deliverable images: rebuilt by firmware/app/build.ps1 (the version in app.h names them).
 firmware/uploads/
 
+# ---- firmware_2 (the V3.x development line) ---------------------------------------------------------
+# Same rules as above. Its images are staged in firmware_2/uploads by hand, so they follow the same
+# "deliverable, not source" rule as firmware/uploads.
+firmware_2/app/out/
+firmware_2/boot/out/
+firmware_2/out/
+firmware_2/uploads/
+# vendor-cmsis is a JUNCTION into "5inch display ips\Display5inch-Firmware...\Libraries\CMSIS", which is
+# a vendor installation and stays out of the repository (see below). link-cmsis.ps1 recreates the link,
+# and both build scripts call it when the link is missing - so committing the ~150 files behind it would
+# duplicate a vendor tree for no reason.
+firmware_2/vendor-cmsis/
+
 # The vendor's 5" display package (datasheets, their firmware tree, PCB files). Same rule as the root
 # .gitignore: vendor installations stay out of the repository.
 5inch display ips/
