@@ -12,8 +12,15 @@
 #    can_ring_test.c       the real app/ican_ring.c, compiled on the host. No mocks, no hardware.
 #    proto_session_test.c  a model of the session servicing order (proto.c cannot be compiled on a host:
 #                          it pulls in app.h and the CMSIS headers).
-#    model\*.js            the same two policies in JavaScript, run when `node` is available. They are a
+#    session_expiry_test.c a model of the V3.6 expiry lifecycle: session_alive() is a pure predicate,
+#                          session_tick() is the only owner of the expiry, of the transfer abort and of
+#                          the ownership release. It also reproduces the V3.5 defect it fixes.
+#    model\*.js            the same policies in JavaScript, run when `node` is available. They are a
 #                          MIRROR for machines without a C compiler - the C is the authority.
+#
+#  No host C compiler? run-c-tests-qemu.ps1 builds the same C tests for the Cortex-M3 and runs them on
+#  QEMU, and model\expiry_model.js executes the lifecycle model here. Neither is used to claim that a
+#  test that was skipped has passed.
 #
 param(
     [string]$CC = ''
@@ -40,13 +47,15 @@ $ran    = 0
 
 if (-not $cc) {
     Write-Host 'SKIP: no host C compiler found (gcc, clang, tcc or cc).'
-    Write-Host '      The C tests were NOT run. Pass -CC <path> or install a compiler.'
+    Write-Host '      The C tests were NOT run. Pass -CC <path>, install a compiler, or run'
+    Write-Host '      tests\run-c-tests-qemu.ps1 (ARM toolchain + QEMU).'
 } else {
     Write-Host ('compiler: ' + $cc)
 
     $jobs = @(
         @{ name = 'can_ring_test';      src = @((Join-Path $here 'can_ring_test.c'), (Join-Path $app 'ican_ring.c')) },
-        @{ name = 'proto_session_test'; src = @((Join-Path $here 'proto_session_test.c')) }
+        @{ name = 'proto_session_test'; src = @((Join-Path $here 'proto_session_test.c')) },
+        @{ name = 'session_expiry_test'; src = @((Join-Path $here 'session_expiry_test.c')) }
     )
 
     foreach ($j in $jobs) {
@@ -70,7 +79,7 @@ if (-not $cc) {
 # --- the JavaScript mirrors, when node exists ---------------------------------
 $node = Get-Command node -ErrorAction SilentlyContinue
 if ($node) {
-    foreach ($f in @('ring_model.js','session_model.js')) {
+    foreach ($f in @('ring_model.js','session_model.js','expiry_model.js')) {
         $p = Join-Path $here ('model\' + $f)
         if (-not (Test-Path -LiteralPath $p)) { continue }
         Write-Host ('--- mirror ' + $f + ' ---')
@@ -83,5 +92,9 @@ if ($node) {
 Write-Host ''
 if ($failed) { Write-Host ('RESULT: ' + $failed + ' failure(s)'); exit 1 }
 if ($ran -eq 0) { Write-Host 'RESULT: nothing was run'; exit 2 }
+if (-not $cc) {
+    Write-Host ('RESULT: all ' + $ran + ' JavaScript mirror program(s) pass; the 3 C program(s) were NOT run (no host compiler)')
+    exit 0
+}
 Write-Host ('RESULT: all ' + $ran + ' test program(s) pass')
 exit 0
