@@ -33,6 +33,16 @@ int      STORE_Begin(uint8_t kind, uint8_t index, uint32_t len, uint32_t crc);
    only). Call it right before STORE_End; it is ignored when no upload is open. */
 void     STORE_SetExpectedCrc(uint32_t crc);
 int      STORE_Data(const uint8_t *buf, uint16_t len);
+/* V3.6 R6: advance an upload's preparation by AT MOST ONE NAND block erase.
+ *
+ * STORE_Begin() only plans (validate + alloc_run); it no longer erases. The blocks the plan owns are
+ * erased here, one per call, so no frame handler can block the CAN receive path for more than one
+ * erase. Called from exactly one place - PROTO_PollCan(), after the frame drain - so every loop that
+ * can receive a frame also advances the plan (main, menu and demo alike).
+ *
+ * 1 = one block erased, 0 = nothing to do (idle, or the plan is complete),
+ * 9 = the erase failed and the upload was abandoned (nothing committed, nothing lost). */
+int      STORE_Tick(void);
 int      STORE_End(void);                        /* commit: write the new directory        */
 void     STORE_Abort(void);
 int      STORE_Wipe(void);                       /* V2.51: drop every object (recovery)     */

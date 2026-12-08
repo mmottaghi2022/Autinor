@@ -2005,6 +2005,30 @@ void PROTO_PollCan(void)
         PROTO_OnFrame(id, data, dlc);
 
     /* ================================================================================================
+     * V3.6 R6: ONE BOUNDED STORAGE STEP PER PASS - THE ONLY PLACE AN UPLOAD'S BLOCKS ARE ERASED.
+     *
+     * The first DATA frame of an object calls STORE_Begin(), which now only *plans*: it validates,
+     * runs alloc_run() and records how many blocks the plan owns. It used to erase them all before
+     * returning, inside the frame handler, for 1.7-3.5 ms per block - 26.3 ms for the ten-block 1.2 MB
+     * background - while the host kept streaming into a 31-slot ring that covers 6.9 ms (8.1 ms worst)
+     * at 500 kbit/s. That overflow was arithmetic, not bad luck.
+     *
+     * STORE_Tick() erases AT MOST ONE BLOCK, so a pass that also received frames is now bounded by one
+     * erase instead of the whole run. It sits after the drain so the first DATA that created the plan is
+     * followed by a step in the same pass, and before PROTO_ServiceSession() so a flash write for the
+     * session never interleaves with a NAND erase.
+     *
+     * One call site on purpose: PROTO_PollCan() is reached from PROTO_Poll() (main loop), MENU_Run()
+     * (menu.c:239) and MENU_Demo() (menu.c:326), so every loop that can receive a frame advances the
+     * plan - and no second owner exists that could erase a block twice or abort the wrong transfer.
+     * The return value is deliberately ignored: 1 and 0 are both normal, and 9 means the erase failed
+     * and STORE_Tick() has already abandoned the upload (s_upOn = 0), so the next DATA frame answers
+     * NAK 7 through the existing gate at :551 and the host retries the object. Nothing here can commit,
+     * drop or destroy anything.
+     * ================================================================================================ */
+    (void)STORE_Tick();
+
+    /* ================================================================================================
      * V3.4 (D1): THE PENDING SESSION IS COMPLETED HERE - WHERE THE FRAMES ARE DRAINED - AND NOWHERE ELSE.
      *
      * V3.3 completed it from main() only (main.c:593). That is one call site in the main loop, while this

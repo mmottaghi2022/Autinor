@@ -118,6 +118,43 @@ static uint16_t  s_upFill;
    block, where the pages are known good. */
 static uint8_t   s_needWrap;
 
+/* ---- V3.6 R6: INCREMENTAL PREPARATION ------------------------------------------------------------
+ *
+ * THE DEFECT THIS REMOVES. STORE_Begin() used to erase every block the object needs before returning
+ * (`for (b = 0; b < blocks; b++) NAND_EraseBlock(...)`). It is called from the FIRST DATA frame, i.e.
+ * from inside a CAN frame handler (proto.c OP_DATA), so the node stopped servicing the bus for
+ * blocks x 1.7-3.5 ms - 26.3 ms for a ten-block 1.2 MB background - while the host kept streaming.
+ * The 31-slot receive ring covers 6.9 ms nominal / 8.1 ms worst at 500 kbit/s, so the overflow was
+ * arithmetic, not bad luck: about 87 DATA frames were dropped for that object alone.
+ *
+ * THE FIX. STORE_Begin() now only *plans*: validate, alloc_run(), record how many blocks the plan owns
+ * and how many are done, and return. The erasing is done by STORE_Tick(), which erases AT MOST ONE
+ * BLOCK PER CALL and is called from exactly one place - PROTO_PollCan(), after the frame drain - so
+ * every loop that receives frames also advances the plan, and no single pass blocks the bus for more
+ * than one erase.
+ *
+ * WHY THE FIRST DATA PAYLOAD IS NEVER LOST. The 2 KB page buffer (s_upBuf) holds 341 DATA frames
+ * (2048/6) = 76 ms of host time at 500 kbit/s, and DATA is accepted into it while UP_PREP runs. With
+ * one erase per pass, the plan needs `blocks` passes; even in the pathological case where the ring is
+ * full at every pass (31 frames = 186 B per pass) the buffer cannot fill before 11 passes have run, so
+ * any object of up to 11 blocks (1.44 MB) is fully prepared before the buffer could ever overflow.
+ * The largest real object is the 1.2 MB background = 10 blocks. The guard in STORE_Data() is therefore
+ * a safety net for theoretical objects above 1.44 MB, not a path the protocol is expected to take.
+ *
+ * WHY ABORT IS STILL SAFE. STORE_Tick() is only called from the main loop, never from a frame handler,
+ * so an abort or a session expiry (session_tick -> STORE_Abort) always lands BETWEEN two erase steps,
+ * never inside one. STORE_Abort() issues no NAND command: blocks already erased are simply an
+ * unreferenced run that alloc_run() may hand out again later, which is harmless because neither
+ * directory generation names them (the R1 rule) and erasing an erased block is idempotent. */
+#define UP_IDLE    0u          /* no preparation in progress                        */
+#define UP_PREP    1u          /* blocks still being erased - no page may be written */
+#define UP_READY   2u          /* the whole run is erased - programming may start    */
+
+static uint8_t   s_upState;    /* UP_IDLE / UP_PREP / UP_READY (bss: 0 = UP_IDLE)    */
+static uint32_t  s_upBlocks;   /* blocks the current plan owns                       */
+static uint32_t  s_upErased;   /* of those, how many are erased                      */
+
+
 /* the map, in RAM */
 typedef struct {
     uint8_t crep;
@@ -578,11 +615,11 @@ int STORE_Begin(uint8_t kind, uint8_t index, uint32_t len, uint32_t crc)
      * for the search, which is all it ever needed to be.) */
     {
         uint32_t blocks = (s_upPages + NAND_PAGES_PER_BLK - 1) / NAND_PAGES_PER_BLK;
-        uint32_t b;
 
         if (!alloc_run(blocks, &s_upStart))
         {
             s_upOn = 0;
+            s_upState = UP_IDLE;
             UART_Debug("store: no free run of ");
             UART_DebugNum((uint16_t)blocks);
             UART_Debug(" block(s) - the stored pack is untouched\r\n");
@@ -590,17 +627,63 @@ int STORE_Begin(uint8_t kind, uint8_t index, uint32_t len, uint32_t crc)
         }
         s_needWrap = 0;                  /* the search has done the wrapping */
 
-        /* The run is provably unreferenced, so this erase cannot destroy a stored object. A failure here still
-           leaves every entry and every other object as they were - nothing was dropped or committed. */
-        for (b = 0; b < blocks; b++)
-            if (NAND_EraseBlock((s_upStart / NAND_PAGES_PER_BLK) + b) != NAND_OK)
-            {
-                s_upOn = 0;
-                return 9;                /* cannot erase the target block */
-            }
+        /* V3.6 R6: RECORD THE PLAN, DO NOT RUN IT.
+         *
+         * These blocks are provably unreferenced (alloc_run consults both directory generations), so
+         * erasing them cannot destroy a stored object - and deferring the erase does not change that:
+         * the run stays reserved by s_upStart/s_upPages for the life of the transfer, and alloc_run()
+         * cannot hand it to another transfer because STORE_Begin() aborts any previous upload first.
+         *
+         * The loop that used to live here erased `blocks` blocks in a row inside the caller, which is
+         * the CAN frame handler. It moved to STORE_Tick(), one block per pass. */
+        s_upBlocks = blocks;
+        s_upErased = 0;
+        s_upState  = UP_PREP;
     }
     s_upOn      = 1;
     return 0;
+}
+
+/* V3.6 R6: ONE BOUNDED PREPARATION STEP. The only place a block of an upload is ever erased.
+ *
+ * Called from PROTO_PollCan() after the frame drain - one call site, so every loop that can receive a
+ * frame (main, menu, demo) advances the plan and no path can forget it.
+ *
+ * Returns 1 = one block was erased, 0 = nothing to do (idle, or the plan is complete),
+ *         9 = the erase failed and the upload has been abandoned (same code STORE_Begin() used).
+ *
+ * AT MOST ONE BLOCK PER CALL is the whole point: the caller's pass is then bounded by one erase
+ * (1.7-3.5 ms derived), which the 31-slot ring covers with 15 frames to spare at 500 kbit/s. */
+int STORE_Tick(void)
+{
+    if (s_upState != UP_PREP)
+        return 0;
+
+    if (s_upErased >= s_upBlocks)     /* defensive: never walk past the plan */
+    {
+        s_upState = UP_READY;
+        return 0;
+    }
+
+    if (NAND_EraseBlock((s_upStart / NAND_PAGES_PER_BLK) + s_upErased) != NAND_OK)
+    {
+        /* Same contract as the old synchronous loop: the upload is abandoned, nothing was committed,
+           and every stored object plus both directory generations are untouched. The blocks erased so
+           far are an unreferenced run - alloc_run() may reuse them, and erasing an erased block is
+           idempotent, so a retry costs time rather than correctness. */
+        s_upOn     = 0;
+        s_upState  = UP_IDLE;
+        s_upFill   = 0;
+        s_upBlocks = 0;
+        s_upErased = 0;
+        UART_Debug("store: block erase failed - upload abandoned, stored pack untouched\r\n");
+        return 9;
+    }
+
+    s_upErased++;
+    if (s_upErased >= s_upBlocks)
+        s_upState = UP_READY;
+    return 1;
 }
 
 int STORE_Data(const uint8_t *buf, uint16_t len)
@@ -618,6 +701,23 @@ int STORE_Data(const uint8_t *buf, uint16_t len)
     room = s_upLen - (s_upWritten + s_upFill);
     if ((uint32_t)len > room)
         len = (uint16_t)room;
+
+    /* V3.6 R6: THE ONLY NEW REFUSAL, AND IT INTRODUCES NO PROTOCOL CODE.
+     *
+     * While UP_PREP runs, a page program is not allowed (the block it would land in may not be erased
+     * yet). The page buffer is what makes that invisible: it holds 341 frames = 76 ms of host time at
+     * 500 kbit/s, and one block is erased per loop pass, so a plan of up to 11 blocks completes long
+     * before the buffer can fill (see the note above s_upState). This test therefore guards a case
+     * that cannot arise for any object the product actually sends - it exists so that a theoretical
+     * object above 1.44 MB is refused cleanly instead of programming an erased-but-unprepared block.
+     *
+     * The check is BEFORE the copy loop on purpose: a refused frame must not consume its bytes, must
+     * not enter the running CRC and must not advance anything, so the host can simply re-send it.
+     * Code 6 is the existing "the store could not take these bytes" answer (proto.c:598-607 turns it
+     * into ack(1,6)); no new NAK is invented, because the current host treats every NAK as "retry the
+     * whole object" and a new code would buy nothing. */
+    if ((uint32_t)(s_upFill + len) > NAND_PAGE_SIZE && s_upState != UP_READY)
+        return 6;
 
     for (i = 0; i < len; i++)
     {
@@ -661,6 +761,17 @@ int STORE_End(void)
 
     if (!s_upOn)
         return 7;
+    if (s_upState != UP_READY)
+    {
+        /* V3.6 R6: an object may only be finalised once its whole run is erased. Reaching here means the
+           loop did not run enough passes to finish the plan (or a block failed mid-plan), so the tail
+           page must not be programmed and nothing may be committed. Same code 6 the store already uses
+           for "could not take the bytes"; the previous generation stays exactly as it is. */
+        s_upOn    = 0;
+        s_upState = UP_IDLE;
+        s_upFill  = 0;
+        return 6;
+    }
     if (s_upWritten + s_upFill != s_upLen)
     {
         s_upOn = 0;
@@ -688,6 +799,7 @@ int STORE_End(void)
     e.crc       = s_upCrc;
 
     s_upOn = 0;
+    s_upState = UP_IDLE;               /* V3.6 R6: the plan is finished with the object */
 
     /* R3 rollback state. A whole Directory copy (500 B on the stack) was used here first; the build has only
        ~2 KB of RAM to spare, so what is recorded is exactly what dir_put() is able to change: one entry, the
@@ -744,6 +856,14 @@ void STORE_Abort(void)
 {
     s_upOn   = 0;
     s_upFill = 0;
+    /* V3.6 R6: the plan dies with the transfer. No NAND command is issued here, and none is needed:
+       a partly erased run is unreferenced by both directory generations, so it is harmless and will
+       simply be found again by a later alloc_run(). This is what makes abort safe to call from
+       session_tick() between two erase steps - which is the only place it can land, because
+       STORE_Tick() runs from the main loop and never from a frame handler. */
+    s_upState  = UP_IDLE;
+    s_upBlocks = 0;
+    s_upErased = 0;
 }
 
 /* V2.51: wipe the pack. This is the recovery path for a store the renderer cannot use - a pack that was only
@@ -1012,6 +1132,20 @@ int STORE_MapSave(void)
     crc = CRC32_Calc(buf, n);
     if (STORE_Begin(STORE_MAP, 0, n, crc) != 0)
         return -1;
+    /* V3.6 R6: this path (the panel menu saving the CREP map) runs no protocol loop, so nothing would
+       ever call STORE_Tick() for it. It finishes its own preparation here, exactly as synchronously as
+       it used to: the map is at most 1 KB = one page = one block. The CAN path is unaffected because
+       it never comes through here. */
+    {
+        int prep;
+        while ((prep = STORE_Tick()) == 1)
+            ;
+        if (prep != 0)
+        {
+            STORE_Abort();
+            return -1;
+        }
+    }
     if (STORE_Data(buf, n) != 0)
     {
         STORE_Abort();

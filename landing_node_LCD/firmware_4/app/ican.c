@@ -42,6 +42,10 @@
  */
 static volatile uint16_t s_fifoOverruns;     /* FOVR0 events seen when draining FIFO0        */
 static volatile uint16_t s_txNoMailbox;      /* ICAN_Send could not queue: all 3 mailboxes busy */
+/* V3.6 R6: the longest mailbox wait ever observed, in poll iterations (~8 cycles each at 72 MHz).
+ * Diagnostic only, and the number that decides whether the bound in ican_tx_budget() is realistic:
+ * a value near the budget means answers are being dropped on this bus, not merely delayed. */
+static volatile uint16_t s_txWaitMax;
 
 #if defined(DIAG_TRACE)
 #define DIAG_QLEN       16              /* 16 x 12 B = 192 B of RAM */
@@ -666,6 +670,13 @@ void ICAN_RingStats(uint16_t *lostData, uint16_t *lostControl, uint16_t *overwro
     if (txNoMailbox)  *txNoMailbox  = s_txNoMailbox;
 }
 
+/* V3.6 R6: see ican.h. The value is in mailbox-poll iterations; the budget it is compared against is
+   ican_tx_budget() for the rate currently programmed. */
+uint16_t ICAN_TxWaitMax(void)
+{
+    return s_txWaitMax;
+}
+
 /* V3.3: TRANSMIT FROM WHICHEVER MAILBOX IS FREE, NOT ONLY FROM MAILBOX 0.
  *
  * The old code used mailbox 0 and DROPPED the frame when it was busy. With auto-retransmit on, a frame
@@ -676,9 +687,43 @@ void ICAN_RingStats(uint16_t *lostData, uint16_t *lostControl, uint16_t *overwro
  *
  * The hardware has three mailboxes. Use all three; only when every one is busy does the frame wait, and
  * then only for a bounded time - the protocol must never block a paint. */
+/* V3.6 R6: HOW LONG A MAILBOX MAY LEGITIMATELY STAY BUSY, DERIVED - NOT GUESSED.
+ *
+ * A mailbox is released when its frame has been transmitted. With auto-retransmit on (bxCAN default,
+ * and what the whole protocol relies on) a frame that nobody acknowledges holds its mailbox for ever,
+ * so "wait for a free mailbox" has no bound at all in the pathological case - the old code therefore
+ * spun 40 000 iterations (~3.3 ms at 8 cycles and 72 MHz) and THEN dropped the frame. Two acks in one
+ * pass cost up to 6.6 ms, which is most of the 8.1 ms the 31-slot receive ring covers at 500 kbit/s:
+ * a transmit stall could starve reception on its own, with no NAND involved.
+ *
+ * The useful budget is one worst-case frame, because that is the longest a mailbox can be busy while
+ * the bus is alive:
+ *
+ *      130 bits  = 111-bit 8-byte standard frame + 19 stuff bits   (worst case, see the audit)
+ *      iterations = (130 * 72e6) / (kbps * 8)                      (the poll body is ~8 cycles)
+ *                 = 2 340 at 500 kbit/s (260 us)   |   11 700 at 100 kbit/s (1.30 ms)
+ *
+ * At 100 kbit/s the bound is deliberately larger: that is the field bus, where a frame really can
+ * occupy a mailbox for 1.3 ms, and there is no upload ring to protect. At 500 kbit/s - the only rate
+ * an upload may run at (proto.c session gate) - the bound is 260 us, so two acks cost 0.52 ms.
+ *
+ * The frame is still dropped when the budget runs out, exactly as before, and still counted: a bus
+ * with no other node cannot deliver anything anyway, and the host's own timeout is the recovery. */
+#define ICAN_TX_FRAME_BITS  130UL
+
+static uint32_t ican_tx_budget(void)
+{
+    uint16_t kbps = ICAN_Rate();
+
+    if (!kbps)
+        kbps = 100;                       /* uninitialised cell: assume the slowest supported rate */
+    return (uint32_t)((ICAN_TX_FRAME_BITS * (SYSCLK_HZ / 1000UL)) / (uint32_t)(kbps * 8UL));
+}
+
 static uint8_t ican_tx(uint16_t id, uint8_t dlc, const uint8_t data[8])
 {
-    uint32_t t = 40000UL;
+    uint32_t budget = ican_tx_budget();
+    uint32_t spent  = 0;
     uint8_t  mb;
 
     for (;;)
@@ -686,9 +731,19 @@ static uint8_t ican_tx(uint16_t id, uint8_t dlc, const uint8_t data[8])
         if (CAN1->TSR & CAN_TSR_TME0) { mb = 0; break; }
         if (CAN1->TSR & CAN_TSR_TME1) { mb = 1; break; }
         if (CAN1->TSR & CAN_TSR_TME2) { mb = 2; break; }
-        if (!t--)
-            return 0;                        /* every mailbox busy: report, do not block */
+        if (spent >= budget)
+        {
+            /* V3.6 R6: the longest legitimate wait is over - the bus is not draining the mailboxes.
+               Reported and dropped, never retried: see the no-retry argument in ICAN_Send(). */
+            if (s_txWaitMax < (uint16_t)(spent > 0xFFFFUL ? 0xFFFFUL : spent))
+                s_txWaitMax = (uint16_t)(spent > 0xFFFFUL ? 0xFFFFUL : spent);
+            return 0;
+        }
+        spent++;
     }
+
+    if (s_txWaitMax < (uint16_t)spent)
+        s_txWaitMax = (uint16_t)spent;
 
     CAN1->sTxMailBox[mb].TIR  = ((uint32_t)id << 21);
     CAN1->sTxMailBox[mb].TDTR = (uint32_t)(dlc & 0x0FU);
@@ -705,7 +760,23 @@ void ICAN_Send(uint16_t id, const uint8_t data[8])
     if (!ican_tx(id, 8, data))
     {
         /* V3.4: counted in every build, printed only under DIAG_TRACE. A refused answer is invisible on
-           the bus and to every other counter, so this is the only record that it happened. */
+           the bus and to every other counter, so this is the only record that it happened.
+
+           V3.6 R6: WHY THERE IS NO RETRY HERE.
+           A retry queue would have to answer three questions that cannot be answered safely in this
+           firmware, and getting any of them wrong is worse than a lost answer:
+             - is the answer still TRUE? A progress ack carries (bytes accepted / 6) & 0xFF and a NAK a
+               failure code; both are snapshots of a transfer that may have been aborted, expired or
+               replaced by a newer object in the meantime. Re-sending a snapshot later is a stale answer.
+             - is it still WANTED? The host matches answers by a cursor over everything it received
+               (tools/lcd-can-v36-upload.js) and treats any NAK as "retry the whole object", so a
+               duplicated ack is harmless but a duplicated NAK costs a full object re-send.
+             - what order? END's ack(0,0) must not overtake a progress ack from the same object, which a
+               second queue cannot guarantee once the first is dropped.
+           The protocol already survives a lost answer: the host re-sends the frame or the object, and a
+           lost END ack is covered by its own 10 x 400 ms window. The bus that makes this happen is one
+           that is not draining mailboxes at all (no second node, wrong rate, dead pair) - a retry there
+           would spin again and fail again. So the frame is dropped, counted, and the wait is bounded. */
         if (s_txNoMailbox != 0xFFFFu)
             s_txNoMailbox++;
 #ifdef DIAG_TRACE

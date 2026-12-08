@@ -40,6 +40,10 @@ uint8_t ICAN_RxByPollSeen(void);
    exist in the release build; only the DIAG build prints them. */
 void    ICAN_RingStats(uint16_t *lostData, uint16_t *lostControl, uint16_t *overwrote,
                        uint16_t *fifoOverruns, uint16_t *txNoMailbox);
+/* V3.6 R6: the longest CAN transmit-mailbox wait ever observed, in poll iterations (~8 cycles each at
+   72 MHz). Bounded by ican_tx_budget() - one worst-case frame at the current rate - so this reading is
+   the bench evidence for whether that bound is realistic. Diagnostic only. */
+uint16_t ICAN_TxWaitMax(void);
 /* the landing call buttons go out as StdId = node address, DLC 1, D0 = bitmask */
 void    ICAN_SendButton(uint8_t mask);
 
