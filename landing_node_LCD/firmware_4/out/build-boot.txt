@@ -1,0 +1,21 @@
+﻿=== boot build 11:10:19
+sources: boot.c, boot_nand.c
+  ok  boot.c
+  ok  boot_nand.c
+--- link ---
+  D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o): in function `_close_r':
+  closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+  D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+  lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+  D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o): in function `_read_r':
+  readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+  D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o): in function `_write_r':
+  writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+  D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: warning: D:\Projects\Autinor\landing_node_LCD\firmware_4\boot\out\boot.elf has a LOAD segment with RWX permissions
+  Memory region         Used Size  Region Size  %age Used
+             FLASH:        1716 B         8 KB     20.95%
+               RAM:        2080 B        20 KB     10.16%
+  size:    text	   data	    bss	    dec	    hex	filename
+  size:    1704	     12	   2076	   3792	    ed0	D:\Projects\Autinor\landing_node_LCD\firmware_4\boot\out\boot.elf
+built: boot.bin 1716 B
+done
