@@ -175,11 +175,33 @@ static uint8_t session_net_ok(void)
     return (uint8_t)(!s_srcCan || ICAN_Rate() == CAN_PROG_KBPS);
 }
 
+/* V3.6: A PURE PREDICATE - IT ASKS, IT NEVER ACTS.
+ *
+ * "May this session be used right now?" is asked from inside the frame handlers (BEGIN, BEGIN2, DATA,
+ * END, APPLY, READ, ABORT). A question asked there must not have a side effect: the handler around it is
+ * still deciding what to answer, and the end of a session is not one function's private business - the
+ * session owns a NAND transfer whose abort and release have to happen exactly once, in one place.
+ *
+ * V3.6 DEFECT (fixed here). This function used to write `s_ses.state = SES_NONE` in the expiry test. The
+ * cleanup manager session_tick() expires an OPEN session and the transfer it owned, so it looks at
+ * `state != SES_OPEN` FIRST and returns. One late frame was therefore enough to destroy the cleanup:
+ *
+ *     PROTO_PollCan():  session_tick()  ->  drain up to 31 frames  ->  PROTO_ServiceSession()
+ *                                            ^ a deadline that passes DURING the drain is caught by a
+ *                                              handler's session_alive() call, never by a tick
+ *
+ * and the result is permanent, not transient: s_pendOn stays 1 (so PROTO_IsBusy() is true for ever - the
+ * console stays muted and a later TARGET's pre-emption test no longer sees the store as closed),
+ * s_xferOn/s_xferCan keep a transfer that does not exist any more (the serial carrier stays locked out),
+ * the STORE upload stays open, and s_sesExpN never counts the expiry.
+ *
+ * The transition and its cleanup now have exactly one owner: session_tick(). This function only reports.
+ * Every caller already refuses on 0, so an expired-but-not-yet-ticked session authorises nothing: the
+ * window that remains is "no frame is served", not "a dead session is still usable". */
 static uint8_t session_alive(void)
 {
     if (s_ses.state != SES_OPEN) return 0;                 /* pending is NOT alive: nothing may start */
-    if ((int16_t)(msTimer - s_ses.deadline) > 0) { s_ses.state = SES_NONE; return 0; }
-    return 1;
+    return (uint8_t)((int16_t)(msTimer - s_ses.deadline) <= 0);
 }
 
 static void session_touch(void)
@@ -237,15 +259,23 @@ static void session_tick(void)
     if ((int16_t)(msTimer - s_ses.deadline) <= 0)
         return;                                   /* still alive */
 
+    /* V3.6: AND ONLY THE TRANSFER THAT THIS SESSION'S CARRIER OWNS.
+     *
+     * The release used to sit OUTSIDE this branch, so the expiry of a CAN session also cleared the
+     * ownership of a transfer a serial host had open at that moment - reachable: CAN session open, UART
+     * BEGIN while nothing is in flight, then 5 s without CAN traffic. The serial upload went on with
+     * s_xferOn = 0, i.e. with no owner at all, and xfer_owner_ok() answers "anybody may act" for an
+     * ownerless transfer - exactly the hole the V3.3 ownership audit closed. A transfer that belongs to
+     * the other carrier is left completely alone: this session never opened it. */
     if (s_xferOn && s_xferCan)
     {
         STORE_Abort();                            /* no unauthenticated continuation or commit */
-        s_pendOn = 0;
+        s_pendOn    = 0;
+        s_xferOn    = 0;
+        s_xferCan   = 0;
+        s_dataCount = 0;                          /* the progress counter dies with the transfer */
         UART_Debug("session expired - the CAN transfer it owned was aborted\r\n");
     }
-    s_xferOn   = 0;
-    s_xferCan  = 0;
-    s_dataCount = 0;                              /* the progress counter dies with the transfer */
     s_sesExpN++;                                  /* V3.4: an expiry is a fact, not a silence       */
     session_drop();
 }
@@ -593,7 +623,11 @@ static void handle_frame(const uint8_t *f)
                 }
             }
         }
-        if (s_ses.state == SES_OPEN) session_touch();      /* a running transfer keeps its session alive */
+        /* V3.6: session_alive(), not the raw state. The state now stays SES_OPEN until session_tick()
+           expires it, so `state == SES_OPEN` no longer means "usable" - and touching an expired deadline
+           would RESURRECT the session from a serial frame (this line is reached by UART/USB DATA, which
+           has no session gate of its own by design). */
+        if (session_alive()) session_touch();              /* a running transfer keeps its session alive */
         rc = (uint8_t)STORE_Data(payload, 6);
         if (rc)
         {
@@ -684,7 +718,9 @@ static void handle_frame(const uint8_t *f)
             ack(1, NAK_BAD_SESSION);
             break;
         }
-        if (s_ses.state == SES_OPEN) session_touch();
+        /* V3.6: session_alive(), not the raw state - same reason as in OP_DATA. A serial END (d6 = 0 is
+           the documented V2.56 compatibility case) must not revive a session that has already run out. */
+        if (session_alive()) session_touch();
         /* Big objects could not fit a CRC-32 into their BEGIN frame, so it arrives here: f[1..4] = CRC-32
            and f[5] = 1 when present. Hosts that declare the CRC in BEGIN send zeros here, which is why
            this is conditional rather than unconditional. */
