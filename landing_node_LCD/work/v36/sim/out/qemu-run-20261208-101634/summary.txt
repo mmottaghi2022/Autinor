@@ -1,0 +1,47 @@
+﻿run id      : 20261208-101634
+qemu        : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+elf         : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+gdb port    : 55933
+verdict     : FAIL - 7 check(s) failed
+exit code   : 1
+
+sim_results pairs read from the target (21 pairs = 42 words):
+  id  1 = 0      want 0
+  id  2 = 0      want 0
+  id  3 = 0      want 1625 MISMATCH
+  id  4 = 1625   want 0 MISMATCH
+  id  5 = 0      want 0
+  id  6 = 0      want 0
+  id  7 = 0      want 0
+  id  8 = 0      want 0
+  id  9 = 0      want 0
+  id 10 = 0      want 9 MISMATCH
+  id 11 = 9      want 0 MISMATCH
+  id 12 = 0      want 0
+  id 13 = 0      want 0
+  id 14 = 0      want 5 MISMATCH
+  id 15 = 5      want 0 MISMATCH
+  id 16 = 0      want 0
+  id 17 = 0      want 0
+  id 18 = 0      want 0
+  id 19 = 0      want  MISMATCH
+  id 20 = 7      want (op counter)
+  id 21 = 5      want (op counter)
+
+sim_done      : 1
+sim_nresults  : 42
+state         : count=1 nextPage=193 seq=4 upOn=0 oldOk=1 slot=1
+entry[0]      : used=165 kind=1 index=1 startPage=192 pages=1 len=1625 crc=3472269821
+
+gdb exit code : 
+qemu exit code: 
+logs          : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261208-101634
+
+FAILURES:
+  id 3 = 0 (want 1625)
+  id 4 = 1625 (want 0)
+  id 10 = 0 (want 9)
+  id 11 = 9 (want 0)
+  id 14 = 0 (want 5)
+  id 15 = 5 (want 0)
+  id 19 = 0 (want )

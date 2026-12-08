@@ -1,0 +1,17 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:24:13:nand_cmd	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:32:13:nand_addr	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:46:16:nand_read	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:63:16:nand_wait	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:154:17:nand_put_s	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:162:17:nand_put_hex	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:123:10:NAND_ReadID	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:110:9:NAND_Init	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:200:6:NAND_SelfTestPrint	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:264:9:NAND_ReadStatus	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:231:6:NAND_DbgPrint	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:276:9:NAND_ReadPage	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:299:9:NAND_WritePage	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:322:9:NAND_EraseBlock	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:175:6:NAND_SelfTest	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:341:9:NAND_IsErased	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\nand.c:370:9:NAND_StreamToLCD	40	static

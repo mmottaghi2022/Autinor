@@ -1,0 +1,10 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:38:17:get32	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:67:13:msc_status	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:81:13:msc_reply	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:51:6:MSC_Init	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:269:6:MSC_Poll	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:309:9:MSC_TxPending	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:318:10:MSC_TxGet	40	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:375:6:MSC_TxDone	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:394:9:MSC_RxReady	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\msc.c:403:6:MSC_RxPacket	32	static

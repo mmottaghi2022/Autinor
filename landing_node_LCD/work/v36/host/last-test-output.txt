@@ -1,0 +1,7 @@
+﻿# store_repair.test.js  (2026-12-07 13:01)
+# node work/v36/host/store_repair.test.js
+# exit=0
+
+
+store repair host tests: 69 passed, 0 failed
+all checks passed

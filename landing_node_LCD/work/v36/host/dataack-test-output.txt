@@ -1,0 +1,31 @@
+﻿# exit=0
+object: 1625 B = 271 DATA frames, burst 12, gap 4 ms, prime 25 ms
+
+S1 old: nak=NAK 9 sent=12/271 end=not sent t=29ms
+    | DATA <- 0x2A1 01 09  at +2 ms  NAK 9
+    | DATA: NAK 9 - retrying the object
+S1 new: nak=NAK 9 sent=1/271 end=not sent t=145ms
+    | DATA#0 <- 0x2A1 01 09  rx#1  +2 ms  NAK 9  STORE_Begin rc=9
+S2 old: nak=NAK 9 sent=24/271 end=not sent t=58ms
+    | DATA <- 0x2A1 01 09  at +40 ms  NAK 9
+    | DATA: NAK 9 - retrying the object
+S2 new: nak=NAK 9 sent=1/271 end=not sent t=145ms
+    | DATA#0 <- 0x2A1 01 09  rx#1  +40 ms  NAK 9  STORE_Begin rc=9
+S3 old: nak=- sent=271/271 end=status null detail null t=1092ms
+S3 new: nak=- sent=271/271 end=status null detail null t=1212ms
+S3b old: nak=NAK 7 sent=24/271 end=not sent t=58ms
+    | DATA <- 0x2A1 01 07  at +50 ms  NAK 7
+    | DATA: NAK 7 - retrying the object
+S3b new: nak=NAK 7 sent=1/271 end=not sent t=145ms
+    | DATA#0 <- 0x2A1 01 07  rx#1  +50 ms  NAK 7  STORE_Begin rc=7
+S3c old: nak=- sent=271/271 end=status 1 detail 7 t=1092ms
+S3c new: nak=NAK 7 sent=264/271 end=not sent t=758ms
+    | DATA <- 0x2A1 01 07  at +750 ms  NAK 7
+    | DATA: NAK 7 - retrying the object
+S4 old: nak=- sent=271/271 end=status null detail null t=1092ms
+S4 new: nak=- sent=271/271 end=status null detail null t=1212ms
+S5 new: nak=- sent=271/271 end=status 0 detail 0 t=1212ms
+S6 old: nak=- sent=271/271 end=status 1 detail 9 t=1092ms
+
+first-DATA acknowledgement tests: 27 passed, 0 failed
+all checks passed

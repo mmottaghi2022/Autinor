@@ -1,0 +1,9 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:13:9:ican_ring_is_data	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:23:6:ican_ring_init	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:32:9:ican_ring_push	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:70:9:ican_ring_pop	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:80:9:ican_ring_count	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:85:10:ican_ring_lost	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:92:10:ican_ring_lost_data	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:93:10:ican_ring_lost_control	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican_ring.c:94:10:ican_ring_overwrote	0	static

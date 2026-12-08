@@ -1,0 +1,8 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:27:6:UIO_Init	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:53:6:UIO_Poll	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:144:9:UIO_Events	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:151:9:UIO_CallMask	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:156:6:UIO_Led	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:163:6:UIO_LedRun	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:172:6:UIO_Heartbeat	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uio.c:180:6:UIO_Beep	0	static

@@ -1,0 +1,14 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:50:17:get32	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:224:17:meta_sector	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:139:16:meta_try	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:108:13:meta_save	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:283:12:relocate	56	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:163:5:DISK_Init	48	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:206:9:DISK_IsMounted	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:211:10:DISK_SectorCount	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:216:6:DISK_Flush	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:240:5:DISK_Read	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:323:5:DISK_Write	56	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:383:6:DISK_DbgPrint	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:465:9:DISK_PaintBackground	56	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\disk.c:530:6:DISK_DirList	48	static

@@ -1,0 +1,4 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\menu.c:35:13:txt.constprop	48	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\menu.c:131:13:draw	80	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\menu.c:218:5:MENU_Run	72	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\menu.c:315:6:MENU_Demo	48	static

@@ -1,0 +1,4 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\main.c:190:13:boot_stage	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\main.c:159:6:TIM4_IRQHandler	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\main.c:223:5:main	104	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\main.c:667:6:HardFault_Handler	0	static

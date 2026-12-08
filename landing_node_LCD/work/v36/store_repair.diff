@@ -1,0 +1,631 @@
+﻿diff --git a/work/v36/store.c.orig b/firmware_4/app/store.c
+index 1effa57..7e070d6 100644
+--- a/work/v36/store.c.orig
++++ b/firmware_4/app/store.c
+@@ -76,6 +76,34 @@ static int16_t   s_dbgCmDiff = -1;
+ /* V2.28: bit i = BGD1 slot i is a picture the renderer can paint - filled by STORE_PackCheck() */
+ static uint8_t   s_picMask;
+ 
++/* V3.6 SAFETY (R1): the object pages of BOTH directory generations are protected.
++ *
++ * The two copies do not have to hold the same entry set: after STORE_End commits copy B, copy A still
++ * describes the previous generation (with a lower seq). After a power cut dir_load() picks the valid copy with
++ * the higher seq, so normally the newest - but the older one is what a damaged newer copy falls back to, and
++ * during a failed commit the copy being written may end up holding either nothing or the complete new record.
++ * Anything that could still be selected during recovery must therefore not be erased.
++ *
++ * What the allocator needs from a generation is NOT the record, only the page ranges it names. Keeping the
++ * ranges instead of a second 500-byte Directory record is what makes this fit: the build already used 86 % of
++ * the 20 KB of RAM, so two extra records (-1 KB) plus a 500-byte rollback frame in STORE_End() was not
++ * acceptable on an STM32F103R8T6. Two 106-byte sets cost 212 B and no stack at all.
++ *
++ *     s_genLive  ranges of the generation s_dir came from (the copy that is live now)
++ *     s_genOld   ranges named by the OTHER copy, while that copy can still be selected     -> s_oldOk
++ *     g->full    the set overflowed: we can no longer enumerate what must be protected, so nothing is handed
++ *                out until the next successful commit (fail-safe, never under-reserves)
++ *
++ * A range is 4 bytes because the whole object area fits in 16 bits: startPage <= 32767 and pages <= 32640. */
++typedef struct { uint16_t start; uint16_t pages; } BusyRange;
++#define BUSY_MAX  (ENT_MAX + 2)        /* a generation differs from the previous one by at most one entry */
++typedef struct { uint8_t n; uint8_t full; BusyRange r[BUSY_MAX]; } BusySet;
++
++static BusySet   s_genA, s_genB;
++static BusySet  *s_genLive = &s_genA;  /* ranges of the generation in s_dir                       */
++static BusySet  *s_genOld  = &s_genB;  /* ranges of the other copy while it is still selectable    */
++static uint8_t   s_oldOk;              /* 1 = s_genOld describes a copy recovery could still pick  */
++
+ /* upload session */
+ static uint8_t   s_upOn;
+ static uint8_t   s_upKind, s_upIdx;
+@@ -107,41 +135,253 @@ static void store_refresh(void);
+ static uint8_t pack_bg_ok(uint8_t i, uint8_t *hdr, char *why);
+ 
+ // ------------------------------------------------------------- directory ---
++/* R4: the most plausible index for each kind. store.h documents "fonts 0-8" (a pack carries FNT1 and FNT2 for
++   the same slot), 4 designs, 3 arrows, one map and one settings object. */
++static uint8_t kind_index_max(uint8_t kind)
++{
++    switch (kind)
++    {
++    case STORE_FONT:   return 8u;        /* store.h:52 "fonts 0-8" */
++    case STORE_LAYOUT: return 3u;
++    case STORE_ARROW:  return 2u;
++    case STORE_BG:     return 3u;
++    case STORE_MAP:    return 0u;
++    case STORE_SET:    return 0u;
++    default:           return 0xFFu;     /* not a kind this store knows */
++    }
++}
++
++/* Does one directory image reference any page of [pg, pg+pages)? */
++static uint8_t dir_img_overlaps(const Directory *d, uint32_t pg, uint32_t pages)
++{
++    uint16_t i;
++
++    if (!d)
++        return 0;
++    for (i = 0; i < d->count && i < ENT_MAX; i++)
++    {
++        const DirEnt *e = &d->ent[i];
++
++        if (e->used != SLOT_USED || !e->pages)
++            continue;
++        if ((uint32_t)e->startPage < pg + pages && pg < (uint32_t)e->startPage + e->pages)
++            return 1;
++    }
++    return 0;
++}
++
++/* ---- the page ranges of a directory generation -------------------------------------------------------
++ * These four helpers are the whole of the "other generation" bookkeeping. They only ever record what a
++ * VALIDATED record on the media says (dir_load) or what is about to be written to it (dir_commit), so the set
++ * is a statement about the media, never a convenient guess. */
++static void gen_clear(BusySet *g)
++{
++    g->n    = 0;
++    g->full = 0;
++}
++
++/* add one range; a range wider than 16 bits, or a set that would overflow, degrades to "full" */
++static void gen_add(BusySet *g, uint32_t start, uint32_t pages)
++{
++    uint8_t i;
++
++    if (!pages)
++        return;
++    if (start > 0xFFFFUL || pages > 0xFFFFUL || g->n >= BUSY_MAX)
++    {
++        g->full = 1;                      /* cannot enumerate -> protect everything */
++        return;
++    }
++    for (i = 0; i < g->n; i++)            /* already covered? keep the set canonical */
++        if (g->r[i].start == (uint16_t)start && g->r[i].pages == (uint16_t)pages)
++            return;
++    g->r[g->n].start = (uint16_t)start;
++    g->r[g->n].pages = (uint16_t)pages;
++    g->n++;
++}
++
++static void gen_from_dir(BusySet *g, const Directory *d)
++{
++    uint16_t i;
++
++    gen_clear(g);
++    for (i = 0; i < d->count && i < ENT_MAX; i++)
++    {
++        if (d->ent[i].used != SLOT_USED || !d->ent[i].pages)
++            continue;
++        gen_add(g, d->ent[i].startPage, d->ent[i].pages);
++    }
++}
++
++/* union: used when a commit failed and the copy being written may hold the new generation instead of nothing */
++static void gen_merge_dir(BusySet *g, const Directory *d)
++{
++    uint16_t i;
++
++    for (i = 0; i < d->count && i < ENT_MAX; i++)
++    {
++        if (d->ent[i].used != SLOT_USED || !d->ent[i].pages)
++            continue;
++        gen_add(g, d->ent[i].startPage, d->ent[i].pages);
++    }
++}
++
++static uint8_t gen_overlaps(const BusySet *g, uint32_t pg, uint32_t pages)
++{
++    uint8_t i;
++
++    if (g->full)
++        return 1;                         /* unknown extent: refuse to reuse anything */
++    for (i = 0; i < g->n; i++)
++        if ((uint32_t)g->r[i].start < pg + pages && pg < (uint32_t)g->r[i].start + g->r[i].pages)
++            return 1;
++    return 0;
++}
++
++/* R4: is this directory image structurally usable?  1 = yes, 0 = reject this copy.
++ *
++ * Nothing here repairs a pointer: an entry that points outside the object area, that is not block-aligned,
++ * whose len/pages disagree, that overlaps another entry, or that names an index its kind does not have, makes
++ * the WHOLE copy unusable. Making such an entry "valid" by clamping is what turned a BGD1 into FAT debris in
++ * V2.26 (store.c:26-33) - the object then reads as somebody else's bytes and the panel goes flat with no error.
++ *
++ * `nextPage` is excluded from the fatal checks below because it is an allocation HINT, not a data pointer:
++ * a value above DATA_LAST_PG rejects the copy (it would aim the allocator past the fence), a value below
++ * DATA_FIRST_PG is clamped by dir_load() - bit-rot there cannot point at live data. */
++static uint8_t dir_validate(const Directory *d)
++{
++    uint16_t i, k;
++
++    if (!d)
++        return 0;
++    if (d->magic != DIR_MAGIC)
++        return 0;
++    if (d->crc != CRC32_Calc((uint8_t *)d, sizeof(Directory) - 4))
++        return 0;
++    if (d->count > ENT_MAX)
++        return 0;
++    if (d->nextPage > DATA_LAST_PG)
++        return 0;
++
++    for (i = 0; i < d->count && i < ENT_MAX; i++)
++    {
++        const DirEnt *e = &d->ent[i];
++        uint32_t      pages;
++
++        if (e->used != SLOT_USED)
++            continue;                                        /* free slot */
++        if (kind_index_max(e->kind) == 0xFFu)
++            return 0;                                        /* unknown kind */
++        if (e->index > kind_index_max(e->kind))
++            return 0;                                        /* index outside its kind */
++        if (!e->len || !e->pages)
++            return 0;
++        pages = (e->len + NAND_PAGE_SIZE - 1) / NAND_PAGE_SIZE;
++        if (pages != e->pages)
++            return 0;                                        /* len and pages disagree */
++        if (e->startPage < DATA_FIRST_PG)
++            return 0;                                        /* inside the directory blocks */
++        if ((e->startPage % NAND_PAGES_PER_BLK) != 0)
++            return 0;                                        /* must be block-aligned */
++        if ((uint32_t)e->startPage + e->pages > DATA_LAST_PG)
++            return 0;                                        /* would reach the FAT volume */
++        for (k = 0; k < i; k++)                              /* no two live entries may overlap */
++        {
++            const DirEnt *o = &d->ent[k];
++
++            if (o->used != SLOT_USED || !o->pages)
++                continue;
++            if ((uint32_t)o->startPage < (uint32_t)e->startPage + e->pages &&
++                (uint32_t)e->startPage < (uint32_t)o->startPage + o->pages)
++                return 0;
++        }
++    }
++    return 1;
++}
++
+ static int dir_load(void)
+ {
+     Directory a, b;
+-    int okA = 0, okB = 0;
++    uint8_t okA = 0, okB = 0;
+ 
+     memset(&a, 0, sizeof(a));              /* so the diagnostic line never prints stack garbage */
+     memset(&b, 0, sizeof(b));
+ 
++    /* R4: magic + CRC + STRUCTURE. The old test accepted any record whose CRC matched, so a directory whose
++       entries pointed into the FAT volume or at a non-block-aligned page was "valid" and its objects were
++       served as whatever lived at that address. */
+     if (NAND_ReadPage((uint8_t *)&a, DIR_A_PAGE, 0, (uint16_t)sizeof(a)) == NAND_OK)
+-        okA = (a.magic == DIR_MAGIC) && (a.crc == CRC32_Calc((uint8_t *)&a, sizeof(a) - 4));
++        okA = dir_validate(&a);
+     if (NAND_ReadPage((uint8_t *)&b, DIR_B_PAGE, 0, (uint16_t)sizeof(b)) == NAND_OK)
+-        okB = (b.magic == DIR_MAGIC) && (b.crc == CRC32_Calc((uint8_t *)&b, sizeof(b) - 4));
++        okB = dir_validate(&b);
+ 
+-    s_dbgAok = (uint8_t)okA;  s_dbgAseq = a.seq;
+-    s_dbgBok = (uint8_t)okB;  s_dbgBseq = b.seq;
++    s_dbgAok = okA;  s_dbgAseq = a.seq;
++    s_dbgBok = okB;  s_dbgBseq = b.seq;
++    s_genLive = &s_genA;                 /* roles are re-established on every load */
++    s_genOld  = &s_genB;
+ 
+     if (!okA && !okB)
+     {
+-        /* first boot with this firmware: an empty directory in slot A */
++        /* Neither copy is usable. Start from an empty directory: we cannot tell which pages belonged to whom,
++           so nothing is reserved and nothing is served. STORE_DbgPrint (console 'Q') shows A=N B=N, which is
++           the difference between "the node has no pack" and "the node lost its pack". */
+         s_dir.magic    = DIR_MAGIC;
+         s_dir.seq      = 1;
+         s_dir.nextPage = DATA_FIRST_PG;
+         s_dir.count    = 0;
+         s_dir.rsv      = 0;
+         s_dir.crc      = 0;
+-        s_slot = 0;
++        gen_clear(s_genLive);            /* nothing recoverable -> nothing reserved */
++        gen_clear(s_genOld);
++        s_oldOk = 0;
++        s_slot  = 0;
+         return 0;
+     }
+-    if (okA && (!okB || a.seq >= b.seq)) { s_dir = a; s_slot = 0; }
+-    else                                 { s_dir = b; s_slot = 1; }
+-    if (s_dir.nextPage < DATA_FIRST_PG)
++
++    /* R1: the winner becomes the live generation, and the pages the OTHER copy names are kept as well - it is
++       still valid on the media and is exactly what a power cut would fall back to if the winner were ever
++       unreadable. Both sets describe bytes that were read back and validated above. */
++    if (okA && (!okB || a.seq >= b.seq))
++    {
++        s_dir = a;  s_slot = 0;
++        gen_from_dir(s_genLive, &s_dir);
++        gen_from_dir(s_genOld,  &b);
++        s_oldOk = okB;
++    }
++    else
++    {
++        s_dir = b;  s_slot = 1;
++        gen_from_dir(s_genLive, &s_dir);
++        gen_from_dir(s_genOld,  &a);
++        s_oldOk = okA;
++    }
++    if (s_dir.nextPage < DATA_FIRST_PG)    /* a hint, not a data pointer - see dir_validate() */
+         s_dir.nextPage = DATA_FIRST_PG;
+     return 0;
+ }
+ 
++/* Every way dir_commit() can fail ends here.
++ *
++ * A refused ERASE changes nothing: the target page still holds the record it had, so that copy is still
++ * selectable during recovery. A partially completed erase leaves a record whose CRC fails. A refused PROGRAM
++ * may still have landed the whole record (devices do report failure for pages they wrote), and a failed
++ * read-back cannot tell us which of those happened. We therefore never know what the target page holds after
++ * a failure - so the only safe answer is to keep protecting the ranges it named BEFORE this commit
++ * (s_genOld) and add the ranges this commit was trying to publish (s_dir). The union is bounded by ENT_MAX,
++ * because a generation differs from the previous one by at most one entry, and the next successful commit
++ * collapses it again.
++ *
++ * This is the case where over-reserving is the correct behaviour: an object's pages must never be handed out
++ * while any copy could still name them. (An earlier version cleared the set when the erase was refused, on
++ * the assumption that the copy was gone; the pre-flash test that checks the media found the old record still
++ * valid there - which is exactly the generation the allocator must not erase.) */
++static int dir_commit_failed(uint8_t code)
++{
++    s_dbgCmCode = code;
++    gen_merge_dir(s_genOld, &s_dir);
++    s_oldOk = 1;
++    return -1;
++}
+ /* commit the directory into the *other* copy; on failure the old one stays live */
+ static int dir_commit(void)
+ {
+@@ -157,37 +397,38 @@ static int dir_commit(void)
+     s_dbgCmDiff = -1;
+ 
+     if (NAND_EraseBlock(blk) != NAND_OK)
+-    {
+-        s_dbgCmCode = 1;                             /* block erase refused            */
+-        return -1;
+-    }
++        return dir_commit_failed(1);                 /* block erase refused            */
+     if (NAND_WritePage((uint8_t *)&s_dir, page, 0, (uint16_t)sizeof(s_dir)) != NAND_OK)
+-    {
+-        s_dbgCmCode = 2;                             /* page write refused             */
+-        return -1;
+-    }
++        return dir_commit_failed(2);                 /* page write refused             */
+ 
+     /* Read the page straight back and compare it with what we meant to write.
+        A directory we cannot read is a directory that was never committed, and reporting "committed"
+        for it is exactly the lie that made a good upload look like an empty node on the next reset. */
+     memset(&rb, 0, sizeof(rb));
+     if (NAND_ReadPage((uint8_t *)&rb, page, 0, (uint16_t)sizeof(rb)) != NAND_OK)
+-    {
+-        s_dbgCmCode = 3;                             /* written, read-back refused     */
+-        return -1;
+-    }
++        return dir_commit_failed(3);                 /* written, read-back refused     */
+     for (i = 0; i < (uint16_t)sizeof(s_dir); i++)
+     {
+         if (((uint8_t *)&rb)[i] != ((uint8_t *)&s_dir)[i])
+         {
+-            s_dbgCmCode = 4;                         /* written, read-back differs     */
+             s_dbgCmDiff = (int16_t)i;
+-            return -1;
++            return dir_commit_failed(4);             /* written, read-back differs     */
+         }
+     }
+ 
+     s_dbgCmCode = 0;
+     s_slot = next;
++    /* R1: the copy just written now holds this generation (verified by the read-back above), and the copy that
++       was live until now holds the previous one - which is exactly what the allocator must keep protecting.
++       The two range sets swap roles; the one that becomes "live" is rebuilt from s_dir, so neither set is ever
++       left describing bytes that are no longer on the media. */
++    {
++        BusySet *t = s_genLive;
++        s_genLive = s_genOld;
++        s_genOld  = t;
++    }
++    gen_from_dir(s_genLive, &s_dir);
++    s_oldOk = 1;
+     return 0;
+ }
+ 
+@@ -217,51 +458,78 @@ static int dir_put(const DirEnt *e)
+     return 0;
+ }
+ 
+-/* V2.26: how many live entries overlap [pg, pg+pages). */
+-static uint8_t dir_overlaps(uint32_t pg, uint32_t pages)
++/* ---- R1 / R3: the allocator ---------------------------------------------------------------------------
++ *
++ * THE RULE THIS REPLACES. The old allocator aligned nextPage, and if that block-aligned slot happened to hold
++ * a live object it called dir_drop_range() and committed the drop BEFORE a single byte of the new object had
++ * been received. A failed upload after a wrap therefore destroyed working graphics: the entry was gone from
++ * the live directory (and could never be recovered from the older copy, whose seq is lower) and the pages were
++ * about to be erased. That is the hazard this patch removes.
++ *
++ * THE RULE NOW. Nothing is ever dropped or committed by the allocator. It searches, from nextPage forward and
++ * then from the start of the area, for a block-aligned run of the size the object needs that no live entry of
++ * EITHER recoverable directory copy references, and it returns that run. Only then are those blocks erased.
++ * Because the chosen run holds nothing that is referenced, the erase cannot destroy a stored object, and a
++ * failure later in the transfer leaves the old object - and every other object - exactly as it was.
++ *
++ * RECLAMATION. A previously referenced range becomes reclaimable at exactly one point: when a later allocation
++ * searches over it and it is no longer referenced by any recoverable copy. That happens after STORE_End() has
++ * committed the replacement entry (dir_put replaced the (kind,index) slot) AND the other copy - which still
++ * carried the old entry - has been overwritten by the following commit. Until that second commit the old range
++ * stays reserved: that is the price of protecting the previous generation, and it is bounded to one upload.
++ *
++ * GEOMETRY. NAND erases a whole block (NAND_PAGES_PER_BLK = 64 pages), so every run starts on a block boundary
++ * and is a whole number of blocks long; a 1-byte object still consumes a whole block. The area is
++ * [DATA_FIRST_PG, DATA_LAST_PG) = [128, 32768) pages; page DATA_LAST_PG and beyond belong to the FAT volume and
++ * are never named, never erased and never read here.
++ */
++static uint8_t dir_busy_range(uint32_t pg, uint32_t pages)
+ {
+-    uint16_t i;
+-
+-    for (i = 0; i < s_dir.count && i < ENT_MAX; i++)
+-    {
+-        DirEnt *e = &s_dir.ent[i];
+-
+-        if (e->used != SLOT_USED || !e->pages)
+-            continue;
+-        if ((uint32_t)e->startPage < pg + pages && pg < (uint32_t)e->startPage + e->pages)
+-            return 1;
+-    }
++    if (dir_img_overlaps(&s_dir, pg, pages))            /* the live generation              */
++        return 1;
++    if (s_oldOk && gen_overlaps(s_genOld, pg, pages))   /* the copy recovery could still pick */
++        return 1;
+     return 0;
+ }
+ 
+-/* V2.26: take out of the directory every entry whose pages are about to be erased. A page can only be
+-   programmed once, so reusing a block destroys whatever lived in it; an entry left behind then serves the
+-   *next* occupant's bytes under the old name. That is not a theoretical hazard - it is how a 24-bit
+-   BGD1 turned into FAT debris and a black background. Dropping the entries is safe because a pack
+-   re-sends every object it names. */
+-static uint8_t dir_drop_range(uint32_t pg, uint32_t pages)
++/* Find `blocks` consecutive free blocks. 1 = found (*outPage set to the block-aligned first page), 0 = the area
++   has no such run. A 0 return means NOTHING was erased, dropped or committed. */
++static uint8_t alloc_run(uint32_t blocks, uint32_t *outPage)
+ {
+-    uint16_t i;
+-    uint8_t  dropped = 0;
++    uint32_t need, from, cand, lap;
+ 
+-    for (i = 0; i < s_dir.count && i < ENT_MAX; i++)
+-    {
+-        DirEnt *e = &s_dir.ent[i];
++    if (!outPage || !blocks)
++        return 0;
+ 
+-        if (e->used != SLOT_USED || !e->pages)
+-            continue;
+-        if ((uint32_t)e->startPage >= pg + pages || pg >= (uint32_t)e->startPage + e->pages)
+-            continue;
++    need = blocks * NAND_PAGES_PER_BLK;
++    if (need > DATA_LAST_PG - DATA_FIRST_PG)
++        return 0;                                   /* larger than the whole object area */
+ 
+-        UART_Debug("store: pages reused, dropping object ");
+-        UART_DebugNum(e->kind);
+-        UART_Debug("[");
+-        UART_DebugNum(e->index);
+-        UART_Debug("]\r\n");
+-        e->used = 0;
+-        dropped = 1;
++    from = s_dir.nextPage;
++    if (from < DATA_FIRST_PG || from > DATA_LAST_PG)
++        from = DATA_FIRST_PG;
++    from = (from + NAND_PAGES_PER_BLK - 1) / NAND_PAGES_PER_BLK * NAND_PAGES_PER_BLK;
++    if (from + need > DATA_LAST_PG)
++        from = DATA_FIRST_PG;                       /* the tail has no room: start the search at the beginning */
++    if (s_needWrap)
++        from = DATA_FIRST_PG;                       /* V2.14 hint after a refused page program; the search below
++                                                       still refuses to touch a live range */
++
++    for (lap = 0; lap < 2; lap++)
++    {
++        cand = (lap == 0) ? from : DATA_FIRST_PG;
++        for (; cand + need <= DATA_LAST_PG; cand += NAND_PAGES_PER_BLK)
++        {
++            if (lap == 1 && cand >= from)
++                break;                              /* the second lap only covers what the first one skipped */
++            if (!dir_busy_range(cand, need))
++            {
++                *outPage = cand;
++                return 1;
++            }
++        }
+     }
+-    return dropped;
++    return 0;
+ }
+ 
+ // ------------------------------------------------------------- upload ------
+@@ -290,50 +558,40 @@ int STORE_Begin(uint8_t kind, uint8_t index, uint32_t len, uint32_t crc)
+        garbage. The host's bytes arrived intact and the CRC matched - "ACK (committed)" - and the object
+        then read back as rubbish: IDENT "map=0 rows", no lyt1: lines, a blank panel. That was never a
+        protocol bug, it was a missing erase. */
+-    s_upStart   = (s_dir.nextPage + NAND_PAGES_PER_BLK - 1) / NAND_PAGES_PER_BLK * NAND_PAGES_PER_BLK;
+-    /* V2.14: the append pointer only ever grew, so a region that refuses a page program (worn / bad block)
+-       made every later big object fail at that page - "NAK 1 at frame 480" on a 166 KB font, and the 1.2 MB
+-       picture never landed at all. After one refusal the next upload restarts at the first data block. A
+-       full pack re-uploads every object, so nothing live is lost; the blocks there are erased below. */
+-    if (s_needWrap)
+-    {
+-        s_upStart  = DATA_FIRST_PG;
+-        s_needWrap = 0;
+-        UART_Debug("store: wrapping to the first data block\r\n");
+-    }
++    /* R1 / R3: FIND A FREE RUN - NOTHING DESTRUCTIVE HAPPENS HERE ANY MORE.
++     *
++     * The old code aligned the append pointer, wrapped it to the first data block when it reached the fence,
++     * and then - if that slot happened to hold a live object - dropped those entries and COMMITTED the drop
++     * before a single byte of the replacement had arrived. After a wrap, an upload that later failed left the
++     * node with neither the old object nor a new one, and the older directory copy could not help because its
++     * sequence number is lower.
++     *
++     * alloc_run() replaces all of that. It searches for a block-aligned run of the size this object needs that
++     * no live entry of either recoverable directory copy references, starting at nextPage and wrapping to the
++     * first data block when needed. Its answer is either a run that is safe to erase, or "no" - and "no"
++     * returns 9 with the directory, both sequence numbers, every entry and every stored byte untouched, so the
++     * pack that is on the glass keeps painting. nextPage and s_needWrap are only hints about where to start
++     * looking now, never a reason to overwrite anything.
++     *
++     * (The V2.26 fence lives inside alloc_run(): it never returns a run that ends past DATA_LAST_PG, so the
++     * store still cannot walk into the FAT volume. The V2.14 s_needWrap restart is honoured as a start position
++     * for the search, which is all it ever needed to be.) */
+     {
+         uint32_t blocks = (s_upPages + NAND_PAGES_PER_BLK - 1) / NAND_PAGES_PER_BLK;
+         uint32_t b;
+ 
+-        /* V2.26: the fence. Without it the log walked past the end of the object area and into the FAT
+-           volume (disk.c, block 512 = 64 MB), where it erased the disk's metadata and read FAT bytes back
+-           as an object. Wrap instead - and if the object cannot fit even from the first data block, say so
+-           here rather than write half of it over the volume. */
+-        if (s_upStart + blocks * NAND_PAGES_PER_BLK > DATA_LAST_PG)
++        if (!alloc_run(blocks, &s_upStart))
+         {
+-            s_upStart = DATA_FIRST_PG;
+-            UART_Debug("store: object area full, wrapping to the first data block\r\n");
+-            if (blocks * NAND_PAGES_PER_BLK > DATA_LAST_PG - DATA_FIRST_PG)
+-            {
+-                s_upOn = 0;
+-                return 9;                /* the object is larger than the whole object area */
+-            }
+-        }
+-
+-        /* These pages are about to be erased, so anything the directory still points at in them is dead.
+-           Take the entries out first and commit that, so a failed upload cannot leave the node serving
+-           bytes that are no longer the object's. */
+-        if (dir_overlaps(s_upStart, blocks * NAND_PAGES_PER_BLK))
+-        {
+-            (void)dir_drop_range(s_upStart, blocks * NAND_PAGES_PER_BLK);
+-            if (dir_commit() != 0)
+-            {
+-                s_upOn = 0;
+-                return 9;                /* keep the old picture rather than erase into a stale directory */
+-            }
+-            store_refresh();             /* the map / "ready" may have just lost an object */
++            s_upOn = 0;
++            UART_Debug("store: no free run of ");
++            UART_DebugNum((uint16_t)blocks);
++            UART_Debug(" block(s) - the stored pack is untouched\r\n");
++            return 9;                    /* clean allocation failure: nothing erased, dropped or committed */
+         }
++        s_needWrap = 0;                  /* the search has done the wrapping */
+ 
++        /* The run is provably unreferenced, so this erase cannot destroy a stored object. A failure here still
++           leaves every entry and every other object as they were - nothing was dropped or committed. */
+         for (b = 0; b < blocks; b++)
+             if (NAND_EraseBlock((s_upStart / NAND_PAGES_PER_BLK) + b) != NAND_OK)
+             {
+@@ -395,7 +653,11 @@ void STORE_SetExpectedCrc(uint32_t crc)
+ 
+ int STORE_End(void)
+ {
+-    DirEnt e;
++    DirEnt   e;
++    DirEnt   prev;                       /* R3 rollback: the entry as the media still has it   */
++    uint8_t  hadPrev;
++    uint16_t count0;
++    uint32_t nextPage0;
+ 
+     if (!s_upOn)
+         return 7;
+@@ -427,11 +689,42 @@ int STORE_End(void)
+ 
+     s_upOn = 0;
+ 
++    /* R3 rollback state. A whole Directory copy (500 B on the stack) was used here first; the build has only
++       ~2 KB of RAM to spare, so what is recorded is exactly what dir_put() is able to change: one entry, the
++       count and the allocation hint - 30 bytes. */
++    {
++        DirEnt *p0 = dir_find(s_upKind, s_upIdx);
++
++        hadPrev = (uint8_t)(p0 != 0);
++        prev    = hadPrev ? *p0 : e;     /* e only silences the compiler; prev is read only when hadPrev */
++        count0    = s_dir.count;
++        nextPage0 = s_dir.nextPage;
++    }
++
+     if (dir_put(&e) != 0)
+-        return 8;                        /* directory full */
++        return 8;                        /* directory full: s_dir was not touched */
+     s_dir.nextPage = s_upStart + s_upPages;
+     if (dir_commit() != 0)
++    {
++        /* Neither directory copy is known to name the new entry, and the store must not serve it either:
++           put back what the media still has - the previous entry, or no entry at all if the object was new.
++           Without this the RAM directory described an object the media did not have, and a later read of this
++           (kind,index) returned bytes the store had never committed. The old object's pages were never
++           touched, so the old object is intact. */
++        if (hadPrev)
++        {
++            DirEnt *q = dir_find(s_upKind, s_upIdx);
++
++            if (q)
++                *q = prev;
++        }
++        else if (s_dir.count > count0)
++        {
++            s_dir.count = count0;        /* the entry dir_put() appended is uncommitted: drop it */
++        }
++        s_dir.nextPage = nextPage0;
+         return 6;                        /* the old directory is still live */
++    }
+     store_refresh();                     /* the directory changed: IDENT, the map and "ready" follow */
+     if (s_upKind == STORE_BG && s_upIdx < 4)
+     {
+@@ -475,7 +768,24 @@ int STORE_Wipe(void)
+     s_dir.nextPage = DATA_FIRST_PG;
+ 
+     if (dir_commit() != 0)
++    {
++        /* The wipe was refused, and s_dir has already been emptied in RAM. The copy that is still live on the
++           media carries the pre-wipe entries, and s_genLive still describes exactly those ranges - so move them
++           into the "other copy" slot, which is where the allocator looks for anything it must not erase. The
++           copy the commit was writing is erased or ambiguous: do not trust it. */
++        s_genOld->n    = s_genLive->n;
++        s_genOld->full = s_genLive->full;
++        memcpy(s_genOld->r, s_genLive->r, sizeof(s_genOld->r));
++        s_oldOk = (uint8_t)((s_genOld->n || s_genOld->full) ? 1 : 0);
+         return -1;
++    }
++
++    /* R1: the wiped directory carries the higher sequence number and is what recovery selects, so the pre-wipe
++       ranges in the other copy can never be selected again - stop reserving them. RAM only: no extra NAND
++       write, no format change. */
++    gen_clear(s_genOld);
++    s_oldOk = 0;
++    gen_from_dir(s_genLive, &s_dir);
+ 
+     store_refresh();
+     return 0;

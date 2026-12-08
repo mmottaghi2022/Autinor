@@ -1,0 +1,47 @@
+﻿diff --git a/tools/lcd-can-v36-upload.js b/work/v36/host/lcd-can-v36-upload.firstdata.js
+index 365f55d..ce44c0b 100644
+--- a/tools/lcd-can-v36-upload.js
++++ b/work/v36/host/lcd-can-v36-upload.firstdata.js
+@@ -398,12 +398,33 @@ async function putObject(o) {
+     }
+ 
+     let s = 0, sent = 0, nak = null, mark = cursor();
++    /* V3.6 DIAG (first DATA acknowledgement). The frame below that opens the object is DATA frame 0:
++       STORE_Begin() runs there (proto.c:525) and its return code is acked on that same frame (proto.c:547).
++       The answer must be read on a QUIET bus, because ican_tx() has three mailboxes and DROPS an answer when
++       all three are busy (ican.c:684-691, counted in s_txNoMailbox and "invisible on the wire" per
++       work/v35/V35_FIRMWARE_AUDIT.md:49-50) - which is why a NAK emitted inside a 12-frame burst never
++       arrives. fr0Mark is the watermark taken BEFORE that frame, so no earlier answer can be mistaken for it. */
++    const fr0Mark = mark, t0 = Date.now();
++    let said0 = false;
+     for (let off = 0; off < len && !nak; off += 6) {
+       if (sent % opt.burst === 0) await prime();          // absorb the bridge's dropped first frame
+       const fr = [0x03, s & 255, 0, 0, 0, 0, 0, 0];
+       for (let k = 0; k < 6 && off + k < len; k++) fr[2 + k] = data[off + k];
+       send(0x2A0, fr);
+       s = (s + 1) & 255; sent++;
++      if (sent === 1) {
++        /* Read the answer to the frame that opened the object, before the rest of the burst can bury it. */
++        await sleep(120);
++        const a0 = frames.filter(f => f.seq > fr0Mark && f.id === 0x2A1 && f.bytes[0] === 1);
++        if (a0.length) {
++          const c0 = U.classifyAnswer(a0[0].bytes);
++          say('    DATA#0 <- 0x' + a0[0].id.toString(16).toUpperCase() + ' ' + p_hex(a0[0].bytes) +
++              '   rx#' + a0[0].seq + '   +' + (a0[0].at - t0) + ' ms   ' + c0.text +
++              '   STORE_Begin rc=' + a0[0].bytes[1]);
++          nak = c0.text; said0 = true;
++          break;                                   /* no END: the node already dropped the transfer */
++        }
++      }
+       if (sent % opt.burst === 0) {
+         await sleep(opt.gap);
+         const a = frames.filter(f => f.seq > mark && f.id === 0x2A1 && f.bytes[0] === 1);
+@@ -411,7 +432,7 @@ async function putObject(o) {
+         if (a.length) nak = U.classifyAnswer(a[0].bytes).text;
+       }
+     }
+-    if (nak) { say('    DATA: ' + nak + ' - retrying the object'); await sleep(300); continue; }
++    if (nak) { if (!said0) say('    DATA: ' + nak + ' - retrying the object'); await sleep(300); continue; }
+ 
+     await sleep(opt.gap);
+     c = cursor();

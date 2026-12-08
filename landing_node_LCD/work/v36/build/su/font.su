@@ -1,0 +1,8 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:25:5:FONT_Prepare	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:118:12:font_index	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:44:6:FONT_Load	48	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:102:11:FONT_Meta	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:111:6:FONT_LoadAll	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:134:9:FONT_HasGlyph	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:141:10:FONT_TextWidth	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\font.c:162:9:FONT_DrawChar	120	static

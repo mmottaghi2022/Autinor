@@ -1,0 +1,10 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:16:6:UART_Init	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:37:6:USART1_IRQHandler	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:55:6:UART_SendByte	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:61:6:UART_Send	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:76:6:UART_SendStr	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:82:6:UART_Debug	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:94:6:UART_DebugNum	32	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:118:6:UART_DebugHex	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:142:10:UART_Available	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\uart.c:147:9:UART_ReadByte	0	static

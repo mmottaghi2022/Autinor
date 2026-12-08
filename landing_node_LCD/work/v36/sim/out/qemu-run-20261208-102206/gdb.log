@@ -1,0 +1,35 @@
+﻿Reset_Handler () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:110
+110	    while (d < &_edata) *d++ = *s++;
+Breakpoint 1 at 0xfd0: file D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c, line 99.
+RUNNER-CONNECTED port=56067
+
+Breakpoint 1, sim_main () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:99
+99	    for (;;)
+RUNNER-STOP pc=0xfd0
+RUNNER-DONE 1
+RUNNER-N 42
+RUNNER-PAIR 1 0
+RUNNER-PAIR 2 0
+RUNNER-PAIR 3 0
+RUNNER-PAIR 4 1625
+RUNNER-PAIR 5 0
+RUNNER-PAIR 6 0
+RUNNER-PAIR 7 0
+RUNNER-PAIR 8 0
+RUNNER-PAIR 9 0
+RUNNER-PAIR 10 0
+RUNNER-PAIR 11 9
+RUNNER-PAIR 12 0
+RUNNER-PAIR 13 0
+RUNNER-PAIR 14 0
+RUNNER-PAIR 15 5
+RUNNER-PAIR 16 0
+RUNNER-PAIR 17 0
+RUNNER-PAIR 18 0
+RUNNER-PAIR 19 0
+RUNNER-PAIR 20 7
+RUNNER-PAIR 21 5
+RUNNER-STATE count=1 nextPage=193 seq=4 upOn=0 oldOk=1 slot=1
+RUNNER-ENT used=165 kind=1 index=1 startPage=192 pages=1 len=1625 crc=3472269821
+RUNNER-COMPLETION: reached
+

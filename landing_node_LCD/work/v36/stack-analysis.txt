@@ -1,0 +1,69 @@
+﻿===== BEFORE (pre-patch ELF + pre-patch frames) =====
+frames known: 263   functions in ELF: 259   call edges: 577
+
+ADC1_2_IRQHandler                      0 B   ADC1_2_IRQHandler(0)
+HardFault_Handler                      0 B   HardFault_Handler(0)
+Reset_Handler                          0 B   Reset_Handler(0)
+TIM2_IRQHandler                        8 B   TIM2_IRQHandler(8)
+TIM4_IRQHandler                        0 B   TIM4_IRQHandler(0)
+USART1_IRQHandler                      8 B   USART1_IRQHandler(8)
+USB_IrqHandler                       188 B   USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+USB_LP_CAN1_RX0_IRQHandler           196 B   USB_LP_CAN1_RX0_IRQHandler(8) -> USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+main                                1152 B   main(104) -> STORE_Init(8) -> dir_load.isra.0(1016) -> NAND_ReadPage(24)
+
+deepest thread chain : 1152 B  (main)
+  main(104) -> STORE_Init(8) -> dir_load.isra.0(1016) -> NAND_ReadPage(24)
+deepest single ISR   : 196 B  (USB_LP_CAN1_RX0_IRQHandler)
+  USB_LP_CAN1_RX0_IRQHandler(8) -> USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+
+conservative worst case (thread + one ISR pre-empting it): 1348 B
+
+boot / init path (main): 1152 B
+  main(104) -> STORE_Init(8) -> dir_load.isra.0(1016) -> NAND_ReadPage(24)
+
+store.c frames (bytes):
+  dir_load.isra                1016   called from: 
+  STORE_End                      72   called from: STORE_MapSave, handle_frame
+  STORE_Begin                    40   called from: STORE_MapSave, handle_frame
+  dir_commit                     32   called from: STORE_Begin, STORE_End, STORE_Init, STORE_Wipe
+  STORE_Data                     32   called from: STORE_MapSave, handle_frame
+  dir_find                       16   called from: STORE_End, STORE_Init, STORE_ObjLen, STORE_ObjRead
+  STORE_Wipe                      8   called from: PROTO_Apply, proto_byte
+  STORE_Init                      8   called from: main
+
+===== AFTER (patched) =====
+frames known: 267   functions in ELF: 263   call edges: 582
+
+ADC1_2_IRQHandler                      0 B   ADC1_2_IRQHandler(0)
+HardFault_Handler                      0 B   HardFault_Handler(0)
+Reset_Handler                          0 B   Reset_Handler(0)
+TIM2_IRQHandler                        8 B   TIM2_IRQHandler(8)
+TIM4_IRQHandler                        0 B   TIM4_IRQHandler(0)
+USART1_IRQHandler                      8 B   USART1_IRQHandler(8)
+USB_IrqHandler                       188 B   USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+USB_LP_CAN1_RX0_IRQHandler           196 B   USB_LP_CAN1_RX0_IRQHandler(8) -> USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+main                                1180 B   main(104) -> STORE_Init(8) -> dir_load.isra.0(1024) -> dir_validate(32) -> CRC32_Calc(12)
+
+deepest thread chain : 1180 B  (main)
+  main(104) -> STORE_Init(8) -> dir_load.isra.0(1024) -> dir_validate(32) -> CRC32_Calc(12)
+deepest single ISR   : 196 B  (USB_LP_CAN1_RX0_IRQHandler)
+  USB_LP_CAN1_RX0_IRQHandler(8) -> USB_IrqHandler(88) -> usb_tx_kick(88) -> pma_write(12)
+
+conservative worst case (thread + one ISR pre-empting it): 1376 B
+
+boot / init path (main): 1180 B
+  main(104) -> STORE_Init(8) -> dir_load.isra.0(1024) -> dir_validate(32) -> CRC32_Calc(12)
+
+store.c frames (bytes):
+  dir_load.isra                1024   called from: 
+  STORE_End                      96   called from: STORE_MapSave, handle_frame
+  STORE_Begin                    40   called from: STORE_MapSave, handle_frame
+  dir_validate                   32   called from: dir_load.isra.0
+  dir_commit                     32   called from: STORE_End, STORE_Init, STORE_Wipe
+  STORE_Data                     32   called from: STORE_MapSave, handle_frame
+  dir_find                       16   called from: STORE_End, STORE_Init, STORE_ObjLen, STORE_ObjRead
+  gen_add.part.0                 16   called from: dir_commit_failed, gen_from_dir
+  gen_from_dir                   16   called from: STORE_Wipe, dir_commit, dir_load.isra.0
+  dir_commit_failed              16   called from: 
+  STORE_Wipe                     16   called from: PROTO_Apply, proto_byte
+  STORE_Init                      8   called from: main

@@ -1,0 +1,1126 @@
+Archive member included to satisfy reference by file (symbol)
+
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o (exit)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o) (__stdio_exit_handler)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o) (_fwalk_sglue)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o) (__sread)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+                              C:\Users\User\AppData\Local\Temp\cciMHyyK.o (memcmp)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o (memset)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+                              C:\Users\User\AppData\Local\Temp\cciMHyyK.o (strncpy)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o) (_close_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o) (errno)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o) (_impure_ptr)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o) (_lseek_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o) (_read_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o) (_write_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o (__libc_init_array)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o) (__retarget_lock_init_recursive)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+                              C:\Users\User\AppData\Local\Temp\cciMHyyK.o (memcpy)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+                              C:\Users\User\AppData\Local\Temp\cciMHyyK.o (strlen)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o) (_free_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o) (_malloc_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o) (__malloc_lock)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o) (_fflush_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o) (_sbrk_r)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o) (_close)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o) (_lseek)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o) (_read)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o) (_sbrk)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o) (_write)
+D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+                              D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o) (_exit)
+
+Discarded input sections
+
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .rodata.all_implied_fbits
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .init_array    0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .fini_array    0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .eh_frame      0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .tm_clone_table
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .text.deregister_tm_clones
+                0x00000000       0x1c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .text.register_tm_clones
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .data.__dso_handle
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .text.__do_global_dtors_aux
+                0x00000000       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .text.frame_dummy
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .bss.completed.1
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .bss.object.0  0x00000000       0x18 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+ .text          0x00000000       0x7c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .ARM.extab     0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .ARM.exidx     0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .debug_line_str
+                0x00000000       0xd2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .ARM.attributes
+                0x00000000       0x1b D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .data          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss           0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dbg_put_s
+                0x00000000       0x18 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dbg_put_u.part.0
+                0x00000000       0x44 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dbg_put_u
+                0x00000000        0xe C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_SetExpectedCrc
+                0x00000000       0x14 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_Uploaded
+                0x00000000       0x14 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_UploadOpen
+                0x00000000       0x10 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_RenderScratch
+                0x00000000       0x18 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_Busy
+                0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_Wipe
+                0x00000000       0x80 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_ObjToLCD
+                0x00000000       0x28 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_MapCount
+                0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_ObjectMask
+                0x00000000       0x30 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_MapGet
+                0x00000000       0x5c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_MapSet
+                0x00000000       0x44 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_MapFind
+                0x00000000       0x48 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_MapSave
+                0x00000000       0xc4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_IsReady
+                0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .rodata.STORE_PackCheck.str1.1
+                0x00000000       0xa3 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_PackCheck
+                0x00000000      0x204 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_PicMask
+                0x00000000        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .rodata.STORE_DbgPrint.str1.1
+                0x00000000       0x49 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_DbgPrint
+                0x00000000      0x1f8 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.line.0    0x00000000       0x80 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.buf.1     0x00000000      0x400 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .text          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .data          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .bss           0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000      0xac6 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000       0x51 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000      0x103 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000       0x6a C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x00000000      0x1df C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .data          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .bss           0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_ReadID
+                0x00000000        0x8 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_ReadStatus
+                0x00000000        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_IsErased
+                0x00000000       0x2c C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_StreamToLCD
+                0x00000000        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_DbgPrint
+                0x00000000        0x2 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_SelfTest
+                0x00000000        0x2 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .text.NAND_SelfTestPrint
+                0x00000000        0x2 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0xac6 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x56 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x51 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x103 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x6a C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x1df C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x69f C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000     0x7def C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x1cc C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0xe9 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x61 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x24 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x43 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x189 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x38c C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x4a C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x58 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000      0x177 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x00000000       0x3c C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .data          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .bss           0x00000000        0x0 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_Init
+                0x00000000       0x14 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_SendByte
+                0x00000000       0x18 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_Send
+                0x00000000       0x16 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_SendStr
+                0x00000000        0x4 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .rodata.UART_DebugHex.str1.1
+                0x00000000       0x11 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_DebugHex
+                0x00000000       0x24 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_Available
+                0x00000000        0x4 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_ReadByte
+                0x00000000        0x4 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.sim_console
+                0x00000000        0x8 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0xac6 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x56 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x51 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x103 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x6a C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x1df C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x69f C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000     0x7def C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x1cc C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x61 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x24 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x43 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x189 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x38c C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x4a C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x58 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000      0x177 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x00000000       0x3c C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .group         0x00000000        0xc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .text          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .data          0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .bss           0x00000000        0x0 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0xac6 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x56 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x22 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x51 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x103 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x6a C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x1df C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x69f C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000     0x7def C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x1cc C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0xe9 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x28 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x61 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x24 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x43 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x189 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x38c C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x4a C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x34 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x58 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x8e C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x16 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000      0x177 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x10 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_macro   0x00000000       0x3c C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .text.exit     0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .debug_frame   0x00000000       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-exit.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.std      0x00000000       0x6c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.stdio_exit_handler
+                0x00000000       0x18 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.cleanup_stdio
+                0x00000000       0x40 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__fp_lock
+                0x00000000       0x18 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__fp_unlock
+                0x00000000       0x18 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.global_stdio_init.part.0
+                0x00000000       0x3c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__sfp_lock_acquire
+                0x00000000        0xc D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__sfp_lock_release
+                0x00000000        0xc D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__sfp    0x00000000       0xa4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__sinit  0x00000000       0x30 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__fp_lock_all
+                0x00000000       0x1c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text.__fp_unlock_all
+                0x00000000       0x1c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .data.__sglue  0x00000000        0xc D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .bss.__sf      0x00000000      0x138 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .bss.__stdio_exit_handler
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .debug_frame   0x00000000      0x144 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-findfp.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .text._fwalk_sglue
+                0x00000000       0x3c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .debug_frame   0x00000000       0x34 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fwalk.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text.__sread  0x00000000       0x22 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text.__seofread
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text.__swrite
+                0x00000000       0x38 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text.__sseek  0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text.__sclose
+                0x00000000        0x8 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .debug_frame   0x00000000       0x88 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-stdio.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .text.strncpy  0x00000000       0x26 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .debug_frame   0x00000000       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strncpy.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .text._close_r
+                0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-closer.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .text._reclaim_reent
+                0x00000000       0xac D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .bss.errno     0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .debug_frame   0x00000000       0x38 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-reent.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .data._impure_ptr
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .data._impure_data
+                0x00000000       0x4c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-impure.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .text._lseek_r
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lseekr.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .text._read_r  0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-readr.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .text._write_r
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-writer.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .text.__libc_init_array
+                0x00000000       0x48 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-init.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_init
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_init_recursive
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_close
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_close_recursive
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_acquire
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_acquire_recursive
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_try_acquire
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_try_acquire_recursive
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_release
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text.__retarget_lock_release_recursive
+                0x00000000        0x2 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___arc4random_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___dd_hash_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___tz_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___env_recursive_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___malloc_recursive_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___at_quick_exit_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___atexit_recursive_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .bss.__lock___sfp_recursive_mutex
+                0x00000000        0x1 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .debug_frame   0x00000000       0xb0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-lock.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+ .text          0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .ARM.extab     0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .ARM.exidx     0x00000000        0x8 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .debug_line_str
+                0x00000000       0xe7 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .eh_frame      0x00000000       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .ARM.attributes
+                0x00000000       0x17 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-strlen.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .text._free_r  0x00000000       0x90 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .debug_frame   0x00000000       0x38 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-freer.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .text.sbrk_aligned
+                0x00000000       0x44 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .text._malloc_r
+                0x00000000      0x100 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .bss.__malloc_sbrk_start
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .bss.__malloc_free_list
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .debug_frame   0x00000000       0x50 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mallocr.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .text.__malloc_lock
+                0x00000000        0xc D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .text.__malloc_unlock
+                0x00000000        0xc D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .debug_frame   0x00000000       0x30 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-mlock.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .text.__sflush_r
+                0x00000000      0x100 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .text._fflush_r
+                0x00000000       0x50 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .text.fflush   0x00000000       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .debug_frame   0x00000000       0x5c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-fflush.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .text._sbrk_r  0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .debug_frame   0x00000000       0x2c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-sbrkr.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .text._close   0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .gnu.warning._close
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(close.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .text._lseek   0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .gnu.warning._lseek
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(lseek.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .text._read    0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .gnu.warning._read
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(read.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .text._sbrk    0x00000000       0x1c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .bss.heap_end.0
+                0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(sbrk.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .text._write   0x00000000       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .gnu.warning._write
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(write.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .text._exit    0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .debug_frame   0x00000000       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a(_exit.o)
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .rodata.all_implied_fbits
+                0x00000000       0x24 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .eh_frame      0x00000000        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .tm_clone_table
+                0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .ARM.attributes
+                0x00000000       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+ .text          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+ .data          0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+ .bss           0x00000000        0x0 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+ .init          0x00000000        0x8 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+ .fini          0x00000000        0x8 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+ .ARM.attributes
+                0x00000000       0x1d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x08000000         0x00100000         xr
+RAM              0x20000000         0x00400000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtbegin.o
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crt0.o
+LOAD C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+LOAD C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+LOAD C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+LOAD C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+LOAD C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+START GROUP
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libgcc.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libc_nano.a
+END GROUP
+START GROUP
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libgcc.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libc_nano.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a
+END GROUP
+START GROUP
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libgcc.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libc_nano.a
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libnosys.a
+END GROUP
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtend.o
+LOAD D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crtn.o
+                0x20400000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
+
+.isr_vector     0x08000000        0x8
+ *(.isr_vector)
+ .isr_vector    0x08000000        0x8 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x08000000                sim_vectors
+
+.text           0x08000008     0x110c
+ *(.text*)
+ .text.dir_find
+                0x08000008       0x40 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dir_validate
+                0x08000048       0xcc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.gen_add.part.0
+                0x08000114       0x40 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.gen_from_dir
+                0x08000154       0x2e C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ *fill*         0x08000182        0x2 
+ .text.dir_load.isra.0
+                0x08000184      0x13c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dir_commit_failed
+                0x080002c0       0x50 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.dir_commit
+                0x08000310       0xe4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_Data
+                0x080003f4       0xd0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x080003f4                STORE_Data
+ .text.STORE_Abort
+                0x080004c4       0x14 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x080004c4                STORE_Abort
+ .text.STORE_Begin
+                0x080004d8      0x1ac C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x080004d8                STORE_Begin
+ .text.STORE_ObjLen
+                0x08000684        0xc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x08000684                STORE_ObjLen
+ .text.STORE_ObjRead
+                0x08000690       0x5a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x08000690                STORE_ObjRead
+ *fill*         0x080006ea        0x2 
+ .text.pack_bg_ok
+                0x080006ec      0x134 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.store_refresh
+                0x08000820      0x110 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .text.STORE_End
+                0x08000930      0x1e8 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x08000930                STORE_End
+ .text.STORE_Init
+                0x08000b18       0x3c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                0x08000b18                STORE_Init
+ .text.CRC32_Calc
+                0x08000b54       0x34 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+                0x08000b54                CRC32_Calc
+ .text.NAND_Init
+                0x08000b88       0x28 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x08000b88                NAND_Init
+ .text.NAND_ReadPage
+                0x08000bb0       0x2c C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x08000bb0                NAND_ReadPage
+ .text.NAND_WritePage
+                0x08000bdc       0x5c C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x08000bdc                NAND_WritePage
+ .text.NAND_EraseBlock
+                0x08000c38       0x68 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x08000c38                NAND_EraseBlock
+ .text.sim_page
+                0x08000ca0       0x14 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x08000ca0                sim_page
+ .text.put      0x08000cb4       0x3c C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .text.UART_Debug
+                0x08000cf0        0x4 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+                0x08000cf0                UART_Debug
+ .text.UART_DebugNum
+                0x08000cf4       0x3c C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+                0x08000cf4                UART_DebugNum
+ .text.rec      0x08000d30       0x2c C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .text.upload.constprop.0
+                0x08000d5c       0x48 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .text.sim_main
+                0x08000da4      0x254 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x08000da4                sim_main
+ .text.Reset_Handler
+                0x08000ff8       0x50 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x08000ff8                Reset_Handler
+ .text.memcmp   0x08001048       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+                0x08001048                memcmp
+ .text.memset   0x08001068       0x10 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+                0x08001068                memset
+ .text.memcpy   0x08001078       0x1c D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+                0x08001078                memcpy
+ *(.rodata*)
+ .rodata.STORE_Begin.str1.1
+                0x08001094       0x7a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                                 0x42 (size before relaxing)
+ .rodata.pack_bg_ok.str1.1
+                0x0800110e       0x33 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .rodata.store_refresh.str1.1
+                0x0800110e        0x5 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .rodata.CSWTCH.153
+                0x0800110e        0x6 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+
+.glue_7         0x08001114        0x0
+ .glue_7        0x08001114        0x0 linker stubs
+
+.glue_7t        0x08001114        0x0
+ .glue_7t       0x08001114        0x0 linker stubs
+
+.vfp11_veneer   0x08001114        0x0
+ .vfp11_veneer  0x08001114        0x0 linker stubs
+
+.v4_bx          0x08001114        0x0
+ .v4_bx         0x08001114        0x0 linker stubs
+
+.init           0x08001114        0x4
+ .init          0x08001114        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+                0x08001114                _init
+
+.fini           0x08001118        0x4
+ .fini          0x08001118        0x4 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+                0x08001118                _fini
+
+.iplt           0x0800111c        0x0
+ .iplt          0x0800111c        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+
+.rel.dyn        0x0800111c        0x0
+ .rel.iplt      0x0800111c        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+
+.ARM.exidx
+ *(.ARM.exidx*)
+                0x0800111c                        _sidata = LOADADDR (.data)
+
+.data           0x20000000       0x14 load address 0x0800111c
+                0x20000000                        _sdata = .
+ *(.data*)
+ .data.s_genOld
+                0x20000000        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .data.s_genLive
+                0x20000004        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .data.s_dbgCmDiff
+                0x20000008        0x2 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .data.s_dbgCmCode
+                0x2000000a        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ *fill*         0x2000000b        0x1 
+ .data.sim_fail_program_page
+                0x2000000c        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x2000000c                sim_fail_program_page
+ .data.sim_fail_erase_block
+                0x20000010        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x20000010                sim_fail_erase_block
+                0x20000014                        . = ALIGN (0x4)
+                0x20000014                        _edata = .
+
+.igot.plt       0x20000014        0x0 load address 0x08001130
+ .igot.plt      0x20000014        0x0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+
+.bss            0x20000014   0x2030bc load address 0x08001130
+                0x20000014                        _sbss = .
+ *(.bss*)
+ .bss.rb.2      0x20000014      0x1f4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_mapCount
+                0x20000208        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_map     0x20000209      0x2c0 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_needWrap
+                0x200004c9        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upFill  0x200004ca        0x2 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upBuf   0x200004cc      0x800 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upWritten
+                0x20000ccc        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upPages
+                0x20000cd0        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upStart
+                0x20000cd4        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upCrcRun
+                0x20000cd8        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upCrc   0x20000cdc        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upLen   0x20000ce0        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upIdx   0x20000ce4        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upKind  0x20000ce5        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_upOn    0x20000ce6        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_oldOk   0x20000ce7        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_genB    0x20000ce8       0x6a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_genA    0x20000d52       0x6a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_picMask
+                0x20000dbc        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ *fill*         0x20000dbd        0x3 
+ .bss.s_dbgCmSeq
+                0x20000dc0        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_dbgBseq
+                0x20000dc4        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_dbgAseq
+                0x20000dc8        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_dbgBok  0x20000dcc        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_dbgAok  0x20000dcd        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ *fill*         0x20000dce        0x2 
+ .bss.s_ready   0x20000dd0        0x4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.s_slot    0x20000dd4        0x1 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ *fill*         0x20000dd5        0x3 
+ .bss.s_dir     0x20000dd8      0x1f4 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .bss.sim_programs
+                0x20000fcc        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x20000fcc                sim_programs
+ .bss.sim_erases
+                0x20000fd0        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x20000fd0                sim_erases
+ .bss.sim_fail_all_erase
+                0x20000fd4        0x4 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+                0x20000fd4                sim_fail_all_erase
+ .bss.s_used    0x20000fd8      0x400 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .bss.s_page    0x200013d8   0x200000 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .bss.s_n       0x202013d8        0x2 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .bss.s_txt     0x202013da      0x800 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .bss.rd        0x20201bda      0x6a4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .bss.img_b     0x2020227e      0x6a4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .bss.img_a     0x20202922      0x6a4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ *fill*         0x20202fc6        0x2 
+ .bss.sim_done  0x20202fc8        0x4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x20202fc8                sim_done
+ .bss.sim_nresults
+                0x20202fcc        0x4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x20202fcc                sim_nresults
+ .bss.sim_results
+                0x20202fd0      0x100 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+                0x20202fd0                sim_results
+ *(COMMON)
+                0x202030d0                        . = ALIGN (0x4)
+                0x202030d0                        _ebss = .
+OUTPUT(D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness.elf elf32-littlearm)
+LOAD linker stubs
+
+.ARM.attributes
+                0x00000000       0x29
+ .ARM.attributes
+                0x00000000       0x1d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp/crti.o
+ .ARM.attributes
+                0x0000001d       0x2d C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .ARM.attributes
+                0x0000004a       0x2d C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .ARM.attributes
+                0x00000077       0x2d C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .ARM.attributes
+                0x000000a4       0x2d C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .ARM.attributes
+                0x000000d1       0x2d C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .ARM.attributes
+                0x000000fe       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+ .ARM.attributes
+                0x0000012b       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+ .ARM.attributes
+                0x00000158       0x2d D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)
+
+.comment        0x00000000       0x44
+ .comment       0x00000000       0x44 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                                 0x45 (size before relaxing)
+ .comment       0x00000044       0x45 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .comment       0x00000044       0x45 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .comment       0x00000044       0x45 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .comment       0x00000044       0x45 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_info     0x00000000     0x3a2b
+ .debug_info    0x00000000     0x2609 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_info    0x00002609      0x121 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_info    0x0000272a      0x48f C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_info    0x00002bb9      0x32b C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_info    0x00002ee4      0xb47 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_abbrev   0x00000000      0xbec
+ .debug_abbrev  0x00000000      0x571 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_abbrev  0x00000571       0xa6 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_abbrev  0x00000617      0x1b9 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_abbrev  0x000007d0      0x1a5 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_abbrev  0x00000975      0x277 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_loclists
+                0x00000000     0x20b1
+ .debug_loclists
+                0x00000000     0x1a10 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_loclists
+                0x00001a10       0xc8 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_loclists
+                0x00001ad8      0x2ca C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_loclists
+                0x00001da2      0x168 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_loclists
+                0x00001f0a      0x1a7 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_aranges  0x00000000      0x278
+ .debug_aranges
+                0x00000000      0x138 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_aranges
+                0x00000138       0x20 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_aranges
+                0x00000158       0x78 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_aranges
+                0x000001d0       0x70 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_aranges
+                0x00000240       0x38 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_rnglists
+                0x00000000      0x306
+ .debug_rnglists
+                0x00000000      0x211 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_rnglists
+                0x00000211       0x13 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_rnglists
+                0x00000224       0x55 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_rnglists
+                0x00000279       0x4f C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_rnglists
+                0x000002c8       0x3e C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_macro    0x00000000     0xa7e6
+ .debug_macro   0x00000000      0x1db C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000001db      0xac6 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000ca1       0x56 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000cf7       0x22 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000d19       0x22 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000d3b       0x8e C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000dc9       0x51 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000e1a      0x103 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000f1d       0x6a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00000f87      0x1df C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00001166      0x69f C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00001805     0x7def C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000095f4      0x1cc C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000097c0       0xe9 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000098a9       0x28 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000098d1       0x10 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000098e1       0x1c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000098fd       0x5e C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000995b       0x61 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000099bc       0x24 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x000099e0       0x43 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009a23       0x34 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009a57      0x189 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009be0      0x38c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009f6c       0x16 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009f82       0x4a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x00009fcc       0x34 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a000       0x10 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a010       0x58 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a068       0x8e C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a0f6       0x16 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a10c      0x177 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a283       0x10 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a293       0x3c C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_macro   0x0000a2cf       0x6d C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_macro   0x0000a33c      0x18d C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_macro   0x0000a4c9      0x177 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x0000a640       0x16 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_macro   0x0000a656      0x190 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_line     0x00000000     0x3aff
+ .debug_line    0x00000000     0x2061 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_line    0x00002061      0x327 C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_line    0x00002388      0x7c8 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_line    0x00002b50      0x747 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_line    0x00003297      0x868 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_str      0x00000000    0x3683a
+ .debug_str     0x00000000    0x3683a C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+                              0x36783 (size before relaxing)
+ .debug_str     0x0003683a     0x3d7c C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_str     0x0003683a    0x360a6 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_str     0x0003683a    0x35e37 C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_str     0x0003683a    0x360c4 C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+
+.debug_frame    0x00000000      0x750
+ .debug_frame   0x00000000      0x424 C:\Users\User\AppData\Local\Temp\cciMHyyK.o
+ .debug_frame   0x00000424       0x2c C:\Users\User\AppData\Local\Temp\ccpLv3mM.o
+ .debug_frame   0x00000450       0xf8 C:\Users\User\AppData\Local\Temp\cc26K4TT.o
+ .debug_frame   0x00000548      0x10c C:\Users\User\AppData\Local\Temp\ccPFavYe.o
+ .debug_frame   0x00000654       0x8c C:\Users\User\AppData\Local\Temp\cc25uqBI.o
+ .debug_frame   0x000006e0       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcmp.o)
+ .debug_frame   0x00000708       0x20 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memset.o)
+ .debug_frame   0x00000728       0x28 D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/thumb/v7-m/nofp\libg_nano.a(libc_a-memcpy-stub.o)

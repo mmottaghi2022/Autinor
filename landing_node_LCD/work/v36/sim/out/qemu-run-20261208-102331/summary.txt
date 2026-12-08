@@ -1,0 +1,9 @@
+﻿run id      : 20261208-102331
+qemu        : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+elf         : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+gdb port    : 56131
+verdict     : FAIL - TIMEOUT: gdb never returned (harness did not reach harness.c:99)
+exit code   : 3
+
+The breakpoint at harness.c:99 (0xfd0) was never hit: the harness either faulted or hung.
+A timeout is a failure, never a pass. See gdb.log / qemu.log.

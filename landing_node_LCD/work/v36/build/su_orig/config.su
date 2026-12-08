@@ -1,0 +1,11 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:198:12:cfg_program	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:226:12:cfg_free_slot	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:326:12:scene_write_next	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:332:12:gen_write_next	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:100:9:CFG_OrientForDesign	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:116:6:CFG_Load	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:338:5:CFG_Save	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:394:9:CFG_GetScene	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:425:6:CFG_SetScene	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:456:10:CFG_GenGet	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\config.c:465:5:CFG_SetGen	16	static

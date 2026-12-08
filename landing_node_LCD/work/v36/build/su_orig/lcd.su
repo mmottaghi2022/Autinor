@@ -1,0 +1,16 @@
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:72:13:lcd_cmd	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:85:13:lcd_data	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:98:13:busy_ms	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:208:16:lcd_read	0	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:602:13:grab_num	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:104:6:LCD_Init	16	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:193:6:LCD_Orientation	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:255:10:LCD_ReadID	8	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:414:6:LCD_Window	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:443:6:LCD_Pixel	12	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:453:6:LCD_FillArea	32	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:272:6:LCD_SelfTest	56	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:496:6:LCD_ColourTest	80	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:574:6:LCD_SlowMode	24	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:621:6:LCD_Grab	56	static
+D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:679:6:LCD_TestPattern	40	static

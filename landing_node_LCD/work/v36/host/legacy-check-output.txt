@@ -1,0 +1,10 @@
+﻿# store_legacy_check.js  (2026-12-07 13:01)
+# node work/v36/host/store_legacy_check.js
+# exit=0
+
+pre-patch allocator : {"begin":0,"fontStillLive":false,"fontIntact":false,"fontIntactAfterReboot":false,"count":2}
+repaired allocator  : {"begin":0,"fontStillLive":true,"fontIntact":true,"fontIntactAfterReboot":true,"count":2}
+
+legacy loses the object : true
+repair keeps the object : true
+DISCRIMINATION OK - the tests above would have caught the old bug

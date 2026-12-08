@@ -1,0 +1,23 @@
+﻿--- store.c warnings: ORIGINAL ---
+arm-none-eabi-gcc.exe: warning: \work\v36\store.c.orig: linker input file unused because linking not done
+--- store.c warnings: PATCHED ---
+\firmware_4\app\store.c: warning: comparison of integer expressions of different signedness: 'int' and 'uint32_t' {aka 'long unsigned int'} [-Wsign-compare]
+DIFF: DIFFERENT - inspect above
+
+--- compiling with -fstack-usage (frames > 64 B are reported) ---
+  \firmware_4\app\main.c:223:5: warning: stack usage is 104 bytes [-Wstack-usage=]
+  \firmware_4\app\lcd.c:496:6: warning: stack usage is 80 bytes [-Wstack-usage=]
+  \firmware_4\app\store.c:302:12: warning: stack usage is 1024 bytes [-Wstack-usage=]
+  \firmware_4\app\store.c:930:13: warning: stack usage is 72 bytes [-Wstack-usage=]
+  \firmware_4\app\store.c:654:5: warning: stack usage is 96 bytes [-Wstack-usage=]
+  \firmware_4\app\font.c:162:9: warning: stack usage is 120 bytes [-Wstack-usage=]
+  \firmware_4\app\layout.c:780:13: warning: stack usage is 192 bytes [-Wstack-usage=]
+  \firmware_4\app\layout.c:305:13: warning: stack usage is 96 bytes [-Wstack-usage=]
+  \firmware_4\app\layout.c:950:13: warning: stack usage is 88 bytes [-Wstack-usage=]
+  \firmware_4\app\layout.c:1041:6: warning: stack usage is 152 bytes [-Wstack-usage=]
+  \firmware_4\app\layout.c:1277:6: warning: stack usage is 144 bytes [-Wstack-usage=]
+  \firmware_4\app\proto.c:1475:13: warning: stack usage is 88 bytes [-Wstack-usage=]
+  \firmware_4\app\usb.c:610:13: warning: stack usage is 88 bytes [-Wstack-usage=]
+  \firmware_4\app\usb.c:764:6: warning: stack usage is 88 bytes [-Wstack-usage=]
+  \firmware_4\app\menu.c:131:13: warning: stack usage is 80 bytes [-Wstack-usage=]
+  \firmware_4\app\menu.c:218:5: warning: stack usage is 72 bytes [-Wstack-usage=]
