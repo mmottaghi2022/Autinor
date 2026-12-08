@@ -178,7 +178,10 @@ static uint8_t session_net_ok(void)
 static uint8_t session_alive(void)
 {
     if (s_ses.state != SES_OPEN) return 0;                 /* pending is NOT alive: nothing may start */
-    if ((int16_t)(msTimer - s_ses.deadline) > 0) { s_ses.state = SES_NONE; return 0; }
+    /* Expiry is observed here, but cleanup belongs exclusively to session_tick().
+       Changing state here would hide the OPEN session from session_tick(), leaving an owned
+       STORE transfer un-aborted if a late frame arrives before the next main-loop cleanup. */
+    if ((int16_t)(msTimer - s_ses.deadline) > 0) return 0;
     return 1;
 }
 
