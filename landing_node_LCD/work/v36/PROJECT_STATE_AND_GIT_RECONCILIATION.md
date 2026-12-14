@@ -12,7 +12,8 @@ branch   fix/v36-nand-can-flow-control
 HEAD     9c31513ea56c3d13d53ec101bbc7343103974ea4
 subject  fix(can): correct TX wait budget for APB access timing      (confirmed)
 result   three commits carrying the reconciled work (68638d4, 243a4a5, 57eb39e), and a fourth
-         that adds this report; `git log -1` names it
+         that adds this report; `git log -1` names it. Later commits to this file only correct
+         figures in it and are listed by `git log --oneline -- <this file>`
 ```
 
 
@@ -29,8 +30,8 @@ result   three commits carrying the reconciled work (68638d4, 243a4a5, 57eb39e),
 | What R6 is | a **reliability milestone inside V3.6**, not a version: bounded CAN TX wait, NAND erase moved out of the DATA frame handler into `STORE_Tick()`, plus the C1 arithmetic correction of that bound | `8c4f667`, `9c31513`; `ican.c` and `store.c` comments marked "V3.6 R6" |
 | Intended firmware target | **`firmware_4` (V3.6)**, built by `firmware_4/app/build.ps1`, merged to `out/lcdnode-full-v3.6.bin` | `build.ps1` names the merged image from `app.h` |
 | Competing trees | `firmware/` (V2.56), `firmware_2/` (V3.3), `firmware_3/` (V3.5) are **historical baselines**; `firmware_3` is what `firmware_4` was copied from and is byte-identical apart from `app/app.h`, `app/build.ps1` and `VERSION.md`. `firmware_4_src/` (untracked, 157 files) is a **duplicate copy** of firmware_4 and is not a source of truth | `VERSION.md` §"What this tree is"; §C.3 |
-| Branch with the latest intended development | **`fix/v36-nand-can-flow-control`** | 8 commits ahead of `main`, none behind |
-| Distance from `main` | `main` = `cc758bd` (the import, also `origin/main`); merge-base = `cc758bd`; **8 ahead, 0 behind** | `git rev-list --left-right --count` |
+| Branch with the latest intended development | **`fix/v36-nand-can-flow-control`** | it carries the 5 pre-existing commits, the three work commits of §F and this report; nothing behind `main` |
+| Distance from `main` | `main` = `cc758bd` (the import, also `origin/main`); merge-base = `cc758bd`; **9 ahead, 0 behind** at `d72692e`, the commit that first added this report. After further commits `git rev-list --left-right --count main...HEAD` is authoritative | `git rev-list --left-right --count` |
 
 Branch inventory:
 
@@ -366,10 +367,13 @@ test programs, the QEMU harness, any build, and anything requiring the board.
 
 ```
 branch        fix/v36-nand-can-flow-control
-main          cc758bd        merge-base cc758bd      8 ahead, 0 behind
+main          cc758bd        merge-base cc758bd      9 ahead, 0 behind   (at d72692e)
 staged        0 entries
 status        128 entries = 37 modified + 2 deleted + 89 untracked
 ```
+
+The first revision of this section said "8 ahead": that counted the three work commits but not the
+report commit itself. The figure is now pinned to `d72692e`, so later commits do not invalidate it.
 
 - **Remaining modified (37)**: 9 `firmware_4` build artifacts and logs (class F, untouched), 7
   `firmware_2` sources and 3 `firmware` V2.56 sources (H), 13 root `tools/` scripts (H), the GUI
