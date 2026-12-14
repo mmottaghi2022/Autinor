@@ -1,0 +1,48 @@
+﻿SOURCE MANIFEST -- v2.56-node
+=================================================
+
+release            : V2.56 (gap gate; last V2)
+source directory   : landing_node_LCD/firmware
+defined by commit  : 00f08060573c9738151706f7cfe50b2a3ae9895f   (00f0806)
+commit date/subject: 2026-11-28 LCD node: resumable CAN pack upload (firmware V2.56 + separate upload page)
+tree object        : b46cfe62da1d9758fadf7aaf9cb48ab3aa7c8e15
+files in tree      : 91
+  .c:      22
+  .h:      23
+  .s:      32
+  .ld:     2
+  .ps1:    3
+  .md:     2
+  .uvprojx: 1
+
+KEY FILE BLOB IDS (git object ids; identical bytes => identical id)
+  app/app.h              5e01404e6eac160a927e3449edefd3ec99174e00
+  app/build.ps1          457191bb765052d04b87212e98b93bb8110335c9
+  app/linker.ld          3c2128c73844cf3c50069b2e5ee6178074f92e03
+  app/main.c             5305f36aac498b64c5c2b38790854a90d6183a1c
+  app/ican.c             4eec4ad044baf01dbdbc009e3d53fa2222ec11d3
+  app/ican.h             346705a5ee2ca290d2a334b4c9eb83155b7de3c4
+  app/store.c            1effa577c17e0e39fb4470ea9dbbbb0fb6fc28db
+  app/store.h            d5a947593fd166976d9210dc730603e31ac65ac8
+  app/proto.c            1c9e8197f61010859a70c798f05d2d884ad0e9b4
+  app/nand.c             bcce5b248e738eb320b3091d736bdbf897d56224
+
+VERSION MACROS IN THAT COMMIT
+  #define APP_VERSION_MAJOR   2
+  #define APP_VERSION_MINOR   56          /* V2.56 - the gap gate: a DATA frame that is not next is not stored.
+
+TRACKED BINARIES IN THAT COMMIT (blob id + size at that commit)
+  (none - no compiled artefact is tracked for this release)
+
+HOW TO RETRIEVE THE EXACT SOURCE TREE
+  git worktree add --detach <dir> 00f08060573c9738151706f7cfe50b2a3ae9895f
+  # or, for one path:
+  git archive 00f08060573c9738151706f7cfe50b2a3ae9895f landing_node_LCD/firmware -o v2.56-node.tar
+
+HOW TO VERIFY A CHECKOUT IS BYTE-IDENTICAL
+  git rev-parse HEAD:landing_node_LCD/firmware        # must print b46cfe62da1d9758fadf7aaf9cb48ab3aa7c8e15
+  git status --porcelain -- landing_node_LCD/firmware   # must list only build output you created yourself
+
+VALIDATION EVIDENCE
+  see ../README.md (status column). A manifest entry records that the source exists;
+  it does not by itself claim the release was validated on hardware.

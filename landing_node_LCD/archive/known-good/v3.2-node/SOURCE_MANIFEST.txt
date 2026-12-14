@@ -1,0 +1,47 @@
+﻿SOURCE MANIFEST -- v3.2-node
+=================================================
+
+release            : V3.2 (HEAD state of firmware_2)
+source directory   : landing_node_LCD/firmware_2
+defined by commit  : 54daf2cc980cd88e3199c39e6a422f9ac7941874   (54daf2c)
+commit date/subject: 2026-11-28 firmware_2: V3.2 - document the generation record bit by bit, and correct the wear estimate
+tree object        : 0edf95a35d73f5965752868b9a88a9975fb02c55
+files in tree      : 63
+  .c:      23
+  .h:      24
+  .ld:     2
+  .ps1:    3
+  .md:     9
+  .uvprojx: 1
+
+KEY FILE BLOB IDS (git object ids; identical bytes => identical id)
+  app/app.h              dc678e747adeac6fda2fe0230f29656174ea2424
+  app/build.ps1          69110d6cde2ca8d2149f21b131170741128922d8
+  app/linker.ld          3c2128c73844cf3c50069b2e5ee6178074f92e03
+  app/main.c             1e4b04b8ff10ea00adad29c2899073fc77043fe8
+  app/ican.c             e4f3ffd17aa8afcfd5a317b688ab059158d11f83
+  app/ican.h             346705a5ee2ca290d2a334b4c9eb83155b7de3c4
+  app/store.c            1effa577c17e0e39fb4470ea9dbbbb0fb6fc28db
+  app/store.h            d5a947593fd166976d9210dc730603e31ac65ac8
+  app/proto.c            c8f669bd700b9482a99b932472aba8ea4fe47da4
+  app/nand.c             bcce5b248e738eb320b3091d736bdbf897d56224
+
+VERSION MACROS IN THAT COMMIT
+  #define APP_VERSION_MAJOR   3
+  #define APP_VERSION_MINOR   2           /* V3.2 - the generation-persistence ordering the Stage-2/3 review asked for.
+
+TRACKED BINARIES IN THAT COMMIT (blob id + size at that commit)
+  (none - no compiled artefact is tracked for this release)
+
+HOW TO RETRIEVE THE EXACT SOURCE TREE
+  git worktree add --detach <dir> 54daf2cc980cd88e3199c39e6a422f9ac7941874
+  # or, for one path:
+  git archive 54daf2cc980cd88e3199c39e6a422f9ac7941874 landing_node_LCD/firmware_2 -o v3.2-node.tar
+
+HOW TO VERIFY A CHECKOUT IS BYTE-IDENTICAL
+  git rev-parse HEAD:landing_node_LCD/firmware_2        # must print 0edf95a35d73f5965752868b9a88a9975fb02c55
+  git status --porcelain -- landing_node_LCD/firmware_2   # must list only build output you created yourself
+
+VALIDATION EVIDENCE
+  see ../README.md (status column). A manifest entry records that the source exists;
+  it does not by itself claim the release was validated on hardware.

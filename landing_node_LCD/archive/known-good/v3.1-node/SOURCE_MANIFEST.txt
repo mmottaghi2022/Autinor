@@ -1,0 +1,47 @@
+﻿SOURCE MANIFEST -- v3.1-node
+=================================================
+
+release            : V3.1
+source directory   : landing_node_LCD/firmware_2
+defined by commit  : c7a0c6099e421c0c699e86d8727ba13bedcb7ec4   (c7a0c60)
+commit date/subject: 2026-11-28 firmware_2: V3.1 - seeded discovery rounds and a persisted 16-bit generation
+tree object        : fee8dff603115fd536c6b1ce8a849819df5a920f
+files in tree      : 63
+  .c:      23
+  .h:      24
+  .ld:     2
+  .ps1:    3
+  .md:     9
+  .uvprojx: 1
+
+KEY FILE BLOB IDS (git object ids; identical bytes => identical id)
+  app/app.h              95f475eb825dc3bb5a30545d4f2bbdc636edcca2
+  app/build.ps1          69110d6cde2ca8d2149f21b131170741128922d8
+  app/linker.ld          3c2128c73844cf3c50069b2e5ee6178074f92e03
+  app/main.c             db2e6aacc1debb684163a6c789b1032b5dac7f7b
+  app/ican.c             e4f3ffd17aa8afcfd5a317b688ab059158d11f83
+  app/ican.h             346705a5ee2ca290d2a334b4c9eb83155b7de3c4
+  app/store.c            1effa577c17e0e39fb4470ea9dbbbb0fb6fc28db
+  app/store.h            d5a947593fd166976d9210dc730603e31ac65ac8
+  app/proto.c            dcf4c8d059b05e94327bbca056fcba7f32a41274
+  app/nand.c             bcce5b248e738eb320b3091d736bdbf897d56224
+
+VERSION MACROS IN THAT COMMIT
+  #define APP_VERSION_MAJOR   3
+  #define APP_VERSION_MINOR   1           /* V3.1 - the two protocol defects the Stage-2/3 review found, fixed before
+
+TRACKED BINARIES IN THAT COMMIT (blob id + size at that commit)
+  (none - no compiled artefact is tracked for this release)
+
+HOW TO RETRIEVE THE EXACT SOURCE TREE
+  git worktree add --detach <dir> c7a0c6099e421c0c699e86d8727ba13bedcb7ec4
+  # or, for one path:
+  git archive c7a0c6099e421c0c699e86d8727ba13bedcb7ec4 landing_node_LCD/firmware_2 -o v3.1-node.tar
+
+HOW TO VERIFY A CHECKOUT IS BYTE-IDENTICAL
+  git rev-parse HEAD:landing_node_LCD/firmware_2        # must print fee8dff603115fd536c6b1ce8a849819df5a920f
+  git status --porcelain -- landing_node_LCD/firmware_2   # must list only build output you created yourself
+
+VALIDATION EVIDENCE
+  see ../README.md (status column). A manifest entry records that the source exists;
+  it does not by itself claim the release was validated on hardware.

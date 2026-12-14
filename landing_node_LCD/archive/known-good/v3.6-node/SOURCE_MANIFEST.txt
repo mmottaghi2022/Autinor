@@ -1,0 +1,63 @@
+﻿SOURCE MANIFEST -- v3.6-node
+=================================================
+
+release            : V3.6 / R6 + C1 (current)
+source directory   : landing_node_LCD/firmware_4
+defined by commit  : 9c31513ea56c3d13d53ec101bbc7343103974ea4   (9c31513)
+commit date/subject: 2026-12-14 fix(can): correct TX wait budget for APB access timing
+tree object        : 8314907838bbca4f5cfd38a968dddeee272ebd3e
+files in tree      : 136
+  .c:      30
+  .h:      28
+  .s:      32
+  .ld:     3
+  .ps1:    5
+  .md:     11
+  .txt:    4
+  .bin:    3
+  .hex:    3
+  .elf:    2
+  .map:    2
+  .uvprojx: 1
+
+KEY FILE BLOB IDS (git object ids; identical bytes => identical id)
+  app/app.h              881b3fabce501cdebce36e25bb89521cfcebc1ab
+  app/build.ps1          4d5b9dc090890fb50efcca941e5cd3817a372ccf
+  app/linker.ld          3c2128c73844cf3c50069b2e5ee6178074f92e03
+  app/main.c             844010eabbe41c8bd708278c3546c888b1ec6bdd
+  app/ican.c             83907661ebc1089770b33af4f006ed46e38fdef3
+  app/ican.h             a9487fd462c579961f7b2b86547253ed681468d8
+  app/store.c            d35ebed0e347d08936d32bb19f23f79c4f2e3cc7
+  app/store.h            c8ee60aebfddd45424384ea2357af9aaf62e8a0b
+  app/proto.c            4fab8d35762e4e5e8da9d9b866a514e22be7e250
+  app/nand.c             bcce5b248e738eb320b3091d736bdbf897d56224
+  app/ican_ring.c        0d833dd6dc532e7ca8aa62ce6221d5b9f1f4c561
+
+VERSION MACROS IN THAT COMMIT
+  #define APP_VERSION_MAJOR   3
+  #define APP_VERSION_MINOR   6           /* V3.6 - CLEAN DEVELOPMENT BASELINE (no wire change):
+
+TRACKED BINARIES IN THAT COMMIT (blob id + size at that commit)
+     54032 B  landing_node_LCD/firmware_4/app/out/lcdnode.bin
+    638204 B  landing_node_LCD/firmware_4/app/out/lcdnode.elf
+    152055 B  landing_node_LCD/firmware_4/app/out/lcdnode.hex
+    287957 B  landing_node_LCD/firmware_4/app/out/lcdnode.map
+      1716 B  landing_node_LCD/firmware_4/boot/out/boot.bin
+    270268 B  landing_node_LCD/firmware_4/boot/out/boot.elf
+      4913 B  landing_node_LCD/firmware_4/boot/out/boot.hex
+     85696 B  landing_node_LCD/firmware_4/boot/out/boot.map
+     62224 B  landing_node_LCD/firmware_4/out/lcdnode-full-v3.6.bin
+    156831 B  landing_node_LCD/firmware_4/out/lcdnode-full-v3.6.hex
+
+HOW TO RETRIEVE THE EXACT SOURCE TREE
+  git worktree add --detach <dir> 9c31513ea56c3d13d53ec101bbc7343103974ea4
+  # or, for one path:
+  git archive 9c31513ea56c3d13d53ec101bbc7343103974ea4 landing_node_LCD/firmware_4 -o v3.6-node.tar
+
+HOW TO VERIFY A CHECKOUT IS BYTE-IDENTICAL
+  git rev-parse HEAD:landing_node_LCD/firmware_4        # must print 8314907838bbca4f5cfd38a968dddeee272ebd3e
+  git status --porcelain -- landing_node_LCD/firmware_4   # must list only build output you created yourself
+
+VALIDATION EVIDENCE
+  see ../README.md (status column). A manifest entry records that the source exists;
+  it does not by itself claim the release was validated on hardware.

@@ -1,0 +1,59 @@
+RELEASE RECORD -- v3.6-r6-rc  (V3.6 / R6 + C1, release candidate)
+=================================================================
+
+STATUS: release candidate. NOT hardware validated. NOT production validated.
+Nothing from this release has been flashed, loaded or run on a node.
+
+IDENTITY
+  firmware version      V3.6          (APP_VERSION_MAJOR 3 / APP_VERSION_MINOR 6)
+  milestone             R6            (bounded CAN TX wait, incremental NAND erase, C1 budget)
+  source commit         8c1a15b9797d286726e4d6fb9219256531c29dee
+  source tree object    8314907838bbca4f5cfd38a968dddeee272ebd3e   (landing_node_LCD/firmware_4)
+  branch                fix/v36-nand-can-flow-control
+  built from            detached worktree at that commit, working tree clean
+  compiler              arm-none-eabi-gcc (Arm GNU Toolchain 13.2.rel1) 13.2.1 20231009
+  linker                GNU ld 2.41.0.20231009
+  configuration         -mcpu=cortex-m3 -mthumb -Os -g3 -std=gnu99 -DSTM32F10X_MD
+                        -ffunction-sections -fdata-sections -fno-common
+                        link: -specs=nosys.specs -specs=nano.specs -Wl,--gc-sections
+  DIAG_TRACE            not defined (verified absent from the image, 0 of 43 diag literals)
+
+ARTEFACT SHA-256 (bytes)
+  92136EB7E53075635F2F8D7712E22AEB1CA1867BAAF46D13137A12E8F1A0F06D   627188  lcdnode.elf
+  6DC039BC17EEF4402A4CD30C728C1B4796851D4BBDE14E07FAA15AC8C7E62F73    51140  lcdnode.bin
+  F1F75C1A8546655A82A442A25D29EBEE1D7B5CF71822FF0ABC38E969419B224C   143918  lcdnode.hex
+  72719850A253A2A08CDF41B6EF43F5F0EDF0E7F27C974F4F56020559335D89AA   279052  lcdnode.map
+  DA628EE068B42040EE5F6528AAF04714FFFEFFD6AEE599673C5A17641FC1EAB8   270196  boot.elf
+  B2DD1FEB4737AA1FE2E2BDD8FEC4F94B2500B7F3DA8B382E11795EC8C31B4017     1716  boot.bin
+  4D2294A1FC81D9886465FCF23DD622BD75E2AA1EB9D9B6942CEAF34CC8A89AF5     4913  boot.hex
+  BE241CE06EF8782014345326F0CE2D8566E1F34010122A7D9DFF4105C3969CF2    84298  boot.map
+  3727DB50C3FC0F3484B8CD8AB64A5EB4C487D479079A4D1A0D7EE926E8E46F51    59332  lcdnode-full-v3.6.bin
+  5FCEECB1C2F6BB825017E3C657174C74B551E1D0DBC29874CCF93DFBDB5A10F5   148707  lcdnode-full-v3.6.hex
+
+WHY THE BINARIES ARE NOT IN THIS DIRECTORY
+  The source is fully tracked, the payload is reproducible from the commit (two independent builds and a
+  third with a different working directory produced byte-identical .bin/.hex), and committing 1.7 MB of
+  registrable artefacts would not add information that the hashes above do not already carry. The
+  package itself lives outside Git at:
+      C:\Temp\r6rc\releases\v3.6-r6-8c1a15b\
+  which contains the artefacts, MANIFEST.txt, the build logs, the test logs and
+  R6_RELEASE_CANDIDATE_BUILD_REPORT.md.
+
+  Consequence, stated plainly: if that temporary directory is lost, the artefacts must be rebuilt. The
+  hashes above are what a rebuild must reproduce.
+
+VERIFIED MARKERS (disassembly of lcdnode.elf)
+  0x08009572  mov.w r2,#26          ICAN_TX_CYCLES_PER_ITER = 26
+  0x08009604  .word 0x008ED280      9,360,000 = 130 x 72000
+  0x08009580  udiv r2,r2,r3         budget = 9360000 / (kbps x 26)
+                                    -> 720 @500k, 1440 @250k, 3600 @100k
+  0x08004320  STORE_Tick            calls NAND_EraseBlock once; 1/0/9 return; UP_READY
+  0x08008f24  bl STORE_Tick         from PROTO_PollCan, after the frame drain
+  NAND_EraseBlock callers: STORE_Tick, dir_commit, meta_save, NAND_SelfTest, relocate
+                           (not STORE_Data, not STORE_Begin, not PROTO_OnFrame)
+  version: MAP_InfoLine builds "v3.6"; IDENT sets ident[1] = 6
+
+NOT VERIFIED
+  26 cycles per wait-loop iteration has never been measured on silicon; erase pacing, the END/APPLY NAK
+  sequence, failed-upload recovery and NAND page program + directory commit have no execution evidence;
+  the C test programs and the QEMU harness could not run on the build machine.
