@@ -20,7 +20,11 @@ param(
     [string]$Port = 'COM5',
     [int]$Baud = 115200,
     [string]$Tool = '',
-    [int]$AppBaud = 115200,
+    [int]$AppBaud = 921600,          # the application console: uart.h UART_BAUD = 921600UL in the default build.
+                                     # It was 115200 here ("115200 since V2.1"), which made every good flash end
+                                     # with "FLASH OK BUT THE APPLICATION IS SILENT" - the node was talking, just
+                                     # not at the rate this check listened on. A build made with
+                                     # -Define UART_BAUD=115200 needs -AppBaud 115200.
     [int]$Tries = 3,
     [switch]$NoArm,
     [switch]$Unprotect
@@ -105,6 +109,47 @@ for ($try = 1; $try -le $Tries; $try++) {
 
     if ($text -match 'Done\.' -and $text -notmatch 'Failed to (init|write)') {
         W 'RESULT: FLASH OK - written and verified by stm32flash'
+        # ---- V3.3 BENCH FIX: BOOT THE APP OVER THE COM PORT, AS PART OF THE FLASH -----------------
+        # WHY THIS EXISTS (do not remove): the D2XX release below reports
+        #   "released: BOOT0 low, RESET released, board reset into the application"
+        # and the board still sits in the ROM loader, dark LED, no beacon, every CAN frame unanswered.
+        # Closing a D2XX handle lets DTR float back HIGH, and on this lead DTR *is* BOOT0
+        # (docs\lcd-node-protocol.md:375 - "SetDTR(true) drives the pin LOW = application, released =
+        # pin HIGH = ROM loader"). Measured on the bench 2026-11-28: the node only booted when the USB
+        # lead was pulled out, and my full-image flash "succeeded" yet the node stayed silent.
+        #
+        # WHAT WORKS, proven: open the COM port with DtrEnable = $true (BOOT0 LOW), pulse RtsEnable
+        # (RESET) for 80 ms, then listen for the boot banner. Closing the port afterwards does NOT
+        # stop the app - BOOT0 is only sampled at reset - so the node keeps running WITH the lead in.
+        # Console proof at $AppBaud (921600 in the default build): "LCD node V3.3 alive".
+        try {
+            $bsp = New-Object System.IO.Ports.SerialPort $Port, $AppBaud, 'None', 8, 'One'
+            $bsp.ReadTimeout = 250
+            $bsp.DtrEnable = $true          # BOOT0 LOW  -> application, not the ROM loader
+            $bsp.RtsEnable = $false         # RESET not asserted
+            $bsp.Open()
+            Start-Sleep -Milliseconds 150
+            $bsp.RtsEnable = $true; Start-Sleep -Milliseconds 80; $bsp.RtsEnable = $false   # RESET pulse
+            W ('  boot: DTR asserted (BOOT0 low) + RESET pulse 80 ms on ' + $Port)
+            $seen = ''
+            $d0 = Get-Date
+            while (((Get-Date) - $d0).TotalMilliseconds -lt 8000) {
+                try { $c = $bsp.ReadExisting(); if ($c) { $seen += $c } } catch { }
+                Start-Sleep -Milliseconds 80
+                if ($seen -match 'alive') { break }
+            }
+            try { $bsp.Close() } catch { }
+            if ($seen -match 'LCD node (V[\d\.]+) alive') {
+                W ('  boot: RUNNING - console says "LCD node ' + $Matches[1] + ' alive"')
+            } elseif ($seen) {
+                W ('  boot: console answered (' + $seen.Length + ' bytes) but no banner matched - check -AppBaud')
+            } else {
+                W '  boot: no console bytes - check the lead / -AppBaud (921600 for the default build)'
+            }
+        } catch {
+            W ('  boot over COM failed: ' + $_.Exception.Message + ' - the board may still be in the loader')
+        }
+
         # ---- release the chip into the application, as part of the flash -------------------------
         # stm32flash -g jumps to 0x08000000 (our bootloader) but BOOT0 is still held where the arming step
         # left it, and the bootloader only starts the app if BOOT0 is LOW at the next reset. That is why the
@@ -155,7 +200,8 @@ for ($try = 1; $try -le $Tries; $try++) {
             W '    - press the board reset, or'
             W '    - re-run tools\ftdi-arm-now.ps1 (it pulses RESET with BOOT0 low at the end), then'
             W '  check the blue LED: 3 blinks + 3 s solid, then a 1 Hz blink, means the firmware is running.'
-            W ('  (beacon read at ' + $AppBaud + ' 8N1: 115200 since V2.1 - 2 Mbaud does not carry on this lead)')
+            W ('  (beacon read at ' + $AppBaud + ' 8N1 - that is uart.h UART_BAUD, 921600 in the default build;' +
+               ' a -Define UART_BAUD=115200 build needs -AppBaud 115200)')
         }
         exit 0
     }

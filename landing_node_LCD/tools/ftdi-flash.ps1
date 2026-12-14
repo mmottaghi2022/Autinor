@@ -1,7 +1,16 @@
 #
-#  ftdi-flash.ps1 -- arm, unprotect, erase, program and start the LCD node over the FTDI D2XX API.
+#  ftdi-flash.ps1 -- arm, unprotect, erase, program, verify and start the LCD node over the FTDI D2XX API.
 #
 #      powershell -File tools\ftdi-flash.ps1 [-Image <bin>] [-SkipErase]
+#
+#  V2.43 rules (all three are answers to real failures on the bench):
+#    * the ERASE is unconditional (it used to be skipped when the first 16 bytes read FF, which left stale,
+#      half-programmed pages behind - NOR flash can only clear bits, so the new image came out corrupted and
+#      the node booted nowhere);
+#    * the WHOLE image is read back and compared after programming (it used to verify 16 bytes at the start);
+#    * the last flash page 0x0800FC00 (settings: node address, orientation) is read BEFORE the erase and
+#      written back afterwards, because a mass erase clears it too and a node with no address stays silent
+#      on purpose - the classic "the flash broke my node".
 #
 #  There is exactly ONE path to the board: COM5 is this FT232R's virtual COM port, i.e. the same device
 #  D2XX opens. Holding a D2XX handle denies COM5 (verified: "Access to the port 'COM5' is denied"),
@@ -25,11 +34,24 @@ param(
     [switch]$SkipErase,
     [switch]$Probe,
     [switch]$WriteUnprotect,
+    # Conversion of a factory (read-out protected) board: -Unprotect sends 0x92 (MASS ERASES, clears RDP) and
+    # -UnprotectOnly then STOPS, so the actual image can be written with stm32flash - the D2XX loader of these
+    # boards ACKs 0x92 and then refuses 0x31, and a "failed to program" line after a successful unprotect only
+    # looks like a fault. Recipe per vendor board:
+    #     tools\ftdi-flash.ps1 -UnprotectOnly          (clears the lock, flash ends up blank)
+    #     tools\lcd-flash-stm32flash.ps1 -Image ...\lcdnode-full-v2.44.bin -Port COM5
+    # Read-only: dump the flash to a file and exit. Nothing is erased or written, so this is also the tool to
+    # use for "what is really on the chip?" - rom-dump.ps1 needs the same loader over the COM port and cannot
+    # hold it, while this path already speaks D2XX and is armed by the code below.
+    [string]$Dump = '',
+    [int]$DumpSize = 0x10000,
+    [switch]$UnprotectOnly,       # -Unprotect then stop (see the recipe above)
     # 0x92 readout-unprotect MASS ERASES the flash. It used to be sent automatically whenever a 0x11
     # read failed, which wiped a healthy node. Now it only happens when the operator asks for it.
     [switch]$Unprotect
 )
 
+if ($UnprotectOnly) { $Unprotect = $true }     # "-Unprotect and stop" reads better at the call site
 $nodeDir = Split-Path $PSScriptRoot -Parent                  # ...\landing_node_LCD
 $repo    = Split-Path $nodeDir -Parent                       # ...\Autinor
 if (-not $Image) {
@@ -438,6 +460,47 @@ if ($didUnprotect) {
 }
 W ('sync: after protect/erase phase -> ' + $(if ($okResync) { 'loader responding' } else { 'NO ANSWER' }))
 
+# ---------------- read-only dump ----------------
+# Nothing is erased or written here. This exists because "is the app really on the chip?" has to be answered
+# with the D2XX path that can hold the loader (rom-dump.ps1 speaks the same protocol over the COM port, which
+# the running application owns half the time).
+if ($UnprotectOnly) {
+    # Stop here on purpose: 0x92 has already mass-erased the array and cleared RDP (or RDP was never set),
+    # which is all the D2XX path can do on a factory board - its 0x31 is refused afterwards. The image goes on
+    # with stm32flash, which erases and writes this chip reliably.
+    $headR = ReadMem ([uint32]0x08000000) 16
+    $isBlank = $false
+    if ($headR) {
+        $isBlank = $true
+        foreach ($x in $headR) { if ($x -ne 0xFF) { $isBlank = $false } }
+    }
+    W ('RESULT: read protection ' + $(if ($didUnprotect) { 'cleared with 0x92 (the array was mass-erased)' } else { 'was not set - nothing was erased' }) +
+       ', flash ' + $(if ($isBlank) { 'is blank (all FF)' } else { 'still holds data (or could not be read)' }))
+    W '        next: tools\lcd-flash-stm32flash.ps1 -Image <firmware\out\lcdnode-full-v2.44.bin> -Port COMx'
+    LeaveApp 'unprotect done'
+    exit 0
+}
+if ($Dump) {
+    W ('--- dump ' + $DumpSize + ' B @0x08000000 -> ' + $Dump + ' ---')
+    $fs2 = $null
+    try { $fs2 = [System.IO.File]::Create($Dump) } catch { W ('dump: cannot create ' + $Dump + ': ' + $_.Exception.Message); exit 1 }
+    $badDump = -1
+    for ($a = 0; $a -lt $DumpSize; $a += 256) {
+        $blk = ReadMem ([uint32](0x08000000 + $a)) 256
+        if (-not $blk) { $badDump = $a; break }
+        $fs2.Write($blk, 0, 256)
+    }
+    $fs2.Close()
+    if ($badDump -ge 0) {
+        W ('dump: READ failed at 0x' + (0x08000000 + $badDump).ToString('X8') + ' - ' + $Dump + ' is incomplete')
+        LeaveApp 'dump failed'
+        exit 1
+    }
+    W ('dump: ' + $DumpSize + ' B written to ' + $Dump)
+    LeaveApp 'dump done'
+    exit 0
+}
+
 
 # ---------------- write unprotect (0x73) ----------------
 # WRP (option-byte write protection) is the lock that fits this bench exactly: READ works, the flash reads
@@ -456,9 +519,49 @@ if ($WriteUnprotect) {
     W ('  loader after the option-byte change: ' + $(if ($okWu) { 'responding' } else { 'NO ANSWER' }))
 }
 
-# ---------------- erase (only if the flash is not already blank) ----------------
-if (-not $Probe -and -not $SkipErase -and -not $blank) {
-    W '--- erase ---'
+# ---------------- keep the settings page across the erase ----------------
+# 0x0800FC00 is the LAST 1 KB page of the flash and holds the settings record (node address = floor,
+# orientation, ...) plus the scene record - see firmware\app\config.c CFG_BASE. A mass erase clears the whole
+# array, so without this an operator loses the floor number on every flash, and a node with floor_base = 0
+# stays silent on purpose: that reads exactly like "flashing broke the node". The image itself never covers
+# this page (it ends well below 0x0800FC00), so it can be read now and put back afterwards.
+$cfgBase   = [uint32]0x0800FC00
+$cfgBackup = $null
+if (-not $Probe -and -not $SkipErase) {
+    $cfgBackup = ReadMem $cfgBase 1024
+    if ($cfgBackup) {
+        $cfgBlank = $true
+        foreach ($b in $cfgBackup) { if ($b -ne 0xFF) { $cfgBlank = $false; break } }
+        if ($cfgBlank) { W 'config : 0x0800FC00 is blank - nothing to preserve'; $cfgBackup = $null }
+        else { W 'config : read 1 KB from 0x0800FC00 (node address, orientation) - restored after programming' }
+    } else {
+        W 'config : 0x0800FC00 unreadable - the settings cannot be preserved and WILL be erased'
+    }
+}
+
+# ---------------- erase (unless the WHOLE image region already reads FF) ----------------
+# The old rule looked at 16 bytes at 0x08000000: after an update that died halfway the first page can be blank
+# while later pages still hold the previous image, so the erase was skipped and the new image was programmed on
+# top of stale, half-programmed flash. NOR flash can only clear bits, so every byte became (old AND new) - a
+# corrupt image that boots nowhere. Checking four places across the region fixes both ends of that: stale pages
+# anywhere force an erase, and a chip that was just mass-erased (0x92 / stm32flash) is not erased a second time
+# - on this loader a pointless 0x43 can ACK and never complete, which used to abort an otherwise fine flash.
+if (-not $Probe -and -not $SkipErase) {
+    $blankAll = $true
+    foreach ($probe in 0x0000, 0x4000, 0x8000, 0xC000) {
+        $blk = ReadMem ([uint32](0x08000000 + $probe)) 64
+        if (-not $blk) { $blankAll = $false; break }
+        foreach ($x in $blk) { if ($x -ne 0xFF) { $blankAll = $false; break } }
+        if (-not $blankAll) { break }
+    }
+    if ($blankAll) {
+        W '--- erase skipped: the whole image region reads FF (checked at 0x0000/0x4000/0x8000/0xC000) ---'
+        $blank = $true
+    } else {
+        W '--- erase ---'
+    }
+}
+if (-not $Probe -and -not $SkipErase -and -not $blankAll) {
     # Mass erase takes "FF 00". The same command also has a PAGE form - one length byte (pages-1), one byte per
     # page, then the XOR of those bytes (decompiled stm32_erase_memory: cmd.er == 0x43 && pages.Length < 256).
     # It is kept as a third attempt: on a loader that refuses "FF 00" this is the only way left to blank it.
@@ -540,8 +643,8 @@ if (-not $Probe -and -not $SkipErase -and -not $blank) {
         exit 1
     }
     W '--- erase done (verified by read-back) ---'
-} elseif ($blank) {
-    W '--- erase skipped: the flash is already blank ---'
+} elseif ($SkipErase) {
+    W '--- erase skipped on request (-SkipErase): stale bytes from the previous image are the caller''s risk ---'
 }
 
 # ---------------- optional probe: what does this loader actually accept for 0x31? ----------------
@@ -635,8 +738,7 @@ function XorRange([byte[]]$b, [int]$from, [int]$count) {
 $base = [uint32]0x08000000
 
 # One 256-byte page. Returns where it stopped and the answer, so the caller can retry/resync.
-function WriteBlock([int]$blk, [string]$rule) {
-    $addr = [uint32]($base + $blk * 256)
+function WriteBlockAddr([uint32]$addr, [byte[]]$body, [string]$rule) {
     Clean
     Send ([byte[]]@(0x31, 0xCE))
     $ans = RxByte 3000
@@ -656,8 +758,6 @@ function WriteBlock([int]$blk, [string]$rule) {
     # "address must be aligned!" check); a 256-byte page needs no padding.
     # Sending the data without that length byte, or with a data-only XOR, is exactly the
     # "block 0 ... at data: NAK" this tool kept producing.
-    $body = New-Object byte[] 256
-    [Array]::Copy($padded, $blk * 256, $body, 0, 256)
     $lenByte = [byte]($body.Length - 1)                  # 0xFF for a full 256-byte page
     $cks = -1
     switch ($rule) {
@@ -677,6 +777,13 @@ function WriteBlock([int]$blk, [string]$rule) {
     $ans = RxByte 8000
     if ($ans -lt 0) { $ans = RxByte 4000 }        # a page program can be slow; give the ACK a second window
     return @{ ok = ($ans -eq $ACK); where = 'data'; ans = $ans; cks = $(if ($cks -ge 0) { $cks } else { $null }) }
+}
+
+# Program one 256-byte page of the merged image at 0x08000000 + blk*256.
+function WriteBlock([int]$blk, [string]$rule) {
+    $body = New-Object byte[] 256
+    [Array]::Copy($padded, $blk * 256, $body, 0, 256)
+    return WriteBlockAddr ([uint32]($base + $blk * 256)) $body $rule
 }
 
 function AnsText([int]$a) { if ($a -eq $ACK) { 'ACK' } elseif ($a -eq $NAK) { 'NAK' } elseif ($a -lt 0) { 'silence' } else { '0x' + $a.ToString('X2') } }
@@ -751,12 +858,54 @@ if ($failAt -ge 0) {
     exit 1
 }
 
-# ---------------- verify a block back, then start the application ----------------
-$check = ReadMem ([uint32]0x08000000) 16
-if ($check) {
-    $same = $true
-    for ($k = 0; $k -lt 16; $k++) { if ($check[$k] -ne $padded[$k]) { $same = $false } }
-    W ('verify: @0x08000000 -> ' + (Hex $check) + $(if ($same) { '  matches the image' } else { '  MISMATCH' }))
+# ---------------- verify the WHOLE image back, then start the application ----------------
+# This used to peek 16 bytes at 0x08000000. That says nothing about block 120: a programming failure in the
+# middle, or stale bytes left by a skipped erase, both keep the first page correct - and the node then boots
+# nowhere while the log says "matches the image". Read every block back and compare it with what was written.
+$vBad = -1
+for ($blk = 0; $blk -lt $nBlocks; $blk++) {
+    $addr = [uint32]($base + $blk * 256)
+    $back = ReadMem $addr 256
+    if (-not $back) { $vBad = $blk; W ('verify: block ' + $blk + ' @0x' + $addr.ToString('X8') + ' -> read-back failed'); break }
+    for ($k = 0; $k -lt 256; $k++) {
+        if ($back[$k] -ne $padded[$blk * 256 + $k]) { $vBad = $blk; break }
+    }
+    if ($vBad -ge 0) { break }
+    if ((($blk + 1) % 40) -eq 0 -or ($blk + 1) -eq $nBlocks) { W ('  verify ' + ($blk + 1) + '/' + $nBlocks + ' blocks identical') }
+}
+if ($vBad -ge 0) {
+    W ('RESULT: VERIFY FAILED at block ' + $vBad + ' (0x' + ([uint32]($base + $vBad * 256)).ToString('X8') + ') - the flash does not hold the image')
+    W '        the erase is unconditional now, so simply run it again: a fresh erase cannot patch stale bytes'
+    LeaveApp 'verify failed'
+    exit 1
+}
+W ('verify: all ' + $nBlocks + ' blocks (' + $padded.Length + ' B) read back identical to the image')
+
+# ---------------- put the settings page back ----------------
+if ($cfgBackup) {
+    W '--- restoring the config page @0x0800FC00 ---'
+    $okCfg = 0
+    for ($p = 0; $p -lt 4; $p++) {
+        $cbody = New-Object byte[] 256
+        [Array]::Copy($cfgBackup, $p * 256, $cbody, 0, 256)
+        $r = WriteBlockAddr ([uint32]($cfgBase + $p * 256)) $cbody $cksRule
+        if ($r.ok) { $okCfg++ }
+        else { W ('  config page ' + $p + ': ' + $r.where + ' -> ' + (AnsText $r.ans)); break }
+    }
+    if ($okCfg -eq 4) {
+        $backCfg = ReadMem $cfgBase 1024
+        $sameCfg = $false
+        if ($backCfg) {
+            $sameCfg = $true
+            for ($k = 0; $k -lt 1024; $k++) { if ($backCfg[$k] -ne $cfgBackup[$k]) { $sameCfg = $false; break } }
+        }
+        if ($sameCfg) { W 'config : settings restored and verified - the node address survives the flash' }
+        else { W 'config : RESTORE FAILED verification - set the node address in the menu again' }
+    } else {
+        W ('config : only ' + $okCfg + '/4 pages written - set the node address in the menu again')
+    }
+} elseif (-not $Probe -and -not $SkipErase) {
+    W 'config : the settings page was blank or unreadable - nothing restored (a node with no address stays silent by design)'
 }
 
 W '--- GO 0x08000000 ---'

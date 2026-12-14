@@ -9,14 +9,16 @@
 #      stm32_start_application():  SetDTR(true)   SetRTS(false) sleep 10   SetRTS(true) sleep 20   SetRTS(false)
 #      stm32_start_bootloader():   SetDTR(false)  SetRTS(false) sleep 10   SetRTS(true) sleep 20   SetRTS(false) sleep 100
 #
-#  The ONLY difference is DTR, held for the whole RTS pulse. For an FT232, SetDTR(true) drives the pin
-#  LOW. So on this cable:
+#  The ONLY difference is DTR, held for the whole RTS pulse. For an FT232, FT_SetDtr() drives the pin
+#  LOW and FT_ClrDtr() releases it HIGH. Measured on this lead (ftdi-flash.ps1 discovers the same mapping
+#  and prints "armed with BOOT0=DTR level 0"):
 #
-#      DTR  = BOOT0   (pin LOW  = application,  pin HIGH = ST ROM loader)
-#      RTS  = RESET   (pulse the pin LOW for 20 ms, then release)
+#      DTR asserted (pin LOW)  = BOOT0 HIGH = ST ROM loader
+#      DTR released (pin HIGH) = BOOT0 LOW  = application
+#      RTS asserted (pin LOW)  = RESET asserted (pulse it to restart the MCU)
 #
-#  That is the reverse of what tools\ftdi-arm-now.ps1 had assumed (it treats RTS as BOOT0), which is why
-#  arming was flaky and why "reset into the application" kept leaving the chip in the loader.
+#  The first version of this file had DTR inverted, so "-Mode app" left the node in the loader: no console,
+#  no CAN, and it looked exactly like a bad flash.
 #
 param(
     [ValidateSet('app', 'loader')][string]$Mode = 'app'
@@ -59,12 +61,22 @@ if ($rc -ne 0) {
 W 'adapter opened'
 
 # BOOT0 first, and let it settle before the reset pulse starts (the vendor sleeps 10 ms here)
+#
+# POLARITY - decoded from tools\ftdi-flash.ps1, which discovers it at run time and prints
+# "armed with BOOT0=DTR level 0, RESET=RTS idle 0". That code drives BOOT0 with FT_ClrDtr for level 0, i.e.
+#
+#      DTR RELEASED (pin HIGH) = BOOT0 HIGH = ST ROM loader
+#      DTR ASSERTED (pin LOW)  = BOOT0 LOW  = application
+#      RTS asserted = RESET pulsed
+#
+# (FT_SetDtr asserts DTR -> pin LOW on an FT232.) Verifying this the other way round parks the node in the
+# loader: silent console at 921600, silent bus, and it looks exactly like a bad flash.
 if ($Mode -eq 'loader') {
-    [void][FtdiB.N]::FT_ClrDtr($h)          # DTR pin HIGH -> BOOT0 = 1 -> ROM loader
-    W 'BOOT0 high (DTR pin high) -> ROM loader'
+    [void][FtdiB.N]::FT_ClrDtr($h)          # DTR released (pin HIGH) -> BOOT0 = 1 -> ROM loader
+    W 'BOOT0 high (DTR released) -> ROM loader'
 } else {
-    [void][FtdiB.N]::FT_SetDtr($h)          # DTR pin LOW  -> BOOT0 = 0 -> application
-    W 'BOOT0 low (DTR pin low) -> application'
+    [void][FtdiB.N]::FT_SetDtr($h)          # DTR asserted (pin LOW) -> BOOT0 = 0 -> application
+    W 'BOOT0 low (DTR asserted) -> application'
 }
 
 [void][FtdiB.N]::FT_ClrRts($h)              # RTS pin HIGH: RESET released

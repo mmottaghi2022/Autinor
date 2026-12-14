@@ -27,8 +27,10 @@ function W([string]$s) { Add-Content -LiteralPath $log $s; Write-Host $s }
 
 $sp = New-Object System.IO.Ports.SerialPort $Port, $Baud, ([System.IO.Ports.Parity]::$Parity), 8, ([System.IO.Ports.StopBits]::One)
 $sp.Handshake = [System.IO.Ports.Handshake]::None
-$sp.DtrEnable = $true            # DTR = BOOT0 (pin LOW = application): assert it, or opening the port
-                                 # leaves BOOT0 high and any line glitch resets the MCU to the loader
+# DTR = BOOT0 on this lead: ASSERTED (pin LOW) = BOOT0 low = application, RELEASED (pin HIGH) = ROM loader.
+# Assert it before opening, or the port is opened with BOOT0 high and the node sits in the loader - silent
+# console, silent bus, which reads exactly like "the board is dead".
+$sp.DtrEnable = $true
 $sp.RtsEnable = $false
 $sp.ReadTimeout = 100
 $sp.WriteTimeout = 500
