@@ -34,6 +34,14 @@ earlier audit's 3.3 ms assumed 6 cycles). Either way that is **13-17× one CAN f
 
 ## 3. The bound that replaced 40 000
 
+> **AMENDMENT (C1).** The budgets in this section (2 340 / 11 700 iterations) were derived from a
+> loop cost of ~8 cycles. Disassembly later showed the compiled loop costs 23-26 cycles, so those
+> budgets waited 3× longer than the 0.26 / 1.30 ms they claim. **C1 corrected the constant to 26**;
+> the budgets are now 720 / 1 440 / 3 600 and the 0.26 / 0.52 / 1.30 ms figures in the table below
+> are the values actually delivered. The reasoning, the no-retry argument and the TX-semantics
+> analysis are unaffected. See `R6_C1_TX_BUDGET_CORRECTION.md`.
+
+
 The longest a mailbox can legitimately be busy **while the bus is alive** is one frame — it
 wins the bus and is acknowledged. From that:
 

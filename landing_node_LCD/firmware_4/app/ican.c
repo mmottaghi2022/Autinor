@@ -699,9 +699,20 @@ uint16_t ICAN_TxWaitMax(void)
  * The useful budget is one worst-case frame, because that is the longest a mailbox can be busy while
  * the bus is alive:
  *
- *      130 bits  = 111-bit 8-byte standard frame + 19 stuff bits   (worst case, see the audit)
- *      iterations = (130 * 72e6) / (kbps * 8)                      (the poll body is ~8 cycles)
- *                 = 2 340 at 500 kbit/s (260 us)   |   11 700 at 100 kbit/s (1.30 ms)
+ * V3.6 C1 CORRECTION (disassembly-verified). The first version of this budget assumed the poll loop
+ * costs ~8 cycles per iteration, which it does not: the compiled loop (`0x08009582`, 13 instructions,
+ * three separate APB1 reads of CAN1->TSR at 0x40006408) costs 23-26 cycles per iteration. The 8-cycle
+ * constant therefore bought ~3x the intended wait (0.75-0.85 ms at 500 kbit/s instead of 260 us).
+ *
+ * The derivation, with the conservative (slowest) loop cost of 26 cycles:
+ *
+ *      130 bits   = 111-bit 8-byte standard frame + 19 stuff bits   (worst case, see the audit)
+ *      budget     = 130 x (72e6 / 1000) / (kbps x 26)
+ *                 = 720 at 500 kbit/s (0.26 ms)  |  3 600 at 100 kbit/s (1.30 ms)
+ *
+ * 26 is the TOP of the measured 23-26 cycle band on purpose: the budget then buys at most one
+ * worst-case frame, never more. With the true cost at 23 cycles the same budget waits 0.23 ms, i.e.
+ * slightly less than the frame - the conservative direction.
  *
  * At 100 kbit/s the bound is deliberately larger: that is the field bus, where a frame really can
  * occupy a mailbox for 1.3 ms, and there is no upload ring to protect. At 500 kbit/s - the only rate
@@ -709,7 +720,8 @@ uint16_t ICAN_TxWaitMax(void)
  *
  * The frame is still dropped when the budget runs out, exactly as before, and still counted: a bus
  * with no other node cannot deliver anything anyway, and the host's own timeout is the recovery. */
-#define ICAN_TX_FRAME_BITS  130UL
+#define ICAN_TX_FRAME_BITS        130UL   /* 111-bit 8-byte frame + 19 stuff bits, worst case */
+#define ICAN_TX_CYCLES_PER_ITER    26UL   /* measured 23-26 on the compiled loop; take the top  */
 
 static uint32_t ican_tx_budget(void)
 {
@@ -717,7 +729,13 @@ static uint32_t ican_tx_budget(void)
 
     if (!kbps)
         kbps = 100;                       /* uninitialised cell: assume the slowest supported rate */
-    return (uint32_t)((ICAN_TX_FRAME_BITS * (SYSCLK_HZ / 1000UL)) / (uint32_t)(kbps * 8UL));
+
+    /* 130 x (72e6 / 1000) / (kbps x 26): the dividend stays at 9 360 000 (32-bit safe) and the
+       divisor is at most 65535 x 26 = 1 703 910, so the result is never 0 and cannot overflow.
+       Only 100 / 250 / 500 are reachable from s_rates[] (no zero entry), so the guard is
+       defensive rather than load-bearing. */
+    return (uint32_t)((ICAN_TX_FRAME_BITS * (SYSCLK_HZ / 1000UL)) /
+                      ((uint32_t)kbps * ICAN_TX_CYCLES_PER_ITER));
 }
 
 static uint8_t ican_tx(uint16_t id, uint8_t dlc, const uint8_t data[8])

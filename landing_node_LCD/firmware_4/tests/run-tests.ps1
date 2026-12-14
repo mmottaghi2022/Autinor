@@ -79,7 +79,7 @@ if (-not $cc) {
 # --- the JavaScript mirrors, when node exists ---------------------------------
 $node = Get-Command node -ErrorAction SilentlyContinue
 if ($node) {
-    foreach ($f in @('ring_model.js','session_model.js','expiry_model.js','prep_model.js')) {
+    foreach ($f in @('ring_model.js','session_model.js','expiry_model.js','prep_model.js','tx_budget_model.js')) {
         $p = Join-Path $here ('model\' + $f)
         if (-not (Test-Path -LiteralPath $p)) { continue }
         Write-Host ('--- mirror ' + $f + ' ---')
