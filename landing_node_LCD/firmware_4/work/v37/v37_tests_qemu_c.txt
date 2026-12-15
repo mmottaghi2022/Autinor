@@ -1,0 +1,43 @@
+﻿=== 2026-12-15T14:25:23.4063780+03:30
+compiler: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gcc.exe
+qemu    : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+  closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+  fstatr.c:(.text._fstat_r+0xe): warning: _fstat is not implemented and will always fail
+  isattyr.c:(.text._isatty_r+0xc): warning: _isatty is not implemented and will always fail
+  lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+  readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+--- can_ring_test (on mps2-an385) ---
+  can_ring_test -- V3.4 receive-queue policy (32 slots, 31 usable)
+    56 checks, 0 failure(s)
+  RESULT: all pass
+  closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+  fstatr.c:(.text._fstat_r+0xe): warning: _fstat is not implemented and will always fail
+  isattyr.c:(.text._isatty_r+0xc): warning: _isatty is not implemented and will always fail
+  lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+  readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+--- proto_session_test (on mps2-an385) ---
+  proto_session_test -- V3.4 session servicing model (deadline 5000 ms)
+    46 checks, 0 failure(s)
+  RESULT: all pass
+  closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+  fstatr.c:(.text._fstat_r+0xe): warning: _fstat is not implemented and will always fail
+  isattyr.c:(.text._isatty_r+0xc): warning: _isatty is not implemented and will always fail
+  lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+  readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+--- session_expiry_test (on mps2-an385) ---
+  session_expiry_test -- V3.6 R5: expiry, abort and ownership release (deadline 5000 ms)
+    88 checks, 0 failure(s)
+  RESULT: all pass
+  closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+  fstatr.c:(.text._fstat_r+0xe): warning: _fstat is not implemented and will always fail
+  isattyr.c:(.text._isatty_r+0xc): warning: _isatty is not implemented and will always fail
+  lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+  readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+--- proto_ping_test (on mps2-an385) ---
+  proto_ping_test -- PING (0x2A0 op 0x01) -> IDENT (0x2A1), real proto.c + ican_ring.c
+    version under test: V3.6
+    101 checks, 0 failure(s)
+  RESULT: all pass
+
+RESULT: all 4 test program(s) pass on mps2-an385
+runner exit=0

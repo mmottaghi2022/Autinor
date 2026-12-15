@@ -49,7 +49,10 @@ if (-not $CC -or -not (Test-Path -LiteralPath $CC)) {
 
 # --- qemu -----------------------------------------------------------------------------------------
 if (-not $Qemu) {
-    foreach ($c in @('C:\Program Files\qemu\qemu-system-arm.exe',
+    # The user-local install comes first: it is the one whose DLLs load here (the Program Files copy
+    # fails with 0xC0000135 - see work\v36\V3.6_STORAGE_QEMU_VALIDATION.md, "libcrypto-3-x64.dll").
+    foreach ($c in @('C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe',
+                     'C:\Program Files\qemu\qemu-system-arm.exe',
                      'C:\Program Files (x86)\qemu\qemu-system-arm.exe')) {
         if (Test-Path -LiteralPath $c) { $Qemu = $c; break }
     }
@@ -70,7 +73,17 @@ Write-Host ('qemu    : ' + $Qemu)
 $all = @(
     @{ name = 'can_ring_test';        src = @((Join-Path $here 'can_ring_test.c'), (Join-Path $app 'ican_ring.c')) },
     @{ name = 'proto_session_test';   src = @((Join-Path $here 'proto_session_test.c')) },
-    @{ name = 'session_expiry_test';  src = @((Join-Path $here 'session_expiry_test.c')) }
+    @{ name = 'session_expiry_test';  src = @((Join-Path $here 'session_expiry_test.c')) },
+    # V3.7 investigation: the REAL proto.c + the REAL ican_ring.c, driven through PROTO_PollCan():
+    # one PING (0x2A0 op 0x01) must produce exactly one IDENT (0x2A1). proto.c includes app.h ->
+    # board.h -> stm32f10x.h, so this one needs the vendor CMSIS include paths (compile only - the
+    # bxCAN registers it names are never read, the test stands in for ican.c's two receive calls).
+    @{ name = 'proto_ping_test';
+       src   = @((Join-Path $here 'proto_ping_test.c'), (Join-Path $app 'proto.c'), (Join-Path $app 'ican_ring.c'));
+       flags = @('-DSTM32F10X_MD',
+                 ('-I' + $app), ('-I' + (Join-Path $fw 'shared')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\CoreSupport')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x'))) }
 )
 if ($Test.Count) { $all = @($all | Where-Object { $Test -contains $_.name }) }
 
@@ -80,8 +93,10 @@ $ran    = 0
 foreach ($t in $all) {
     $elf = Join-Path $out ($t.name + '.elf')
     $log = Join-Path $out ($t.name + '.build.txt')
+    $extra = @()
+    if ($t.ContainsKey('flags')) { $extra = @($t.flags) }
     $args = @('-mcpu=cortex-m3', '-mthumb', '-Os', '-g', '-std=gnu99', '-Wall', '-Wextra',
-              ('-I' + $here)) + $t.src + @($glue, '-T', $ld,
+              ('-I' + $here)) + $extra + $t.src + @($glue, '-T', $ld,
               '-specs=nosys.specs', '-specs=nano.specs', '-Wl,--gc-sections', '-o', $elf)
     $o = & $CC @args 2>&1
     ($o | ForEach-Object { [string]$_ }) | Set-Content -LiteralPath $log -Encoding utf8
@@ -96,10 +111,20 @@ foreach ($t in $all) {
     Write-Host ('--- ' + $t.name + ' (on mps2-an385) ---')
     $stdout = Join-Path $out ($t.name + '.run.txt')
     $stderr = Join-Path $out ($t.name + '.run.err.txt')
-    $p = Start-Process -FilePath $Qemu -PassThru -NoNewWindow `
-            -ArgumentList @('-M', 'mps2-an385', '-cpu', 'cortex-m3', '-nographic',
-                            '-semihosting-config', 'enable=on,target=native', '-kernel', $elf) `
-            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    # ProcessStartInfo, NOT Start-Process -RedirectStandardOutput: in PowerShell 5.1 the Process
+    # object that combination returns reports an EMPTY ExitCode, and this runner then calls a test
+    # that printed "RESULT: all pass" a failure ("FAIL: can_ring_test exit "). Measured 2026-12-15;
+    # the same note is in work\v36\sim\proposed\run-qemu.ps1.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName               = $Qemu
+    $psi.UseShellExecute        = $false
+    $psi.CreateNoWindow         = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError  = $true
+    $psi.Arguments = '-M mps2-an385 -cpu cortex-m3 -nographic -semihosting-config enable=on,target=native -kernel "' + $elf + '"'
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
     $done = $p.WaitForExit(60000)
     if (-not $done) {
         try { $p.Kill() } catch { }
@@ -107,13 +132,24 @@ foreach ($t in $all) {
         $failed++
         continue
     }
-    $p.Refresh()
+    $p.WaitForExit()
+    $pOut = ''; $pErr = ''
+    try { $pOut = [string]$outTask.Result } catch { }
+    try { $pErr = [string]$errTask.Result } catch { }
+    # WriteAllText: an empty stream must stay a 0-byte file (Set-Content writes a newline instead)
+    [System.IO.File]::WriteAllText($stdout, $pOut)
+    [System.IO.File]::WriteAllText($stderr, $pErr)
     $rc = $p.ExitCode
+    # The semihosting console (SYS_WRITE0) of this QEMU build goes to STDERR when stdout is a pipe
+    # (measured 2026-12-15: outLen=0, errLen=160 for a passing run), so BOTH streams are scanned.
+    # Looking at stdout alone is what made every test report "printed no RESULT line".
     $text = ''
-    if (Test-Path -LiteralPath $stdout) {
-        foreach ($ln in Get-Content -LiteralPath $stdout) {
-            Write-Host ('  ' + $ln)
-            $text += [string]$ln + "`n"
+    foreach ($f in @($stdout, $stderr)) {
+        if (Test-Path -LiteralPath $f) {
+            foreach ($ln in Get-Content -LiteralPath $f) {
+                Write-Host ('  ' + $ln)
+                $text += [string]$ln + "`n"
+            }
         }
     }
     $ran++

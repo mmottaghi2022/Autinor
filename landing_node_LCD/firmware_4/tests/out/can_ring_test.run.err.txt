@@ -1,0 +1,3 @@
+can_ring_test -- V3.4 receive-queue policy (32 slots, 31 usable)
+  56 checks, 0 failure(s)
+RESULT: all pass

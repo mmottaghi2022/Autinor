@@ -1,0 +1,3 @@
+session_expiry_test -- V3.6 R5: expiry, abort and ownership release (deadline 5000 ms)
+  88 checks, 0 failure(s)
+RESULT: all pass

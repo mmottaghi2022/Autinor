@@ -1,0 +1,40 @@
+﻿=== 2026-12-15T14:22:02.6211237+03:30
+=== store harness on QEMU (work/v36/sim/proposed/run-qemu.ps1)
+[run-qemu] preflight
+[run-qemu] qemu : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+[run-qemu] gdb  : D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gdb.exe
+[run-qemu] elf  : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+[run-qemu] logs : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-142203
+[run-qemu] starting qemu (-M mps2-an385 -nographic -S -gdb tcp::61071)
+[run-qemu] qemu pid = 5904
+[run-qemu] gdb port is listening
+[run-qemu] running gdb (batch, timeout 180 s)
+[run-qemu] verdict: PASS - all assertions and state checks matched   (exit 0)
+[run-qemu] summary: D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-142203\summary.txt
+store harness exit=0
+=== JS models (firmware_4/tests/model)
+--- expiry_model.js
+exit=0
+expiry_model -- V3.6 R5 mirror of tests/session_expiry_test.c (deadline 5000 ms)
+  86 checks, 0 failure(s)
+RESULT: all pass
+--- prep_model.js
+exit=0
+prep_model -- V3.6 R6 mirror of app/store.c incremental preparation
+  58 checks, 0 failure(s)
+RESULT: all pass
+--- ring_model.js
+exit=0
+ring policy (ican_ring.c):
+  33 checks, 0 failure(s)
+--- session_model.js
+exit=0
+session servicing (proto.c, main.c, menu.c):
+  40 checks, 0 failure(s)
+--- tx_budget_model.js
+exit=0
+tx_budget_model -- V3.6 C1: ican_tx_budget() arithmetic
+  formula: 130 x 72000 / (kbps x 26)
+  40 checks, 0 failure(s)
+RESULT: all pass
+=== done
