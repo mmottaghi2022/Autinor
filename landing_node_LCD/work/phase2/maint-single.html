@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Graphic maintenance &mdash; single node</title>
+<!--
+  Phase 2 deliverable: the single-node maintenance workflow (UI shell).
+
+  The CAN work is done by the server-side CanCom manager (work/phase2/can-com.ps1); this page never touches
+  the dongle and never builds a CAN frame. Phase 3 adds these routes to icangui-web.ps1:
+
+      POST /api/maint/acquire            -> { ok, state, owner }        lease + maintenance mode
+      GET  /api/maint/state              -> { state, doctorDisabled, lease, log[] }
+      POST /api/maint/identify {uid}     -> { ok, uid, floor }          doctor lookup BEFORE the lease
+      POST /api/maint/session  {uid,sid} -> { ok, state, generation }   TARGET + UID_LO/HI
+      POST /api/maint/upload   {objects} -> { ok, results[] }           one BEGIN/DATA/END per object
+      POST /api/maint/apply    {mode}    -> { ok }
+      POST /api/maint/release            -> { ok }                      doctor restored
+      POST /api/maint/abort              -> { ok }
+-->
+<style>
+ body{font-family:Segoe UI,Arial,sans-serif;background:#11151b;color:#e8eef6;margin:0;padding:18px 22px}
+ h1{font-size:19px;margin:0 0 4px}
+ .sub{color:#7d93a8;font-size:12px;margin-bottom:12px}
+ .danger{background:#3a1414;border:1px solid #7a2323;color:#ffb4b4;padding:10px 12px;border-radius:6px;
+         font-size:13px;margin-bottom:12px}
+ .panel{background:#161c24;border:1px solid #24303d;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+ label{color:#8fa6bd;font-size:12px;margin-right:4px}
+ input[type=text]{background:#0e1217;border:1px solid #263041;color:#e8eef6;border-radius:4px;
+                  padding:4px 6px;font-size:12px}
+ button{background:#1d6f42;border:0;color:#fff;border-radius:4px;padding:6px 14px;font-size:13px;cursor:pointer}
+ button:disabled{background:#2a3540;color:#7d93a8;cursor:default}
+ button.alt{background:#243447}button.warn{background:#7a2323}
+ .state{display:inline-block;padding:2px 8px;border-radius:10px;background:#243447;font-size:12px}
+ .objs label{display:inline-block;min-width:150px;color:#e8eef6;font-size:12px;margin:2px 10px 2px 0}
+ #log{height:38vh;overflow:auto;background:#0b0f13;border:1px solid #263041;border-radius:4px;
+      padding:8px 10px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
+ .ok{color:#7ee2a8}.bad{color:#ff9a9a}.dim{color:#7d93a8}
+</style>
+</head>
+<body>
+<h1>Graphic maintenance &mdash; single node</h1>
+<div class="sub">Only the selected objects are transferred. Doctor and discovery are disabled for the whole
+operation.</div>
+
+<div class="danger">
+  <b>The iCAN controller must be physically disconnected before you start.</b>
+  While a node is being written it cannot acknowledge properly, and an unacknowledged transmitter drives the
+  controller's error counter to a channel re-initialisation that drops every landing on that bus.
+</div>
+
+<div class="panel">
+  <label>node UID (24 hex)</label>
+  <input id="uid" type="text" size="30" placeholder="92B947543138350141323433">
+  <button class="alt" id="btnId" onclick="identify()">identify (doctor)</button>
+  <span class="dim" id="ident"></span>
+</div>
+
+<div class="panel objs" id="objs">
+  <div class="dim" style="margin-bottom:6px">objects &mdash; kinds verified against store.h (5 = arrows, 6 = pictures)</div>
+  <label><input type="checkbox" data-k="1" data-i="0"> font slot 0 (FNT1)</label>
+  <label><input type="checkbox" data-k="1" data-i="1"> font slot 1</label>
+  <label><input type="checkbox" data-k="1" data-i="2"> font slot 2</label><br>
+  <label><input type="checkbox" data-k="2" data-i="0"> layout 0 (LYT1)</label>
+  <label><input type="checkbox" data-k="2" data-i="1"> layout 1</label>
+  <label><input type="checkbox" data-k="2" data-i="2"> layout 2</label>
+  <label><input type="checkbox" data-k="2" data-i="3"> layout 3</label><br>
+  <label><input type="checkbox" data-k="6" data-i="0"> picture 0 (BGD1)</label>
+  <label><input type="checkbox" data-k="6" data-i="1"> picture 1</label>
+  <label><input type="checkbox" data-k="6" data-i="2"> picture 2</label>
+  <label><input type="checkbox" data-k="6" data-i="3"> picture 3</label><br>
+  <label><input type="checkbox" data-k="5" data-i="0"> arrow 0 (ARR1)</label>
+  <label><input type="checkbox" data-k="5" data-i="1"> arrow 1</label>
+  <label><input type="checkbox" data-k="5" data-i="2"> arrow 2</label>
+  <label><input type="checkbox" data-k="3" data-i="0"> floor map (MAP1)</label>
+  <label><input type="checkbox" data-k="4" data-i="0"> settings (SET1)</label>
+</div>
+
+<div class="panel">
+  <button id="go" onclick="start()">acquire &amp; update</button>
+  <button class="alt" onclick="release()">release</button>
+  <button class="warn" onclick="abort()">abort</button>
+  <span class="state" id="state">normal / doctor</span>
+  <span class="dim" id="doctor">doctor: enabled</span>
+</div>
+
+<div id="log"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+function say(s, cls) {
+  const el = $('log');
+  const span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = s + '\n';
+  el.appendChild(span);
+  el.scrollTop = el.scrollHeight;
+}
+function post(url, body) {
+  return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify(body || {}) }).then(r => r.json());
+}
+function selected() {
+  return [...document.querySelectorAll('#objs input:checked')]
+    .map(e => ({ kind: +e.dataset.k, index: +e.dataset.i }));
+}
+function identify() {
+  const uid = $('uid').value.trim().toUpperCase();
+  if (uid.length !== 24) { say('uid must be 24 hex characters', 'bad'); return; }
+  say('identify ' + uid + ' (doctor, before the lease)', 'dim');
+  post('/api/maint/identify', { uid: uid }).then(d => {
+    $('ident').textContent = d.ok ? ('floor ' + d.floor) : 'not found';
+    say('identify -> ' + JSON.stringify(d), d.ok ? 'ok' : 'bad');
+  }).catch(e => say('server: ' + e.message, 'bad'));
+}
+function start() {
+  const uid = $('uid').value.trim().toUpperCase();
+  const objs = selected();
+  if (uid.length !== 24) { say('uid must be 24 hex characters', 'bad'); return; }
+  if (!objs.length) { say('select at least one object - the whole pack is never sent implicitly', 'bad'); return; }
+  $('go').disabled = true;
+  post('/api/maint/acquire')
+    .then(d => {
+      if (!d.ok) throw new Error(d.error || 'lease refused');
+      $('state').textContent = d.state;
+      $('doctor').textContent = 'doctor: DISABLED (maintenance)';
+      say('lease acquired, doctor off', 'ok');
+      return post('/api/maint/session', { uid: uid, sid: 1 });
+    })
+    .then(d => {
+      if (!d.ok) throw new Error(d.error || 'session refused');
+      say('session open, generation ' + d.generation, 'ok');
+      $('state').textContent = 'uploading';
+      return post('/api/maint/upload', { objects: objs });
+    })
+    .then(d => {
+      (d.results || []).forEach(r => say('object ' + r.kind + '/' + r.index + ' -> ' +
+        (r.committed ? 'committed' : ('FAILED: ' + r.error)), r.committed ? 'ok' : 'bad'));
+      if (!d.ok) throw new Error('one or more objects were not committed');
+      $('state').textContent = 'applying';
+      return post('/api/maint/apply', { mode: 1 });
+    })
+    .then(d => {
+      if (!d.ok) throw new Error('APPLY refused');
+      say('APPLY acknowledged', 'ok');
+      return post('/api/maint/release');
+    })
+    .then(() => {
+      $('state').textContent = 'completed';
+      $('doctor').textContent = 'doctor: enabled';
+      say('done, maintenance released', 'ok');
+    })
+    .catch(e => { say('FAILED: ' + e.message, 'bad'); $('state').textContent = 'failed'; })
+    .finally(() => { $('go').disabled = false; });
+}
+function release() {
+  post('/api/maint/release').then(() => {
+    say('released', 'dim');
+    $('state').textContent = 'normal / doctor';
+    $('doctor').textContent = 'doctor: enabled';
+  });
+}
+function abort() {
+  post('/api/maint/abort').then(d => say('abort sent: ' + JSON.stringify(d), 'bad'));
+}
+</script>
+</body>
+</html>

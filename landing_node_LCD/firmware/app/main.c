@@ -344,14 +344,22 @@ int main(void)
 
     boot_stage(5);          /* NAND + content store ok */
 
+    /* V2.45: name every step between the store and the heartbeat. On a board whose NAND carried vendor
+       content the console went silent right here - stage 5 printed, then nothing, no heartbeat, and the node
+       could not take a pack because it never reached the loop. "Silence after stage 5" was three candidates
+       at once (DISK_Init / the CAN init / the panel), so each now says it started and it finished. */
+    UART_Debug("boot: next=disk\r\n");
     /* The FAT12 volume the Mini-USB exposes as a removable drive (msc.c + disk.c). Mounting reads the
        two metadata blocks; on a fresh chip it formats the volume and says so on the console. */
     DISK_Init();
+    UART_Debug("disk: ok\r\n");
 
     PROTO_Init();
     ICAN_Init();
+    UART_Debug("can: ok\r\n");
     CREP_Init();
     UIO_Init();
+    UART_Debug("uio: ok\r\n");
 
     g_scene.mode  = CFG_Mode();
     g_scene.dirty = 1;
@@ -542,6 +550,20 @@ int main(void)
         {
             uint8_t uploading = (uint8_t)(PROTO_IsBusy() ||
                                 (uint32_t)(msTimer - g_lastCommitMs) <= 3000U);
+
+            /* V2.52: the post-commit reload, moved here from OP_END. FONT_Load/LAYOUT_LoadAll read the newly
+               committed objects back out of NAND; doing that inside the END handler meant the next object's
+               BEGIN arrived during the reload and was never acknowledged - measured on a 2.7 MB pack as
+               "BEGIN not acked (try 1..6) for object 1 (107 769 B)", so the pack could never proceed. Same
+               rule as the ack: nothing that touches the NAND may sit between a received frame and its answer,
+               and it must not sit in the path that accepts the *next* frame either. */
+            if (!uploading && PROTO_TakeReload())
+            {
+                FONT_Load(0); FONT_Load(1); FONT_Load(2);
+                LAYOUT_LoadAll();
+                LAYOUT_Invalidate();
+                g_scene.dirty = 1;
+            }
 
             if (g_scene.dirty && !lcd_freeze && (!uploading || PROTO_Quiet(1500)))
             {

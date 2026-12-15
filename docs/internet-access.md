@@ -24,7 +24,7 @@ Browser (anywhere)  --HTTPS-->  Cloudflare edge  <--outbound QUIC/HTTPS--  cloud
                                                                       127.0.0.1:8088
                                                                      icangui-web.ps1
                                                                                 |
-                                                             COM4 (dongle) / 192.168.1.52:8089|8090
+                                                             dongle COM port (auto) / <discovered>:8089|8090
 ```
 
 ## Quick tunnel (no account, try it in 2 minutes)

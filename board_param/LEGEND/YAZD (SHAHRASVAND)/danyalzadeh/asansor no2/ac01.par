@@ -1,0 +1,104 @@
+;AC01-V00  020311 (Parameters)
+;#Version 2
+0300    |+OPTION     |                              |B8 
+0301    |NMULTI      |00                            |H8 
+0302    |C0APPEL     |00                            |H8 
+0303    |CNAPPEL     |12                            |H8 
+0304    |MINUTE      |0459 H/M                      |H16
+0306    |JOUR        |0208 M/j                      |H16
+0308    |TPARK       |255 S                         |D8 
+0309    |+OPARK      |                              |B8 
+030A    |NPARKP      |000                           |D8 
+030B    |NPARK1      |000                           |D8 
+030C    |NPARK2      |000                           |D8 
+030D    |NPARK3      |000                           |D8 
+030E    |NPARK4      |000                           |D8 
+030F    |NPARK5      |000                           |D8 
+0310    |CDEPA1      |294970351                     |D32
+0314    |TPORTE      |20.0 s                        |D8 
+0315    |NPMAX       |003                           |D8 
+0316    |TSTAP       |002 s                         |D8 
+0317    |            |FF                            |H8 
+0318    |ANNEE       |55 Year                       |D8 
+0319    |            |FF                            |H8 
+031A    |            |00                            |H8 
+031B    |            |FF                            |H8 
+031C    |            |FF                            |H8 
+031D    |            |00                            |H8 
+031E    |PTDEF       |08                            |D8 
+031F    |            |FF                            |H8 
+0320    |WDEFA _0_   |064                           |D8 
+0321    |POSLO       |002                           |D8 
+0322    |+SCMD       |VINS                          |B8 
+0323    |+SEC        |Bit7 DIX HUIT SIX             |B8 
+0324    |HEURE       |00:22                         |H16
+0326    |JOUR        |02/01 S/J                     |H16
+0328    |WDEFA _1_   |004                           |D8 
+0329    |POSLO       |018                           |D8 
+032A    |+SCMD       |                              |B8 
+032B    |+SEC        |Bit7 Bit6 Bit5 Bit4 SIX       |B8 
+032C    |HEURE       |0027                          |H16
+032E    |JOUR        |0201 S/J                      |H16
+0330    |WDEFA _2_   |021                           |D8 
+0331    |POSLO       |004                           |D8 
+0332    |+SCMD       |                              |B8 
+0333    |+SEC        |Bit7 Bit6 Bit5 Bit4 HUIT SIX  |B8 
+0334    |HEURE       |00:09                         |H16
+0336    |JOUR        |02/02 S/J                     |H16
+0338    |WDEFA _3_   |021                           |D8 
+0339    |POSLO       |010                           |D8 
+033A    |+SCMD       |                              |B8 
+033B    |+SEC        |Bit7 Bit6 Bit5 Bit4 HUIT SIX  |B8 
+033C    |HEURE       |02:15                         |H16
+033E    |JOUR        |02/02 S/J                     |H16
+0340    |WDEFA _4_   |021                           |D8 
+0341    |POSLO       |016                           |D8 
+0342    |+SCMD       |                              |B8 
+0343    |+SEC        |Bit7 Bit6 Bit5 Bit4 HUIT SIX  |B8 
+0344    |HEURE       |02:54                         |H16
+0346    |JOUR        |02/02 S/J                     |H16
+0348    |WDEFA _5_   |019                           |D8 
+0349    |POSLO       |015                           |D8 
+034A    |+SCMD       |DE                            |B8 
+034B    |+SEC        |Bit7 Bit6 Bit5 Bit4 SIX       |B8 
+034C    |HEURE       |02:21                         |H16
+034E    |JOUR        |02/03 S/J                     |H16
+0350    |WDEFA _6_   |021                           |D8 
+0351    |POSLO       |000                           |D8 
+0352    |+SCMD       |                              |B8 
+0353    |+SEC        |Bit7 Bit6 Bit5 Bit4 HUIT SIX  |B8 
+0354    |HEURE       |01:26                         |H16
+0356    |JOUR        |02/04 S/J                     |H16
+0358    |WDEFA _7_   |021                           |D8 
+0359    |POSLO       |016                           |D8 
+035A    |+SCMD       |                              |B8 
+035B    |+SEC        |Bit7 Bit6 Bit5 Bit4 HUIT SIX  |B8 
+035C    |HEURE       |09:21                         |H16
+035E    |JOUR        |02/05 S/J                     |H16
+0360    |WDEFA _8_   |019                           |D8 
+0361    |POSLO       |010                           |D8 
+0362    |+SCMD       |MO                            |B8 
+0363    |+SEC        |Bit7 Bit6 Bit5 Bit4 SIX       |B8 
+0364    |HEURE       |01:22                         |H16
+0366    |JOUR        |02/08 S/J                     |H16
+0368    |WDEFA _9_   |064                           |D8 
+0369    |POSLO       |002                           |D8 
+036A    |+SCMD       |VINS                          |B8 
+036B    |+SEC        |Bit7 DIX HUIT SIX             |B8 
+036C    |HEURE       |00:22                         |H16
+036E    |JOUR        |02/01 S/J                     |H16
+0370    |            |00                            |H8 
+0371    |            |00                            |H8 
+0372    |NDRECA      |00000                         |D16
+0374    |            |00                            |H8 
+0375    |            |00                            |H8 
+0376    |            |00                            |H8 
+0377    |            |00                            |H8 
+0378    |BRSTOP      |0.00 s                        |D8 
+0379    |BRSTART     |0.00 s                        |D8 
+037A    |TPSTABI     |0.00 s                        |D8 
+037B    |TPCONT      |0.10 s                        |D8 
+037C    |            |0A                            |H8 
+037D    |            |00                            |H8 
+037E    |CODEHS      |00                            |H8 
+037F    |+OPERES     |Bit4 TH4MHS                   |B8 

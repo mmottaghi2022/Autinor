@@ -1,14 +1,20 @@
 param(
-    [string]$DefsCsv = 'D:\Projects\Autinor\tools\out\ican-defs.csv',
-    [string]$EnumsCsv = 'D:\Projects\Autinor\tools\out\ican-enums.csv',
-    [string]$ParamsBin = 'D:\Projects\Autinor\tools\out\ican-params.bin',
+    [string]$DefsCsv = '',
+    [string]$EnumsCsv = '',
+    [string]$ParamsBin = '',
     [int]$ParamsBase = 0x00000,
-    [string]$VarsBin = 'D:\Projects\Autinor\tools\out\ican-vars.bin',
+    [string]$VarsBin = '',
     [int]$VarsBase = 0x00800,
     [string]$OutName = 'ican-decode.md'
 )
+# Paths come from this file's own location, never from a typed drive: the tree moves between machines and a
+# hard-coded D:\Projects\Autinor made this tool fail on the other PC.
+$outDir = Join-Path $PSScriptRoot 'out'
+if (-not $DefsCsv)   { $DefsCsv   = Join-Path $outDir 'ican-defs.csv' }
+if (-not $EnumsCsv)  { $EnumsCsv  = Join-Path $outDir 'ican-enums.csv' }
+if (-not $ParamsBin) { $ParamsBin = Join-Path $outDir 'ican-params.bin' }
+if (-not $VarsBin)   { $VarsBin   = Join-Path $outDir 'ican-vars.bin' }
 # Join the .vpc definition table with the raw dumps and render engineering values.
-$outDir = 'D:\Projects\Autinor\tools\out'
 $defs = Import-Csv $DefsCsv
 $enums = @{}
 # device tables first, then the master visupc.vpc tables as fallback

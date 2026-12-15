@@ -1,0 +1,308 @@
+;AC04-V01  130111 (Parameters)
+;#Version 2
+0400    |+OPTION     |REGUL MULPLX DSERV            |B8 
+0401    |+NBOPER     |OPER2 OPER1                   |B8 
+0402    |NIVSUP      |009                           |D8 
+0403    |NIVINF      |000                           |D8 
+0404    |NIVREC      |000                           |D8 
+0405    |NIVMHS      |000                           |D8 
+0406    |NIVRAP      |003                           |D8 
+0407    |+OPTCL1     |OPTMAN OPFREV MPVHZ OPED OUVPRE|B8 
+0408    |+OPTCL2     |RECAV1 VPCLIG FLCLIG EFFNSL DEUVIT|B8 
+0409    |+OPTCL3     |CONGAR DIGPPR EHSSPF          |B8 
+040A    |+OPTSPE     |CAVIDE                        |B8 
+040B    |+OPPAYS     |                              |B8 
+040C    |TPINGA      |020 s                         |D8 
+040D    |TPTPV       |020 s                         |D8 
+040E    |TPREV       |000 s                         |D8 
+040F    |TPISO       |010 s                         |D8 
+0410    |TPRDIX      |0.50 s                        |D8 
+0411    |TPGONG      |0.50 s                        |D8 
+0412    |TPLUMI      |0551 s                        |D16
+0414    |TPRAPA      |0000 s                        |D16
+0416    |VTMAX2      |02.75 m/s                     |D16
+0418    |VTMAX1      |1.50 m/s                      |D8 
+0419    |PAYS        |001                           |D8 
+041A    |NARMOR      |0040                          |D16
+041C    |DATEFA      |0037                          |D16
+041E    |ANNEE       |2002                          |D16
+0420    |REPET00     |1C                            |H8 
+0421    |REPET01     |1B                            |H8 
+0422    |REPET02     |1E                            |H8 
+0423    |REPET03     |01                            |H8 
+0424    |REPET04     |02                            |H8 
+0425    |REPET05     |03                            |H8 
+0426    |REPET06     |04                            |H8 
+0427    |REPET07     |05                            |H8 
+0428    |REPET08     |06                            |H8 
+0429    |REPET09     |07                            |H8 
+042A    |REPET10     |08                            |H8 
+042B    |REPET11     |09                            |H8 
+042C    |REPET12     |09                            |H8 
+042D    |REPET13     |0A                            |H8 
+042E    |REPET14     |0B                            |H8 
+042F    |REPET15     |0C                            |H8 
+0430    |REPET16     |0D                            |H8 
+0431    |REPET17     |0E                            |H8 
+0432    |REPET18     |0F                            |H8 
+0433    |REPET19     |0F                            |H8 
+0434    |REPET20     |0F                            |H8 
+0435    |REPET21     |10                            |H8 
+0436    |REPET22     |11                            |H8 
+0437    |REPET23     |12                            |H8 
+0438    |REPET24     |13                            |H8 
+0439    |REPET25     |14                            |H8 
+043A    |REPET26     |15                            |H8 
+043B    |REPET27     |16                            |H8 
+043C    |REPET28     |17                            |H8 
+043D    |REPET29     |18                            |H8 
+043E    |REPET30     |19                            |H8 
+043F    |REPET31     |1A                            |H8 
+0440    |REPET32     |2B                            |H8 
+0441    |REPET33     |2C                            |H8 
+0442    |REPET34     |2D                            |H8 
+0443    |REPET35     |2E                            |H8 
+0444    |REPET36     |FF                            |H8 
+0445    |REPET37     |FF                            |H8 
+0446    |REPET38     |FF                            |H8 
+0447    |REPET39     |FF                            |H8 
+0448    |REPET40     |FF                            |H8 
+0449    |REPET41     |FF                            |H8 
+044A    |REPET42     |FF                            |H8 
+044B    |REPET43     |FF                            |H8 
+044C    |REPET44     |FF                            |H8 
+044D    |REPET45     |FF                            |H8 
+044E    |REPET46     |FF                            |H8 
+044F    |REPET47     |FF                            |H8 
+0450    |REPET48     |FF                            |H8 
+0451    |REPET49     |FF                            |H8 
+0452    |REPET50     |FF                            |H8 
+0453    |REPET51     |FF                            |H8 
+0454    |REPET52     |FF                            |H8 
+0455    |REPET53     |FF                            |H8 
+0456    |REPET54     |FF                            |H8 
+0457    |REPET55     |FF                            |H8 
+0458    |REPET56     |FF                            |H8 
+0459    |REPET57     |FF                            |H8 
+045A    |REPET58     |FF                            |H8 
+045B    |REPET59     |FF                            |H8 
+045C    |REPET60     |FF                            |H8 
+045D    |REPET61     |FF                            |H8 
+045E    |REPET62     |13                            |H8 
+045F    |REPET63     |FF                            |H8 
+0460    |+MECA1      |PFCOUV PFCFER MMAPFC MSTEMA   |B8 
+0461    |TRRP1       |05.0 s                        |D8 
+0462    |TP1         |0005.0 s                      |D16
+0464    |TIVP1       |0.50 s                        |D8 
+0465    |TINP1       |000 s                         |D8 
+0466    |TRCP1       |0.20 s                        |D8 
+0467    |TDVP1       |100 s                         |D8 
+0468    |+MECA2      |PFCOUV PFCFER MMAPFC MSTEMA   |B8 
+0469    |TRRP2       |05.0 s                        |D8 
+046A    |TP2         |0005.0 s                      |D16
+046C    |TIVP2       |0.20 s                        |D8 
+046D    |TINP2       |000 s                         |D8 
+046E    |TFFAC1      |01.0 s                        |D8 
+046F    |TFFAC1      |01.0 s                        |D8 
+0470    |+ATTR1_0    |                              |B8 
+0471    |+ATTR1_1    |                              |B8 
+0472    |+ATTR1_2    |                              |B8 
+0473    |+ATTR1_3    |                              |B8 
+0474    |+ATTR1_4    |                              |B8 
+0475    |+ATTR1_5    |                              |B8 
+0476    |+ATTR1_6    |                              |B8 
+0477    |+ATTR1_7    |                              |B8 
+0478    |+ATTR1_8    |                              |B8 
+0479    |+ATTR1_9    |                              |B8 
+047A    |+ATTR1_10   |                              |B8 
+047B    |+ATTR1_11   |                              |B8 
+047C    |+ATTR1_12   |                              |B8 
+047D    |+ATTR1_13   |                              |B8 
+047E    |+ATTR1_14   |                              |B8 
+047F    |+ATTR1_15   |                              |B8 
+0480    |+ATTR1_16   |                              |B8 
+0481    |+ATTR1_17   |                              |B8 
+0482    |+ATTR1_18   |                              |B8 
+0483    |+ATTR1_19   |                              |B8 
+0484    |+ATTR1_20   |                              |B8 
+0485    |+ATTR1_21   |                              |B8 
+0486    |+ATTR1_22   |                              |B8 
+0487    |+ATTR1_23   |                              |B8 
+0488    |+ATTR1_24   |                              |B8 
+0489    |+ATTR1_25   |                              |B8 
+048A    |+ATTR1_26   |                              |B8 
+048B    |+ATTR1_27   |                              |B8 
+048C    |+ATTR1_28   |                              |B8 
+048D    |+ATTR1_29   |                              |B8 
+048E    |+ATTR1_30   |                              |B8 
+048F    |+ATTR1_31   |                              |B8 
+0490    |+ATTR1_32   |                              |B8 
+0491    |+ATTR1_33   |                              |B8 
+0492    |+ATTR1_34   |                              |B8 
+0493    |+ATTR1_35   |                              |B8 
+0494    |+ATTR1_36   |                              |B8 
+0495    |+ATTR1_37   |                              |B8 
+0496    |+ATTR1_38   |                              |B8 
+0497    |+ATTR1_39   |                              |B8 
+0498    |+ATTR1_40   |                              |B8 
+0499    |+ATTR1_41   |                              |B8 
+049A    |+ATTR1_42   |                              |B8 
+049B    |+ATTR1_43   |                              |B8 
+049C    |+ATTR1_44   |                              |B8 
+049D    |+ATTR1_45   |                              |B8 
+049E    |+ATTR1_46   |                              |B8 
+049F    |+ATTR1_47   |                              |B8 
+04A0    |+ATTR1_48   |                              |B8 
+04A1    |+ATTR1_49   |                              |B8 
+04A2    |+ATTR1_50   |                              |B8 
+04A3    |+ATTR1_51   |                              |B8 
+04A4    |+ATTR1_52   |                              |B8 
+04A5    |+ATTR1_53   |                              |B8 
+04A6    |+ATTR1_54   |                              |B8 
+04A7    |+ATTR1_55   |                              |B8 
+04A8    |+ATTR1_56   |                              |B8 
+04A9    |+ATTR1_57   |                              |B8 
+04AA    |+ATTR1_58   |                              |B8 
+04AB    |+ATTR1_59   |                              |B8 
+04AC    |+ATTR1_60   |                              |B8 
+04AD    |+ATTR1_61   |                              |B8 
+04AE    |+ATTR1_62   |                              |B8 
+04AF    |+ATTR1_63   |                              |B8 
+04B0    |+ATTR2_0    |SERINT                        |B8 
+04B1    |+ATTR2_1    |SERINT                        |B8 
+04B2    |+ATTR2_2    |SERINT                        |B8 
+04B3    |+ATTR2_3    |                              |B8 
+04B4    |+ATTR2_4    |                              |B8 
+04B5    |+ATTR2_5    |                              |B8 
+04B6    |+ATTR2_6    |                              |B8 
+04B7    |+ATTR2_7    |                              |B8 
+04B8    |+ATTR2_8    |                              |B8 
+04B9    |+ATTR2_9    |                              |B8 
+04BA    |+ATTR2_10   |                              |B8 
+04BB    |+ATTR2_11   |                              |B8 
+04BC    |+ATTR2_12   |                              |B8 
+04BD    |+ATTR2_13   |                              |B8 
+04BE    |+ATTR2_14   |                              |B8 
+04BF    |+ATTR2_15   |                              |B8 
+04C0    |+ATTR2_16   |                              |B8 
+04C1    |+ATTR2_17   |                              |B8 
+04C2    |+ATTR2_18   |                              |B8 
+04C3    |+ATTR2_19   |                              |B8 
+04C4    |+ATTR2_20   |                              |B8 
+04C5    |+ATTR2_21   |                              |B8 
+04C6    |+ATTR2_22   |                              |B8 
+04C7    |+ATTR2_23   |                              |B8 
+04C8    |+ATTR2_24   |                              |B8 
+04C9    |+ATTR2_25   |                              |B8 
+04CA    |+ATTR2_26   |                              |B8 
+04CB    |+ATTR2_27   |                              |B8 
+04CC    |+ATTR2_28   |                              |B8 
+04CD    |+ATTR2_29   |                              |B8 
+04CE    |+ATTR2_30   |                              |B8 
+04CF    |+ATTR2_31   |                              |B8 
+04D0    |ZONEPV      |03.344 m                      |D16
+04D2    |ZONARM      |00.028 m                      |D8 
+04D3    |ZONARD      |00.030 m                      |D8 
+04D4    |ZONDV       |00.300 m                      |D16
+04D6    |ZONISO      |0.100 m                       |D8 
+04D7    |BNDISO      |007                           |D8 
+04D8    |INTV2       |06.000 m                      |D16
+04DA    |ZONEV1      |02.200 m                      |D16
+04DC    |ZONEV3      |00.002 m                      |D16
+04DE    |PBANDE      |02.66 mm                      |D16
+04E0    |+MSCAB1     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E1    |+MSCAB2     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E2    |+MSCAB3     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E3    |+MSCAB4     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E4    |+MSCAB5     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E5    |+MSCAB6     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E6    |+MSCAB7     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E7    |+MSCAB8     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E8    |+MSPMO1     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04E9    |+MSPMO2     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04EA    |+MSPMO3     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04EB    |+MSPMO4     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04EC    |+MSPMO5     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04ED    |+MSPMO6     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04EE    |+MSPMO7     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04EF    |+MSPMO8     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F0    |+MSPDE1     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F1    |+MSPDE2     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F2    |+MSPDE3     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F3    |+MSPDE4     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F4    |+MSPDE5     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F5    |+MSPDE6     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F6    |+MSPDE7     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F7    |+MSPDE8     |Bit7 Bit6 Bit5 Bit4 Bit3 Bit2 Bit1 Bit0|B8 
+04F8    |HYSTE       |+004                          |D8 
+04F9    |SPMOUV      |255 s                         |D8 
+04FA    |SPPORT      |050 s                         |D8 
+04FB    |            |19                            |H8 
+04FC    |            |FF                            |H8 
+04FD    |NVARR       |00                            |D6 
+04FE    |+RREGLA     |                              |B8 
+04FF    |+OPTCL4     |                              |B8 
+0500    |TABNIV00    |000.000 m                     |D32
+0504    |TABNIV01    |003.666 m                     |D32
+0508    |TABNIV02    |007.709 m                     |D32
+050C    |TABNIV03    |011.486 m                     |D32
+0510    |TABNIV04    |015.276 m                     |D32
+0514    |TABNIV05    |019.057 m                     |D32
+0518    |TABNIV06    |022.839 m                     |D32
+051C    |TABNIV07    |026.637 m                     |D32
+0520    |TABNIV08    |030.446 m                     |D32
+0524    |TABNIV09    |034.567 m                     |D32
+0528    |TABNIV10    |042.177 m                     |D32
+052C    |TABNIV11    |046.692 m                     |D32
+0530    |TABNIV12    |051.240 m                     |D32
+0534    |TABNIV13    |055.722 m                     |D32
+0538    |TABNIV14    |060.204 m                     |D32
+053C    |TABNIV15    |064.697 m                     |D32
+0540    |TABNIV16    |069.224 m                     |D32
+0544    |TABNIV17    |074.197 m                     |D32
+0548    |TABNIV18    |079.144 m                     |D32
+054C    |TABNIV19    |064.178 m                     |D32
+0550    |TABNIV20    |067.655 m                     |D32
+0554    |TABNIV21    |071.134 m                     |D32
+0558    |TABNIV22    |074.633 m                     |D32
+055C    |TABNIV23    |078.118 m                     |D32
+0560    |TABNIV24    |081.609 m                     |D32
+0564    |TABNIV25    |085.095 m                     |D32
+0568    |TABNIV26    |088.573 m                     |D32
+056C    |TABNIV27    |092.056 m                     |D32
+0570    |TABNIV28    |095.528 m                     |D32
+0574    |TABNIV29    |099.028 m                     |D32
+0578    |TABNIV30    |102.501 m                     |D32
+057C    |TABNIV31    |106.262 m                     |D32
+0580    |TABNIV32    |000.000 m                     |D32
+0584    |TABNIV33    |000.000 m                     |D32
+0588    |TABNIV34    |000.000 m                     |D32
+058C    |TABNIV35    |000.000 m                     |D32
+0590    |TABNIV36    |000.000 m                     |D32
+0594    |TABNIV37    |000.000 m                     |D32
+0598    |TABNIV38    |000.000 m                     |D32
+059C    |TABNIV39    |000.000 m                     |D32
+05A0    |TABNIV40    |000.000 m                     |D32
+05A4    |TABNIV41    |000.000 m                     |D32
+05A8    |TABNIV42    |000.000 m                     |D32
+05AC    |TABNIV43    |000.000 m                     |D32
+05B0    |TABNIV44    |000.000 m                     |D32
+05B4    |TABNIV45    |000.000 m                     |D32
+05B8    |TABNIV46    |000.000 m                     |D32
+05BC    |TABNIV47    |000.000 m                     |D32
+05C0    |TABNIV48    |000.000 m                     |D32
+05C4    |TABNIV49    |000.000 m                     |D32
+05C8    |TABNIV50    |000.000 m                     |D32
+05CC    |TABNIV51    |000.000 m                     |D32
+05D0    |TABNIV52    |000.000 m                     |D32
+05D4    |TABNIV53    |000.000 m                     |D32
+05D8    |TABNIV54    |000.000 m                     |D32
+05DC    |TABNIV55    |000.000 m                     |D32
+05E0    |TABNIV56    |000.000 m                     |D32
+05E4    |TABNIV57    |000.000 m                     |D32
+05E8    |TABNIV58    |000.000 m                     |D32
+05EC    |TABNIV59    |000.000 m                     |D32
+05F0    |TABNIV60    |000.000 m                     |D32
+05F4    |TABNIV61    |000.000 m                     |D32
+05F8    |TABNIV62    |000.000 m                     |D32
+05FC    |TABNIV63    |000.000 m                     |D32

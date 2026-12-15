@@ -1,0 +1,7 @@
+﻿=== 2026-12-15T12:18:07.5012262+03:30
+GET http://127.0.0.1:8088/api/can/status -> 200  {"kbps":100,"seq":0,"busyReason":"the dongle is held by a CAN doctor watch or an upload until 12:19:47","slcanAlive":true,"slcan":"S3","ok":true,"frames":0,"busy":true,"link":"wifi","error":"","port":8090,"rxBytes":15,"connected":true,"maint":false,"ip":"192.168.1.52"}
+GET http://127.0.0.1:8088/api/can/close?hold=60 -> 200  {"ok":true,"holdFor":60,"wasOpen":true}
+LINES ["(CR)","(CR)","(CR)","V1013","P000000000000000000000","D2135,2135,1,5937,0","F02","(CR)"]
+LINES ["(CR)","(CR)","(CR)","V1013","P000000000000000000000","D2135,2135,1,5937,0","F02","(CR)"]
+release -> 200 {"ok":true,"holdFor":0,"wasOpen":false}
+=== done

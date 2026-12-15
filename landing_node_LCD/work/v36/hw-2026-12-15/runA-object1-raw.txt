@@ -1,0 +1,715 @@
+pack v36-upload-pack.bin: 42005 B, 18 object(s), PK02
+uid 92B947543138350141323433  tag 0x5447B992  sid 1  gen 33801  500 kbit/s
+  #1  id 1    1625 B  FNT1
+  #2  id 1     688 B  FNT1
+  #3  id 1   31849 B  FNT2
+  #4  id 1     546 B  FNT1
+  #5  id 1     458 B  FNT1
+  #6  id 2      98 B  LYT2
+  #7  id 6      14 B  BGD1
+  #8  id 2      80 B  LYT2
+  #9  id 6      14 B  BGD1
+  #10  id 2     105 B  LYT2
+  #11  id 6      14 B  BGD1
+  #12  id 2      43 B  LYT2
+  #13  id 6      14 B  BGD1
+  #14  id 3      22 B  MAP1
+  #15  id 4      10 B  SET1
+  #16  id 5    2110 B  ARR1
+  #17  id 5    2110 B  ARR1
+  #18  id 5    2110 B  ARR1
+  only object #1 will be sent
+RX    126 ms  (empty line = CR: the dongle accepted the command)
+RX    423 ms  (empty line = CR: the dongle accepted the command)
+RX    533 ms  (empty line = CR: the dongle accepted the command)
+RX   1248 ms  V1013
+    (dongle text)
+RX   1284 ms  P000000000000000000000
+    (dongle text)
+RX   1404 ms  D2090,2090,1,5582,0
+    (dongle text)
+RX   1577 ms  F02
+    RX SLCAN error/status line at   1578 ms: F02
+  dongle: V1013 | P000000000000000000000 | D2090,2090,1,5582,0
+bus S6 (500 kbit/s) on 192.168.1.52:8090
+TX   1640 ms  t2A080100000000000000
+RX   1655 ms  (empty line = CR: the dongle accepted the command)
+    (PING: no answer, retry 2/3)
+TX   2619 ms  t2A080100000000000000
+RX   2690 ms  (empty line = CR: the dongle accepted the command)
+RX   2880 ms  t2A180200010603000000
+RX   2881 ms  t2A18010B000000000000
+  IDENT: model 1, version byte 0x06  (V3 line)
+TX   2946 ms  t2A080B92B94754010984
+RX   2953 ms  (empty line = CR: the dongle accepted the command)
+    (TARGET: no answer, retry 2/4)
+TX   3925 ms  t2A080B92B94754010984
+RX   4009 ms  (empty line = CR: the dongle accepted the command)
+RX   4057 ms  t2A188B01000000000000
+RX   4058 ms  t2A180200010603000000
+  TARGET: 8B 01 SES_UID - the tag hit, the node wants its 96 bits
+TX   5358 ms  t2A080C92B94754313801
+TX   5404 ms  t2A080C92B94754313801
+TX   5451 ms  t2A080D35014132343301
+RX   5453 ms  (empty line = CR: the dongle accepted the command)
+RX   5500 ms  (empty line = CR: the dongle accepted the command)
+RX   5500 ms  t2A188B01000000000000
+RX   5501 ms  (empty line = CR: the dongle accepted the command)
+TX   5501 ms  t2A080D35014132343301
+RX   5516 ms  (empty line = CR: the dongle accepted the command)
+TX   5559 ms  t2A080C92B94754313801
+RX   5564 ms  t2A188B00000000000000
+TX   5606 ms  t2A080C92B94754313801
+RX   5608 ms  (empty line = CR: the dongle accepted the command)
+TX   5653 ms  t2A080D35014132343301
+RX   5657 ms  (empty line = CR: the dongle accepted the command)
+RX   5700 ms  (empty line = CR: the dongle accepted the command)
+TX   5700 ms  t2A080D35014132343301
+RX   5716 ms  (empty line = CR: the dongle accepted the command)
+  UID confirm: 8B 00 SES_ACCEPT - session open
+PROGRESS 1/1 0/1625 0 FNT1 1625
+  obj #1  id 1  1625 B  FNT1
+TX   5978 ms  t2A080100000000000000
+TX   6005 ms  t2A0802015906A4A8A66C
+RX   6059 ms  (empty line = CR: the dongle accepted the command)
+RX   6104 ms  (empty line = CR: the dongle accepted the command)
+RX   6104 ms  t2A180000000000000000
+    BEGIN answered by 0x2A1 0000000000000000  (+127 ms)  ack(0,0)
+TX   7020 ms  t2A080100000000000000
+TX   7050 ms  t2A080300464E54310008
+TX   7051 ms  t2A08030110015F002021
+TX   7052 ms  t2A080302222324252627
+TX   7052 ms  t2A08030328292A2B2C2D
+TX   7053 ms  t2A0803042E2F30313233
+TX   7054 ms  t2A080305343536373839
+TX   7055 ms  t2A0803063A3B3C3D3E3F
+TX   7056 ms  t2A080307404142434445
+TX   7057 ms  t2A080308464748494A4B
+TX   7058 ms  t2A0803094C4D4E4F5051
+TX   7058 ms  t2A08030A525354555657
+TX   7059 ms  t2A08030B58595A5B5C5D
+TX   7081 ms  t2A080100000000000000
+RX   7089 ms  (empty line = CR: the dongle accepted the command)
+TX   7112 ms  t2A08030C5E5F60616263
+TX   7113 ms  t2A08030D646566676869
+TX   7114 ms  t2A08030E6A6B6C6D6E6F
+TX   7115 ms  t2A08030F707172737475
+TX   7116 ms  t2A080310767778797A7B
+TX   7117 ms  t2A0803117C7D7E000000
+TX   7117 ms  t2A080312000000000000
+TX   7118 ms  t2A080313000000000000
+TX   7119 ms  t2A080314000000181818
+TX   7120 ms  t2A080315181818181800
+TX   7122 ms  t2A080316181800000000
+TX   7123 ms  t2A080317001E1E1E0000
+RX   7124 ms  (empty line = CR: the dongle accepted the command)
+RX   7124 ms  (empty line = CR: the dongle accepted the command)
+RX   7125 ms  (empty line = CR: the dongle accepted the command)
+RX   7125 ms  (empty line = CR: the dongle accepted the command)
+RX   7126 ms  (empty line = CR: the dongle accepted the command)
+RX   7128 ms  t2A180000000000000000
+RX   7129 ms  t2A180001000000000000
+TX   7130 ms  t2A080100000000000000
+RX   7135 ms  (empty line = CR: the dongle accepted the command)
+TX   7159 ms  t2A080318000000000000
+TX   7160 ms  t2A08031900000000001B
+TX   7161 ms  t2A08031A1A16FF3636FF
+TX   7162 ms  t2A08031B2C6C6C000000
+TX   7163 ms  t2A08031C0000183E7A78
+TX   7163 ms  t2A08031D78783C1E1E1B
+TX   7164 ms  t2A08031E5E7C18180000
+TX   7165 ms  t2A08031F00E333363CEC
+TX   7166 ms  t2A0803201817366C66C7
+TX   7167 ms  t2A080321000000000078
+TX   7167 ms  t2A080322CCCCD971F98D
+TX   7168 ms  t2A08032387868FF90000
+RX   7169 ms  (empty line = CR: the dongle accepted the command)
+RX   7170 ms  (empty line = CR: the dongle accepted the command)
+RX   7171 ms  (empty line = CR: the dongle accepted the command)
+RX   7171 ms  (empty line = CR: the dongle accepted the command)
+RX   7172 ms  (empty line = CR: the dongle accepted the command)
+RX   7172 ms  (empty line = CR: the dongle accepted the command)
+RX   7173 ms  (empty line = CR: the dongle accepted the command)
+RX   7174 ms  (empty line = CR: the dongle accepted the command)
+RX   7174 ms  (empty line = CR: the dongle accepted the command)
+RX   7175 ms  (empty line = CR: the dongle accepted the command)
+RX   7176 ms  (empty line = CR: the dongle accepted the command)
+TX   7177 ms  t2A080100000000000000
+RX   7183 ms  (empty line = CR: the dongle accepted the command)
+RX   7183 ms  (empty line = CR: the dongle accepted the command)
+RX   7184 ms  (empty line = CR: the dongle accepted the command)
+RX   7185 ms  (empty line = CR: the dongle accepted the command)
+RX   7185 ms  (empty line = CR: the dongle accepted the command)
+RX   7186 ms  (empty line = CR: the dongle accepted the command)
+RX   7187 ms  t2A180200010603000000
+RX   7187 ms  t2A180200010603000000
+RX   7188 ms  t2A180010000000000000
+TX   7206 ms  t2A0803240000000C0C0C
+TX   7207 ms  t2A080325000000000000
+TX   7208 ms  t2A080326000000000000
+TX   7209 ms  t2A080327000E0C181818
+TX   7209 ms  t2A080328181818181818
+TX   7210 ms  t2A0803290C0E00000018
+TX   7211 ms  t2A08032A0C0C06060606
+TX   7212 ms  t2A08032B0606060C0C18
+TX   7213 ms  t2A08032C00000018187E
+TX   7214 ms  t2A08032D1C3C34000000
+TX   7214 ms  t2A08032E000000000000
+TX   7215 ms  t2A08032F000000001818
+RX   7216 ms  (empty line = CR: the dongle accepted the command)
+RX   7217 ms  (empty line = CR: the dongle accepted the command)
+RX   7217 ms  (empty line = CR: the dongle accepted the command)
+RX   7218 ms  (empty line = CR: the dongle accepted the command)
+RX   7219 ms  (empty line = CR: the dongle accepted the command)
+RX   7219 ms  (empty line = CR: the dongle accepted the command)
+RX   7220 ms  (empty line = CR: the dongle accepted the command)
+TX   7222 ms  t2A080100000000000000
+RX   7227 ms  (empty line = CR: the dongle accepted the command)
+TX   7253 ms  t2A08033018FF18181800
+TX   7254 ms  t2A080331000000000000
+TX   7255 ms  t2A080332000000000000
+TX   7256 ms  t2A08033300000C181818
+TX   7257 ms  t2A080334000000000000
+TX   7258 ms  t2A0803350000003C0000
+TX   7259 ms  t2A080336000000000000
+TX   7260 ms  t2A080337000000000000
+TX   7261 ms  t2A080338000000000C0C
+TX   7261 ms  t2A080339000000000006
+TX   7262 ms  t2A08033A060C0C0C1818
+TX   7263 ms  t2A08033B103030606060
+RX   7264 ms  (empty line = CR: the dongle accepted the command)
+RX   7265 ms  (empty line = CR: the dongle accepted the command)
+RX   7266 ms  (empty line = CR: the dongle accepted the command)
+RX   7266 ms  (empty line = CR: the dongle accepted the command)
+RX   7267 ms  (empty line = CR: the dongle accepted the command)
+RX   7268 ms  (empty line = CR: the dongle accepted the command)
+RX   7268 ms  (empty line = CR: the dongle accepted the command)
+RX   7269 ms  (empty line = CR: the dongle accepted the command)
+RX   7270 ms  (empty line = CR: the dongle accepted the command)
+RX   7271 ms  (empty line = CR: the dongle accepted the command)
+RX   7271 ms  (empty line = CR: the dongle accepted the command)
+RX   7271 ms  t2A180020000000000000
+RX   7272 ms  (empty line = CR: the dongle accepted the command)
+TX   7273 ms  t2A080100000000000000
+TX   7299 ms  t2A08033C0000003C6667
+TX   7300 ms  t2A08033DC3C3C3C3C366
+TX   7300 ms  t2A08033E663C00000000
+TX   7301 ms  t2A08033F00061E360606
+TX   7302 ms  t2A080340060606060606
+TX   7302 ms  t2A08034100000000007C
+TX   7303 ms  t2A080342460606060C18
+TX   7303 ms  t2A0803433060C0FF0000
+TX   7304 ms  t2A0803440000007C4606
+TX   7304 ms  t2A080345060C380E0606
+TX   7305 ms  t2A080346467C00000000
+TX   7305 ms  t2A0803470007070F1F1B
+RX   7306 ms  (empty line = CR: the dongle accepted the command)
+RX   7306 ms  (empty line = CR: the dongle accepted the command)
+RX   7307 ms  (empty line = CR: the dongle accepted the command)
+RX   7307 ms  (empty line = CR: the dongle accepted the command)
+RX   7307 ms  (empty line = CR: the dongle accepted the command)
+RX   7308 ms  t2A180200010603000000
+RX   7308 ms  (empty line = CR: the dongle accepted the command)
+RX   7308 ms  (empty line = CR: the dongle accepted the command)
+RX   7309 ms  (empty line = CR: the dongle accepted the command)
+RX   7309 ms  (empty line = CR: the dongle accepted the command)
+RX   7310 ms  (empty line = CR: the dongle accepted the command)
+RX   7310 ms  (empty line = CR: the dongle accepted the command)
+RX   7312 ms  (empty line = CR: the dongle accepted the command)
+TX   7313 ms  t2A080100000000000000
+RX   7322 ms  (empty line = CR: the dongle accepted the command)
+TX   7346 ms  t2A08034833637F030303
+TX   7347 ms  t2A08034900000000007E
+TX   7347 ms  t2A08034A6060607C0606
+TX   7348 ms  t2A08034B0606467C0000
+TX   7348 ms  t2A08034C0000001E3060
+TX   7349 ms  t2A08034D607EE6E3C363
+TX   7349 ms  t2A08034E663C00000000
+TX   7350 ms  t2A08034F00FF06060C0C
+TX   7350 ms  t2A080350181818303030
+TX   7351 ms  t2A08035100000000003C
+TX   7351 ms  t2A080352666666663C66
+TX   7351 ms  t2A080353C3C3663C0000
+RX   7352 ms  (empty line = CR: the dongle accepted the command)
+RX   7352 ms  t2A180030000000000000
+RX   7353 ms  (empty line = CR: the dongle accepted the command)
+RX   7353 ms  (empty line = CR: the dongle accepted the command)
+RX   7353 ms  (empty line = CR: the dongle accepted the command)
+RX   7354 ms  (empty line = CR: the dongle accepted the command)
+RX   7354 ms  (empty line = CR: the dongle accepted the command)
+TX   7362 ms  t2A080100000000000000
+TX   7393 ms  t2A0803540000003C66C6
+TX   7394 ms  t2A080355C3C3673F0206
+TX   7395 ms  t2A0803560E7800000000
+TX   7395 ms  t2A080357000000001C0C
+TX   7396 ms  t2A080358000000000C0C
+TX   7396 ms  t2A080359000000000000
+TX   7397 ms  t2A08035A00001C0C0000
+TX   7397 ms  t2A08035B00000C181818
+TX   7398 ms  t2A08035C000000000000
+TX   7398 ms  t2A08035D030E3860380E
+TX   7398 ms  t2A08035E030000000000
+TX   7399 ms  t2A08035F000000000000
+RX   7402 ms  (empty line = CR: the dongle accepted the command)
+RX   7402 ms  (empty line = CR: the dongle accepted the command)
+RX   7403 ms  (empty line = CR: the dongle accepted the command)
+RX   7403 ms  (empty line = CR: the dongle accepted the command)
+RX   7403 ms  (empty line = CR: the dongle accepted the command)
+RX   7404 ms  (empty line = CR: the dongle accepted the command)
+RX   7404 ms  t2A180200010603000000
+RX   7404 ms  t2A180200010603000000
+RX   7405 ms  (empty line = CR: the dongle accepted the command)
+RX   7405 ms  (empty line = CR: the dongle accepted the command)
+RX   7406 ms  (empty line = CR: the dongle accepted the command)
+RX   7406 ms  (empty line = CR: the dongle accepted the command)
+RX   7407 ms  (empty line = CR: the dongle accepted the command)
+RX   7407 ms  (empty line = CR: the dongle accepted the command)
+RX   7408 ms  (empty line = CR: the dongle accepted the command)
+TX   7408 ms  t2A080100000000000000
+RX   7416 ms  (empty line = CR: the dongle accepted the command)
+TX   7440 ms  t2A080360FF0000FF0000
+TX   7441 ms  t2A080361000000000000
+TX   7441 ms  t2A080362000040701C07
+TX   7442 ms  t2A0803630C7040000000
+TX   7443 ms  t2A0803640000003E2606
+TX   7443 ms  t2A080365060C18181800
+TX   7444 ms  t2A080366181800000000
+TX   7444 ms  t2A080367007EC3803E66
+TX   7445 ms  t2A08036866666E3F80C3
+TX   7446 ms  t2A0803697E000000000C
+TX   7446 ms  t2A08036A1C1E16373363
+TX   7447 ms  t2A08036B7F61C1C00000
+RX   7447 ms  (empty line = CR: the dongle accepted the command)
+RX   7447 ms  (empty line = CR: the dongle accepted the command)
+RX   7448 ms  (empty line = CR: the dongle accepted the command)
+RX   7448 ms  (empty line = CR: the dongle accepted the command)
+RX   7448 ms  t2A180040000000000000
+RX   7449 ms  (empty line = CR: the dongle accepted the command)
+RX   7449 ms  (empty line = CR: the dongle accepted the command)
+RX   7449 ms  (empty line = CR: the dongle accepted the command)
+RX   7450 ms  (empty line = CR: the dongle accepted the command)
+RX   7450 ms  (empty line = CR: the dongle accepted the command)
+RX   7450 ms  (empty line = CR: the dongle accepted the command)
+TX   7455 ms  t2A080100000000000000
+TX   7486 ms  t2A08036C000000FCCCC6
+TX   7487 ms  t2A08036DC6CCF8C6C6C6
+TX   7488 ms  t2A08036ECEFC00000000
+TX   7488 ms  t2A08036F001F316060C0
+TX   7489 ms  t2A080370C0C0E060311F
+TX   7489 ms  t2A0803710000000000FC
+TX   7490 ms  t2A0803728E8783838383
+TX   7490 ms  t2A08037383868EF80000
+TX   7491 ms  t2A0803740000007E6060
+TX   7491 ms  t2A08037560607E606060
+TX   7492 ms  t2A080376607E00000000
+TX   7492 ms  t2A080377007E60606060
+RX   7494 ms  (empty line = CR: the dongle accepted the command)
+RX   7494 ms  (empty line = CR: the dongle accepted the command)
+RX   7494 ms  (empty line = CR: the dongle accepted the command)
+RX   7495 ms  (empty line = CR: the dongle accepted the command)
+RX   7495 ms  (empty line = CR: the dongle accepted the command)
+RX   7495 ms  t2A180050000000000000
+RX   7496 ms  (empty line = CR: the dongle accepted the command)
+RX   7496 ms  (empty line = CR: the dongle accepted the command)
+RX   7496 ms  (empty line = CR: the dongle accepted the command)
+RX   7497 ms  (empty line = CR: the dongle accepted the command)
+RX   7497 ms  (empty line = CR: the dongle accepted the command)
+RX   7497 ms  (empty line = CR: the dongle accepted the command)
+RX   7498 ms  t2A180200010603000000
+RX   7498 ms  t2A180200010603000000
+TX   7498 ms  t2A080100000000000000
+RX   7502 ms  (empty line = CR: the dongle accepted the command)
+TX   7532 ms  t2A0803787E6060606060
+TX   7533 ms  t2A08037900000000003F
+TX   7534 ms  t2A08037A61C0C0808F81
+TX   7535 ms  t2A08037BC1C1613F0000
+TX   7535 ms  t2A08037C000000C1C1C1
+TX   7536 ms  t2A08037DC1C1FFC1C1C1
+TX   7536 ms  t2A08037EC1C100000000
+TX   7537 ms  t2A08037F001818181818
+TX   7537 ms  t2A080380181818181818
+TX   7538 ms  t2A08038100000000000C
+TX   7538 ms  t2A0803820C0C0C0C0C0C
+TX   7539 ms  t2A0803830C0C0C380000
+RX   7540 ms  (empty line = CR: the dongle accepted the command)
+RX   7540 ms  (empty line = CR: the dongle accepted the command)
+RX   7540 ms  (empty line = CR: the dongle accepted the command)
+RX   7541 ms  (empty line = CR: the dongle accepted the command)
+RX   7541 ms  (empty line = CR: the dongle accepted the command)
+RX   7542 ms  (empty line = CR: the dongle accepted the command)
+RX   7542 ms  (empty line = CR: the dongle accepted the command)
+RX   7542 ms  (empty line = CR: the dongle accepted the command)
+RX   7543 ms  (empty line = CR: the dongle accepted the command)
+RX   7543 ms  (empty line = CR: the dongle accepted the command)
+RX   7543 ms  (empty line = CR: the dongle accepted the command)
+RX   7544 ms  (empty line = CR: the dongle accepted the command)
+RX   7544 ms  t2A180060000000000000
+TX   7548 ms  t2A080100000000000000
+RX   7549 ms  (empty line = CR: the dongle accepted the command)
+TX   7579 ms  t2A080384000000C7CEDC
+TX   7580 ms  t2A080385D8F0E0F0D8CC
+TX   7580 ms  t2A080386CEC700000000
+TX   7581 ms  t2A080387006060606060
+TX   7581 ms  t2A08038860606060607E
+TX   7582 ms  t2A080389000000000081
+TX   7584 ms  t2A08038A8383C3C7676D
+TX   7585 ms  t2A08038B3D3D39190000
+TX   7585 ms  t2A08038C000000C3C3E3
+TX   7586 ms  t2A08038DF3B39B9B8F8F
+TX   7586 ms  t2A08038E878300000000
+TX   7587 ms  t2A08038F003E63C1C080
+RX   7588 ms  (empty line = CR: the dongle accepted the command)
+RX   7588 ms  (empty line = CR: the dongle accepted the command)
+RX   7588 ms  (empty line = CR: the dongle accepted the command)
+RX   7589 ms  (empty line = CR: the dongle accepted the command)
+RX   7589 ms  (empty line = CR: the dongle accepted the command)
+RX   7590 ms  (empty line = CR: the dongle accepted the command)
+RX   7590 ms  (empty line = CR: the dongle accepted the command)
+RX   7591 ms  (empty line = CR: the dongle accepted the command)
+RX   7591 ms  (empty line = CR: the dongle accepted the command)
+RX   7591 ms  (empty line = CR: the dongle accepted the command)
+RX   7592 ms  (empty line = CR: the dongle accepted the command)
+RX   7592 ms  (empty line = CR: the dongle accepted the command)
+RX   7592 ms  (empty line = CR: the dongle accepted the command)
+RX   7593 ms  (empty line = CR: the dongle accepted the command)
+RX   7593 ms  (empty line = CR: the dongle accepted the command)
+RX   7593 ms  (empty line = CR: the dongle accepted the command)
+RX   7594 ms  t2A180200010603000000
+RX   7594 ms  t2A180200010603000000
+TX   7594 ms  t2A080100000000000000
+TX   7626 ms  t2A0803908080C0C1633E
+TX   7627 ms  t2A0803910000000000FC
+TX   7627 ms  t2A080392CEC6C6C6CEF8
+TX   7628 ms  t2A080393C0C0C0C00000
+TX   7628 ms  t2A0803940000007CC783
+TX   7629 ms  t2A080395810101018183
+TX   7629 ms  t2A080396C77F03000000
+TX   7630 ms  t2A08039700FCC6C6C6CE
+TX   7631 ms  t2A080398F8DCCCC6C7C3
+TX   7631 ms  t2A08039900000000003E
+TX   7632 ms  t2A08039A62E060703C0E
+TX   7632 ms  t2A08039B0703C67C0000
+RX   7633 ms  (empty line = CR: the dongle accepted the command)
+RX   7633 ms  (empty line = CR: the dongle accepted the command)
+RX   7633 ms  (empty line = CR: the dongle accepted the command)
+RX   7634 ms  (empty line = CR: the dongle accepted the command)
+RX   7634 ms  (empty line = CR: the dongle accepted the command)
+RX   7635 ms  (empty line = CR: the dongle accepted the command)
+RX   7635 ms  t2A180070000000000000
+RX   7635 ms  (empty line = CR: the dongle accepted the command)
+RX   7636 ms  (empty line = CR: the dongle accepted the command)
+RX   7636 ms  (empty line = CR: the dongle accepted the command)
+RX   7636 ms  (empty line = CR: the dongle accepted the command)
+RX   7636 ms  (empty line = CR: the dongle accepted the command)
+RX   7637 ms  (empty line = CR: the dongle accepted the command)
+RX   7637 ms  (empty line = CR: the dongle accepted the command)
+RX   7637 ms  (empty line = CR: the dongle accepted the command)
+RX   7638 ms  (empty line = CR: the dongle accepted the command)
+RX   7638 ms  (empty line = CR: the dongle accepted the command)
+RX   7639 ms  (empty line = CR: the dongle accepted the command)
+TX   7639 ms  t2A080100000000000000
+RX   7640 ms  (empty line = CR: the dongle accepted the command)
+RX   7648 ms  (empty line = CR: the dongle accepted the command)
+TX   7672 ms  t2A08039C000000FF1818
+TX   7673 ms  t2A08039D181818181818
+TX   7673 ms  t2A08039E181800000000
+TX   7674 ms  t2A08039F00C3C3C3C3C3
+TX   7675 ms  t2A0803A0C3C3C3C3E73E
+TX   7675 ms  t2A0803A10000000000C1
+TX   7676 ms  t2A0803A2C16163633336
+TX   7676 ms  t2A0803A3361E1C1C0000
+TX   7677 ms  t2A0803A4000000181C3C
+TX   7677 ms  t2A0803A53C3C36E7E7E7
+TX   7678 ms  t2A0803A6E3C300000000
+TX   7678 ms  t2A0803A700E36337361C
+RX   7679 ms  (empty line = CR: the dongle accepted the command)
+RX   7679 ms  t2A180200010603000000
+RX   7679 ms  t2A180200010603000000
+RX   7680 ms  (empty line = CR: the dongle accepted the command)
+RX   7680 ms  (empty line = CR: the dongle accepted the command)
+RX   7680 ms  (empty line = CR: the dongle accepted the command)
+RX   7681 ms  (empty line = CR: the dongle accepted the command)
+RX   7681 ms  (empty line = CR: the dongle accepted the command)
+TX   7688 ms  t2A080100000000000000
+TX   7719 ms  t2A0803A81C1C367763C3
+TX   7720 ms  t2A0803A90000000000C3
+TX   7720 ms  t2A0803AAE366763C3C18
+TX   7721 ms  t2A0803AB181818180000
+TX   7721 ms  t2A0803AC000000FF0306
+TX   7722 ms  t2A0803AD0E0C18383060
+TX   7722 ms  t2A0803AE60FF00000000
+TX   7723 ms  t2A0803AF003C30303030
+TX   7723 ms  t2A0803B0303030303030
+TX   7724 ms  t2A0803B1303C00000060
+TX   7724 ms  t2A0803B2606030303018
+TX   7724 ms  t2A0803B3180C0C0C0606
+RX   7725 ms  (empty line = CR: the dongle accepted the command)
+RX   7725 ms  (empty line = CR: the dongle accepted the command)
+RX   7726 ms  (empty line = CR: the dongle accepted the command)
+RX   7726 ms  (empty line = CR: the dongle accepted the command)
+RX   7726 ms  (empty line = CR: the dongle accepted the command)
+RX   7727 ms  (empty line = CR: the dongle accepted the command)
+RX   7727 ms  (empty line = CR: the dongle accepted the command)
+RX   7727 ms  (empty line = CR: the dongle accepted the command)
+RX   7727 ms  (empty line = CR: the dongle accepted the command)
+RX   7728 ms  (empty line = CR: the dongle accepted the command)
+RX   7728 ms  (empty line = CR: the dongle accepted the command)
+RX   7728 ms  (empty line = CR: the dongle accepted the command)
+RX   7729 ms  t2A180090000000000000
+RX   7729 ms  (empty line = CR: the dongle accepted the command)
+RX   7729 ms  (empty line = CR: the dongle accepted the command)
+RX   7730 ms  (empty line = CR: the dongle accepted the command)
+RX   7730 ms  (empty line = CR: the dongle accepted the command)
+RX   7730 ms  (empty line = CR: the dongle accepted the command)
+RX   7730 ms  (empty line = CR: the dongle accepted the command)
+TX   7731 ms  t2A080100000000000000
+RX   7733 ms  (empty line = CR: the dongle accepted the command)
+TX   7762 ms  t2A0803B40000003C0C0C
+TX   7763 ms  t2A0803B50C0C0C0C0C0C
+TX   7763 ms  t2A0803B60C0C0C3C0000
+TX   7764 ms  t2A0803B700181C3C2666
+TX   7765 ms  t2A0803B8C30000000000
+TX   7765 ms  t2A0803B9000000000000
+TX   7766 ms  t2A0803BA000000000000
+TX   7766 ms  t2A0803BB00000000007F
+TX   7766 ms  t2A0803BC000000380C00
+TX   7767 ms  t2A0803BD000000000000
+TX   7767 ms  t2A0803BE000000000000
+TX   7768 ms  t2A0803BF000000003E33
+RX   7768 ms  (empty line = CR: the dongle accepted the command)
+RX   7769 ms  (empty line = CR: the dongle accepted the command)
+RX   7769 ms  t2A180200010603000000
+RX   7769 ms  t2A180200010603000000
+RX   7770 ms  (empty line = CR: the dongle accepted the command)
+RX   7770 ms  (empty line = CR: the dongle accepted the command)
+RX   7770 ms  (empty line = CR: the dongle accepted the command)
+RX   7771 ms  (empty line = CR: the dongle accepted the command)
+RX   7771 ms  (empty line = CR: the dongle accepted the command)
+RX   7771 ms  (empty line = CR: the dongle accepted the command)
+RX   7772 ms  (empty line = CR: the dongle accepted the command)
+RX   7772 ms  (empty line = CR: the dongle accepted the command)
+RX   7773 ms  (empty line = CR: the dongle accepted the command)
+RX   7773 ms  (empty line = CR: the dongle accepted the command)
+RX   7773 ms  (empty line = CR: the dongle accepted the command)
+RX   7774 ms  t2A1800A0000000000000
+RX   7774 ms  (empty line = CR: the dongle accepted the command)
+TX   7775 ms  t2A080100000000000000
+TX   7810 ms  t2A0803C0031F3363773F
+TX   7811 ms  t2A0803C1000000000060
+TX   7811 ms  t2A0803C260607E736363
+TX   7812 ms  t2A0803C36363737E0000
+TX   7812 ms  t2A0803C4000000000000
+TX   7813 ms  t2A0803C51F3330606070
+TX   7813 ms  t2A0803C6331F00000000
+TX   7814 ms  t2A0803C7000303033F67
+TX   7814 ms  t2A0803C8E3C3C3E3673F
+TX   7815 ms  t2A0803C9000000000000
+TX   7815 ms  t2A0803CA00003C66C3FF
+TX   7816 ms  t2A0803CBC0E0623E0000
+RX   7819 ms  (empty line = CR: the dongle accepted the command)
+RX   7819 ms  (empty line = CR: the dongle accepted the command)
+RX   7820 ms  (empty line = CR: the dongle accepted the command)
+RX   7820 ms  (empty line = CR: the dongle accepted the command)
+RX   7820 ms  (empty line = CR: the dongle accepted the command)
+RX   7821 ms  (empty line = CR: the dongle accepted the command)
+RX   7821 ms  (empty line = CR: the dongle accepted the command)
+RX   7821 ms  (empty line = CR: the dongle accepted the command)
+RX   7822 ms  (empty line = CR: the dongle accepted the command)
+RX   7822 ms  (empty line = CR: the dongle accepted the command)
+RX   7823 ms  (empty line = CR: the dongle accepted the command)
+RX   7823 ms  (empty line = CR: the dongle accepted the command)
+RX   7823 ms  (empty line = CR: the dongle accepted the command)
+RX   7824 ms  (empty line = CR: the dongle accepted the command)
+RX   7824 ms  (empty line = CR: the dongle accepted the command)
+RX   7825 ms  t2A180200010603000000
+TX   7825 ms  t2A080100000000000000
+RX   7829 ms  (empty line = CR: the dongle accepted the command)
+TX   7857 ms  t2A0803CC0000001C3030
+TX   7857 ms  t2A0803CD7C3030303030
+TX   7858 ms  t2A0803CE303000000000
+TX   7858 ms  t2A0803CF000000003F67
+TX   7858 ms  t2A0803D0E3C3C3E3673F
+TX   7858 ms  t2A0803D103067C000060
+TX   7859 ms  t2A0803D260607E776363
+TX   7859 ms  t2A0803D3636363630000
+TX   7859 ms  t2A0803D40000000C0000
+TX   7859 ms  t2A0803D50C0C0C0C0C0C
+TX   7860 ms  t2A0803D60C0C00000000
+TX   7860 ms  t2A0803D7000600000606
+RX   7863 ms  t2A180200010603000000
+RX   7863 ms  (empty line = CR: the dongle accepted the command)
+RX   7863 ms  (empty line = CR: the dongle accepted the command)
+RX   7863 ms  (empty line = CR: the dongle accepted the command)
+RX   7863 ms  (empty line = CR: the dongle accepted the command)
+RX   7864 ms  (empty line = CR: the dongle accepted the command)
+TX   7872 ms  t2A080100000000000000
+TX   7903 ms  t2A0803D8060606060606
+TX   7904 ms  t2A0803D9060C3C000060
+TX   7904 ms  t2A0803DA6060666C7870
+TX   7905 ms  t2A0803DB787C6E670000
+TX   7905 ms  t2A0803DC0000000C0C0C
+TX   7906 ms  t2A0803DD0C0C0C0C0C0C
+TX   7906 ms  t2A0803DE0C0C00000000
+TX   7907 ms  t2A0803DF00000000FFDC
+TX   7907 ms  t2A0803E09C9898989898
+TX   7908 ms  t2A0803E1000000000000
+TX   7909 ms  t2A0803E200007E776363
+TX   7909 ms  t2A0803E3636363630000
+TX   7918 ms  t2A080100000000000000
+RX   7921 ms  (empty line = CR: the dongle accepted the command)
+RX   7922 ms  (empty line = CR: the dongle accepted the command)
+RX   7922 ms  (empty line = CR: the dongle accepted the command)
+RX   7923 ms  (empty line = CR: the dongle accepted the command)
+RX   7923 ms  (empty line = CR: the dongle accepted the command)
+RX   7923 ms  (empty line = CR: the dongle accepted the command)
+RX   7924 ms  t2A1800C0000000000000
+RX   7924 ms  (empty line = CR: the dongle accepted the command)
+RX   7925 ms  (empty line = CR: the dongle accepted the command)
+RX   7925 ms  (empty line = CR: the dongle accepted the command)
+RX   7926 ms  (empty line = CR: the dongle accepted the command)
+RX   7926 ms  (empty line = CR: the dongle accepted the command)
+RX   7927 ms  (empty line = CR: the dongle accepted the command)
+TX   7949 ms  t2A0803E4000000000000
+TX   7950 ms  t2A0803E53E63E3C3C3E3
+TX   7950 ms  t2A0803E6633E00000000
+TX   7951 ms  t2A0803E7000000007E73
+TX   7951 ms  t2A0803E863636363737E
+TX   7952 ms  t2A0803E9606060000000
+TX   7952 ms  t2A0803EA00003F67E3C3
+TX   7953 ms  t2A0803EBC3E3673F0303
+TX   7954 ms  t2A0803EC030000000000
+TX   7954 ms  t2A0803ED3E3830303030
+TX   7955 ms  t2A0803EE303000000000
+TX   7955 ms  t2A0803EF000000003E76
+RX   7956 ms  (empty line = CR: the dongle accepted the command)
+RX   7956 ms  (empty line = CR: the dongle accepted the command)
+RX   7957 ms  (empty line = CR: the dongle accepted the command)
+RX   7957 ms  (empty line = CR: the dongle accepted the command)
+RX   7958 ms  (empty line = CR: the dongle accepted the command)
+RX   7958 ms  (empty line = CR: the dongle accepted the command)
+RX   7959 ms  t2A180200010603000000
+RX   7959 ms  (empty line = CR: the dongle accepted the command)
+RX   7959 ms  (empty line = CR: the dongle accepted the command)
+RX   7960 ms  (empty line = CR: the dongle accepted the command)
+RX   7960 ms  t2A180200010603000000
+RX   7962 ms  (empty line = CR: the dongle accepted the command)
+TX   7963 ms  t2A080100000000000000
+RX   7973 ms  (empty line = CR: the dongle accepted the command)
+TX   7995 ms  t2A0803F060380E06667C
+TX   7996 ms  t2A0803F1000000000000
+TX   7996 ms  t2A0803F218183E181818
+TX   7997 ms  t2A0803F31818180E0000
+TX   7998 ms  t2A0803F4000000000000
+TX   7998 ms  t2A0803F5636363636363
+TX   7999 ms  t2A0803F6673F00000000
+TX   7999 ms  t2A0803F7000000006363
+TX   8000 ms  t2A0803F83336361C1C1C
+TX   8000 ms  t2A0803F9000000000000
+TX   8001 ms  t2A0803FA00009C9CDDDD
+TX   8001 ms  t2A0803FBF7F777630000
+RX   8002 ms  (empty line = CR: the dongle accepted the command)
+RX   8002 ms  (empty line = CR: the dongle accepted the command)
+RX   8003 ms  (empty line = CR: the dongle accepted the command)
+RX   8003 ms  t2A1800D0000000000000
+RX   8003 ms  (empty line = CR: the dongle accepted the command)
+RX   8004 ms  (empty line = CR: the dongle accepted the command)
+RX   8004 ms  (empty line = CR: the dongle accepted the command)
+RX   8004 ms  (empty line = CR: the dongle accepted the command)
+RX   8005 ms  (empty line = CR: the dongle accepted the command)
+RX   8005 ms  (empty line = CR: the dongle accepted the command)
+TX   8010 ms  t2A080100000000000000
+TX   8041 ms  t2A0803FC000000000000
+TX   8042 ms  t2A0803FD63363E1C1C3C
+TX   8043 ms  t2A0803FE366300000000
+TX   8043 ms  t2A0803FF000000006363
+TX   8044 ms  t2A0803003336361E1C1C
+TX   8044 ms  t2A080301181870000000
+TX   8045 ms  t2A08030200007F060C0C
+TX   8045 ms  t2A0803031830307F0000
+TX   8046 ms  t2A0803040000000E1C18
+TX   8046 ms  t2A080305181818301818
+TX   8047 ms  t2A08030618181C0E0000
+TX   8047 ms  t2A080307000C0C0C0C0C
+RX   8048 ms  (empty line = CR: the dongle accepted the command)
+RX   8048 ms  (empty line = CR: the dongle accepted the command)
+RX   8049 ms  (empty line = CR: the dongle accepted the command)
+RX   8049 ms  (empty line = CR: the dongle accepted the command)
+RX   8049 ms  (empty line = CR: the dongle accepted the command)
+RX   8050 ms  (empty line = CR: the dongle accepted the command)
+RX   8050 ms  (empty line = CR: the dongle accepted the command)
+RX   8050 ms  (empty line = CR: the dongle accepted the command)
+RX   8051 ms  (empty line = CR: the dongle accepted the command)
+RX   8051 ms  (empty line = CR: the dongle accepted the command)
+RX   8051 ms  (empty line = CR: the dongle accepted the command)
+RX   8052 ms  (empty line = CR: the dongle accepted the command)
+RX   8052 ms  t2A1800E0000000000000
+RX   8052 ms  t2A180200010603000000
+RX   8055 ms  (empty line = CR: the dongle accepted the command)
+TX   8055 ms  t2A080100000000000000
+TX   8088 ms  t2A0803080C0C0C0C0C0C
+TX   8089 ms  t2A0803090C0C0C000038
+TX   8089 ms  t2A08030A181818181C0C
+TX   8090 ms  t2A08030B1C1818181838
+TX   8090 ms  t2A08030C000000000000
+TX   8091 ms  t2A08030D00007BCF0000
+TX   8091 ms  t2A08030E000000000000
+RX   8092 ms  (empty line = CR: the dongle accepted the command)
+RX   8093 ms  (empty line = CR: the dongle accepted the command)
+RX   8093 ms  (empty line = CR: the dongle accepted the command)
+RX   8094 ms  (empty line = CR: the dongle accepted the command)
+RX   8094 ms  (empty line = CR: the dongle accepted the command)
+RX   8094 ms  (empty line = CR: the dongle accepted the command)
+RX   8095 ms  (empty line = CR: the dongle accepted the command)
+RX   8095 ms  (empty line = CR: the dongle accepted the command)
+RX   8096 ms  (empty line = CR: the dongle accepted the command)
+RX   8096 ms  (empty line = CR: the dongle accepted the command)
+RX   8099 ms  (empty line = CR: the dongle accepted the command)
+TX   8099 ms  t2A080100000000000000
+RX   8107 ms  (empty line = CR: the dongle accepted the command)
+TX   8135 ms  t2A080400000000000100
+RX   8138 ms  t2A1800F0000000000000
+RX   8138 ms  (empty line = CR: the dongle accepted the command)
+RX   8139 ms  (empty line = CR: the dongle accepted the command)
+RX   8139 ms  (empty line = CR: the dongle accepted the command)
+RX   8140 ms  (empty line = CR: the dongle accepted the command)
+RX   8140 ms  (empty line = CR: the dongle accepted the command)
+RX   8141 ms  (empty line = CR: the dongle accepted the command)
+RX   8142 ms  (empty line = CR: the dongle accepted the command)
+RX   8142 ms  (empty line = CR: the dongle accepted the command)
+RX   8143 ms  (empty line = CR: the dongle accepted the command)
+RX   8144 ms  (empty line = CR: the dongle accepted the command)
+RX   8145 ms  (empty line = CR: the dongle accepted the command)
+RX   8185 ms  (empty line = CR: the dongle accepted the command)
+RX   8186 ms  (empty line = CR: the dongle accepted the command)
+RX   8187 ms  (empty line = CR: the dongle accepted the command)
+RX   8187 ms  (empty line = CR: the dongle accepted the command)
+RX   8188 ms  (empty line = CR: the dongle accepted the command)
+RX   8189 ms  (empty line = CR: the dongle accepted the command)
+RX   8189 ms  t2A180200010603000000
+RX   8190 ms  t2A180200010603000000
+RX   8191 ms  (empty line = CR: the dongle accepted the command)
+RX   8191 ms  (empty line = CR: the dongle accepted the command)
+RX   8192 ms  (empty line = CR: the dongle accepted the command)
+RX   8193 ms  (empty line = CR: the dongle accepted the command)
+RX   8193 ms  (empty line = CR: the dongle accepted the command)
+RX   8194 ms  (empty line = CR: the dongle accepted the command)
+RX   8195 ms  t2A180000000000000000
+RX   8195 ms  (empty line = CR: the dongle accepted the command)
+RX   8196 ms  (empty line = CR: the dongle accepted the command)
+RX   8197 ms  (empty line = CR: the dongle accepted the command)
+RX   8197 ms  (empty line = CR: the dongle accepted the command)
+RX   8198 ms  (empty line = CR: the dongle accepted the command)
+RX   8199 ms  (empty line = CR: the dongle accepted the command)
+RX   8200 ms  (empty line = CR: the dongle accepted the command)
+RX   8200 ms  (empty line = CR: the dongle accepted the command)
+RX   8201 ms  (empty line = CR: the dongle accepted the command)
+RX   8233 ms  t2A180105000000000000
+RX   8233 ms  t2A180107000000000000
+    END answer 0x2A1 0107000000000000  status-0/1 frames in window: 00F0000000000000@+39ms 0000000000000000@+96ms 0105000000000000@+134ms 0107000000000000@+135ms
+    END: NAK 7 - retrying the object
+PROGRESS 1/1 0/1625 0 FNT1 0
+TX   8957 ms  t2A080501000000000001
+RX   9034 ms  (empty line = CR: the dongle accepted the command)
+APPLY: no reply
+RESULT: 0 committed, 1 failed, 18 in the pack   tx lines 311   rx frames 45   SLCAN error lines 1
+RX   9955 ms  (empty line = CR: the dongle accepted the command)

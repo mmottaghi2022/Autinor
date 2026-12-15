@@ -1,0 +1,4 @@
+wifi credintial,
+
+ssid : atlas
+pass: F9125185418f

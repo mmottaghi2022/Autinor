@@ -1,0 +1,47 @@
+﻿================ PRE-FLIGHT 1: the exact V3.4 DIAG image ================
+  v34-diag.bin
+    path   : D:\Projects\Autinor\landing_node_LCD\firmware_3\app\out\v34-diag.bin
+    size   : 52556 B
+    sha256 : EF2DFF9634D074FD3F00888BA3FAE326BAD66B0FEF44FBEEE11747C6875A9605
+    mtime  : 2026-12-01 13:58:41
+  v34-release.bin
+    path   : D:\Projects\Autinor\landing_node_LCD\firmware_3\app\out\v34-release.bin
+    size   : 49616 B
+    sha256 : 6C6C8C6273A4D61022C831C8A2FE15FD0CFBF202F6E2D542D0483D40F33FFD98
+    mtime  : 2026-12-01 13:58:27
+  lcdnode-full-v3.4.bin
+    path   : D:\Projects\Autinor\landing_node_LCD\firmware_3\out\lcdnode-full-v3.4.bin
+    size   : 60748 B
+    sha256 : 4B1895FBFA6EEA5383A124FD370403A6DD85F1BA8FB5260FED86D6774BFCBADA
+    mtime  : 2026-12-01 13:58:45
+
+================ PRE-FLIGHT 2: is the DIAG instrumentation IN the image? ================
+  v34-diag.bin     "[SES] state="             PRESENT at 0xC243
+  v34-diag.bin     "lctl="                    PRESENT at 0xC443
+  v34-diag.bin     "fovr="                    PRESENT at 0xC451
+  v34-diag.bin     "txnom="                   PRESENT at 0xC458
+  v34-diag.bin     "[DIAG] rx="               PRESENT at 0xC410
+  v34-diag.bin     "target: uid confirmed"    PRESENT at 0xB939
+  v34-release.bin  "[SES] state="             absent
+  v34-release.bin  "lctl="                    absent
+  v34-release.bin  "fovr="                    absent
+  v34-release.bin  "txnom="                   absent
+  v34-release.bin  "[DIAG] rx="               absent
+  v34-release.bin  "target: uid confirmed"    PRESENT at 0xAFC1
+
+================ PRE-FLIGHT 3-7: what hardware is actually present? ================
+  --- serial ports (System.IO.Ports) ---
+    COM1
+    COM4
+    COM5
+  --- Win32_SerialPort (device-level) ---
+    COM1  Communications Port  PNP=ACPI\PNP0501\1
+    COM4  USB Serial Device  PNP=USB\VID_303A&PID_1001&MI_00\6&20041057&0&0000
+  --- COM-port / USB-serial devices in PnP ---
+    OK  USB Serial Device (COM4)
+    OK  Communications Port (COM1)
+    OK  USB Serial Port (COM5)
+  --- processes that could own a dongle ---
+    (none)
+  --- processes that could hold the debug UART ---
+    (none)

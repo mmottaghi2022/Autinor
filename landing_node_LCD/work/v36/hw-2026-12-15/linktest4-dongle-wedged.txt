@@ -1,0 +1,4 @@
+﻿=== start 2026-12-15T12:31:07.2464881+03:30
+{"kbps":100,"seq":0,"busyReason":"the dongle is held by a CAN doctor watch or an upload until 12:34:07","slcanAlive":false,"slcan":"S3","ok":true,"frames":0,"busy":true,"link":"none","error":"the dongle did not answer on 192.168.1.52:8090","port":8090,"rxBytes":27,"connected":false,"maint":false,"ip":"192.168.1.52"}
+ERROR connect ETIMEDOUT 192.168.1.52:8090
+=== end 2026-12-15T12:31:31.5476817+03:30

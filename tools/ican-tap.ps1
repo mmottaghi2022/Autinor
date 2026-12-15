@@ -16,14 +16,22 @@
 #
 #      powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Port COM1 -Seconds 30
 #      powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Port COM2 -OutName tap-uart2.log
+#      powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -NetHost auto -Seconds 60
 #      powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Replay tools\out\tap-uart2.log
 #      powershell -ExecutionPolicy Bypass -File tools\ican-tap.ps1 -Selftest      # no hardware
+#
+#  -NetHost listens on the dongle's WiFi bridge (TCP 8089, firmware\can_dongle) instead of a
+#  COM port. That socket forwards the iCAN UART both ways, so it is only quiet while nobody
+#  polls: it shows unsolicited traffic (if the board ever emits any) and, when another master
+#  is driving the line, it is the bridge - not this tool - that decides who owns the UART.
 #
 #  A silent log is a result too: it means the port is idle (or the wiring/baud is wrong), and
 #  the summary says so instead of leaving an empty file.
 #
 param(
     [string] $Port       = '',
+    [string] $NetHost    = '',      # listen on the dongle's WiFi bridge (TCP 8089) instead of a COM port
+    [int]    $NetPort    = 8089,
     [int]    $Baud       = 9600,
     [int]    $Seconds    = 30,
     [string] $OutName    = '',
@@ -341,26 +349,51 @@ $dir = Join-Path $PSScriptRoot 'out'
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
 
 $ports = [System.IO.Ports.SerialPort]::GetPortNames()
-if (-not $Port) {
+
+# -NetHost auto: the dongle is found on this PC's own subnets (tools\can\dongle-ip.ps1); no address
+# is stored in any script.
+if ($NetHost -eq 'auto') {
+    $NetHost = & (Join-Path $PSScriptRoot 'can\dongle-ip.ps1') -Port $NetPort
+    if (-not $NetHost) { Write-Output 'ERROR: no iCAN dongle answered on this network'; exit 1 }
+    Write-Output ('dongle at ' + $NetHost + ':' + $NetPort)
+}
+
+if (-not $Port -and -not $NetHost) {
     Write-Output ('ports: ' + ($ports -join ', '))
     Write-Output 'usage: ican-tap.ps1 -Port COM1 [-Baud 9600] [-Seconds 30] [-OutName ican-tap.log] [-FrameGapMs 80] [-Quiet]'
+    Write-Output '       ican-tap.ps1 -NetHost auto [-NetPort 8089]          dongle WiFi bridge, found automatically'
     Write-Output '       ican-tap.ps1 -Replay tools\out\ican-tap.log'
     Write-Output '       ican-tap.ps1 -Selftest'
     exit 2
 }
-if ($ports -notcontains $Port) {
+if ($Port -and ($ports -notcontains $Port)) {
     Write-Output ('ERROR: port ' + $Port + ' not present. Available: ' + ($ports -join ', '))
     exit 1
 }
-if (-not $OutName) { $OutName = 'ican-tap.log' }
+if (-not $OutName) { $OutName = $(if ($NetHost) { 'ican-tap-net.log' } else { 'ican-tap.log' }) }
 $logPath = Join-Path $dir $OutName
 
-$sp = New-Object System.IO.Ports.SerialPort $Port, $Baud, 'None', 8, 'One'
-$sp.ReadTimeout = 50
-$sp.WriteTimeout = 1000
-# DTR/RTS stay deasserted: on a CDC adapter they are reset / boot-strap lines
-$sp.DtrEnable = $false
-$sp.RtsEnable = $false
+$sp = $null
+$tcp = $null
+$stream = $null
+if ($NetHost) {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $tcp.NoDelay = $true
+    try { $tcp.Connect($NetHost, $NetPort) }
+    catch {
+        Write-Output ('ERROR: cannot reach ' + $NetHost + ':' + $NetPort + ' - ' + $_.Exception.Message)
+        exit 1
+    }
+    $stream = $tcp.GetStream()
+    $stream.ReadTimeout = 60
+} else {
+    $sp = New-Object System.IO.Ports.SerialPort $Port, $Baud, 'None', 8, 'One'
+    $sp.ReadTimeout = 50
+    $sp.WriteTimeout = 1000
+    # DTR/RTS stay deasserted: on a CDC adapter they are reset / boot-strap lines
+    $sp.DtrEnable = $false
+    $sp.RtsEnable = $false
+}
 
 $rows = New-Object System.Collections.Generic.List[object]
 $bytesSeen = 0
@@ -368,15 +401,36 @@ $buf = New-Object byte[] 256
 $idle = [Diagnostics.Stopwatch]::StartNew()
 
 try {
-    $sp.Open()
-    if (-not $Quiet) { Write-Output ('listening on ' + $Port + ' at ' + $Baud + ' 8N1 - passive, nothing is transmitted') }
+    if ($stream) {
+        if (-not $Quiet) { Write-Output ('listening on ' + $NetHost + ':' + $NetPort + ' - passive, nothing is transmitted') }
+    } else {
+        $sp.Open()
+        if (-not $Quiet) { Write-Output ('listening on ' + $Port + ' at ' + $Baud + ' 8N1 - passive, nothing is transmitted') }
+    }
+    $source = $(if ($NetHost) { $NetHost + ':' + $NetPort } else { $Port })
+    $baudText = $(if ($NetHost) { 'tcp' } else { [string]$Baud })
     $stamp = (Get-Date).ToUniversalTime().ToString('s')
-    [System.IO.File]::WriteAllText($logPath, ('# ican-tap port={0} baud={1} start={2}Z frameGap={3}ms passive=1' -f $Port, $Baud, $stamp, $FrameGapMs) + "`r`n")
+    [System.IO.File]::WriteAllText($logPath, ('# ican-tap port={0} baud={1} start={2}Z frameGap={3}ms passive=1' -f $source, $baudText, $stamp, $FrameGapMs) + "`r`n")
 
     $stopAt = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $stopAt) {
         $n = 0
-        try { $n = $sp.Read($buf, 0, $buf.Length) } catch { }
+        if ($stream) {
+            try {
+                if ($tcp.Available -gt 0) {
+                    $n = [Math]::Min($tcp.Available, $buf.Length)
+                    $got = 0
+                    while ($got -lt $n) {
+                        $r = $stream.Read($buf, $got, $n - $got)
+                        if ($r -le 0) { break }
+                        $got += $r
+                    }
+                    $n = $got
+                }
+            } catch { $n = 0 }
+        } else {
+            try { $n = $sp.Read($buf, 0, $buf.Length) } catch { }
+        }
         if ($n -gt 0) {
             $bytesSeen += $n
             for ($i = 0; $i -lt $n; $i++) { Step-Byte $buf[$i] }
@@ -407,8 +461,10 @@ catch {
     exit 1
 }
 finally {
-    try { if ($sp.IsOpen) { $sp.Close() } } catch { }
-    try { $sp.Dispose() } catch { }
+    try { if ($sp -and $sp.IsOpen) { $sp.Close() } } catch { }
+    try { if ($sp) { $sp.Dispose() } } catch { }
+    try { if ($stream) { $stream.Dispose() } } catch { }
+    try { if ($tcp) { $tcp.Close() } } catch { }
 }
 
 $report = Get-TapReport $rows $bytesSeen

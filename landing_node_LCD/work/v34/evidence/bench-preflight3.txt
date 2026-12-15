@@ -1,0 +1,247 @@
+﻿================ SLCAN "V" probe across standard line rates (COM5, FTDI FT232) ================
+  no CAN frame is sent; only the version query, which changes no dongle state
+   115200 : (silence)
+  1000000 : (silence)
+   921600 : (silence)
+   500000 : (silence)
+   460800 : (silence)
+   250000 : (silence)
+   230400 : (silence)
+    57600 : (silence)
+    38400 : (silence)
+
+================ established port convention in the project scripts ================
+  alive.ps1
+      COM5  # tools\out\alive.ps1 -- is the node powered and talking on COM5? (independent of the ROM loader)
+  appboot-capture.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort('COM5', 115200, [System.IO.Ports.Parity]::None, 8, [Syst
+  appstate.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  bflash.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  bigpack-test.ps1
+      COM5  $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8088/panel/lcd?via=uart&port=COM5' -Method POST -Body 
+  boot.ps1
+      COM5  # boot.ps1 -- reset the node into the application and capture the whole boot log on COM5.
+  bootlisten.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort('COM5', 921600, [System.IO.Ports.Parity]::None, 8, [Syst
+  bootmeas.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  bootmeas2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  bootpaint.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  boot-then-ping.ps1
+      COM5  & powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Projects\Autinor\landing_node_LCD\tools\lc
+  boot-then-upload.ps1
+      COM5  & powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Projects\Autinor\landing_node_LCD\tools\lc
+  boot-then-who.ps1
+      COM5  & powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Projects\Autinor\landing_node_LCD\tools\lc
+  bsweep.ps1
+      COM5  # the dongle serves one SLCAN client: stop the GUI while we transmit (it also owns COM5)
+  bsweep2.ps1
+      COM5  # COM5 belongs to the FT232R: if the designer GUI still holds it, wait for it instead of failing
+  bsweep3.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  bsweep4.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  cancheck.ps1
+      COM5  #   1. stop the web GUI (it also opens COM5; an open without DTR parks the chip in ST's ROM loader, 
+  can-final.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle','-PanelPort','8087')
+  can-floor.ps1
+      COM4  #   powershell -File tools\can-floor.ps1 -Code 2 -Com COM4         # dongle on a serial port instead
+  canio-final.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  can-net-test.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  can-once.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle','-PanelPort','8087')
+  cantest.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  cap.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  cap-combos.ps1
+      COM5  # opens COM5 with the "wrong" defaults can hold the node in reset (silence, no banner, no beacons).
+  close-com5.ps1
+        $log = 'D:\Projects\Autinor\tools\out\close-com5.txt'
+      COM5  # Kill every leftover helper process that can hold COM5, then prove the port is free.
+  close-com5b.ps1
+        $log = 'D:\Projects\Autinor\tools\out\close-com5b.txt'
+      COM5  $dev = Get-PnpDevice -Class Ports -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -ma
+  com5-audit.ps1
+        $log = 'D:\Projects\Autinor\tools\out\com5-audit.txt'
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  com5-capture.ps1
+        Set-Content -LiteralPath 'D:\Projects\Autinor\tools\out\com5-capture.txt' -Value ($o -join "`r`n") -
+      COM5  $port = 'COM5'
+  com5-listen.ps1
+        $log = 'D:\Projects\Autinor\tools\out\com5-listen.txt'
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 2000000, 'None', 8, 'One'
+  com5-what.ps1
+        $p = 'D:\Projects\Autinor\tools\out\com5-what.txt'
+  crep-check.ps1
+      COM4  '-NoProfile','-ExecutionPolicy','Bypass','-File',$file,'-Dongle','COM4','-BoardVia','dongle')
+  drive.ps1
+      COM5  # race between the D2XX handle and the COM5 console (the two cannot be open at the same time).
+  drive2.ps1
+      COM5  # D2XX handle and the COM5 console never overlap.
+  drive4.ps1
+      COM5  # that the scene comes back). One process, so the D2XX handle and the COM5 console never overlap.
+  fchange.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  fchange2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  final.ps1
+      COM5  # tools\out\final.ps1 -- one script, one COM5 owner: kill stray serial helpers, then measure in a fi
+  fkeys2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  flash.ps1
+      COM5  # flash.ps1 -- flash the merged V2.1 image over COM5 with stm32flash, then read the boot log.
+  flash2.ps1
+      COM5  W 'stm32flash -o -b 115200 COM5'
+  flash-page-test.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', '8087')
+      COM5  foreach ($u in '/api/flash/start?port=COM5', '/api/flash/start?port=COM5&image=Z%3A%5Cnope.bin') {
+  flash-run.ps1
+      COM5  $u = 'http://127.0.0.1:8088/api/flash/start?port=COM5&image=' + [Uri]::EscapeDataString($img)
+  flash-run2.ps1
+      COM5  $u = 'http://127.0.0.1:8088/api/flash/start?port=COM5&image=' + [Uri]::EscapeDataString($img)
+  flc.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  floodtest.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  floorcan.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  go.ps1
+      COM5  # go.ps1 -- free COM5 from the vendor programmer, then interrogate the node. Kept as a file so the
+  go-flash.ps1
+      COM5  # Hold the D2XX handle (lines stable, BOOT0 stays high) while COM5 does the programming.
+  gui-test.ps1
+      COM5  L ('POST /panel/lcd via=uart port=COM5 with ' + $b64.Length + ' base64 chars')
+  icangui.ps1
+      COM4  [string] $Dongle  = '',        # '' = find the ESP32 dongle's own COM port (hardcoding COM4 broke ot
+  icangui-web.ps1
+      COM4  # The dongle's USB port is not COM4 on every machine, and with only the WiFi link there is no port a
+      COM5  #   ?via=uart&port=COM5 -> OP_APPLY on the PROGRAM lead
+  icanwifi.ps1
+      COM4  #   ... -Port COM4        dongle port (default COM4)
+  icanwrite.ps1
+      COM3  #   ... -Port COM3       use another port (default COM1, 9600 8N1)
+  kask.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  kquick.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  kquick2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  lcd-diag2.ps1
+      COM5  '--- probe /panel/lcd/verify?port=COM5 on each ---' | Add-Content $out
+  lcd-diag3.ps1
+      COM5  $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Uri 'http://127.0.0.1:8087/panel/lcd/verify?p
+  lcd-final-check.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', '8087')
+      COM5  foreach ($t in @('/panel/lcd?via=can', '/panel/lcd?via=uart&port=COM5')) {
+  lcd-grab.ps1
+      COM5  #  lcd-grab.ps1 -- take a picture of the panel over COM5, using the node's own GRAM read-back.
+  lcd-raw-post.ps1
+      COM5  $r3 = Post-Pack '/panel/lcd?via=uart&port=COM5'
+  lcd-raw-post2.ps1
+      COM5  $r = Send-Raw 'POST' '/panel/lcd?via=uart&port=COM5' $pb 45000
+  lcd-raw-post3.ps1
+      COM5  Add-Content -LiteralPath $f ('--- POST via=uart&port=COM5 [' + $sw.ElapsedMilliseconds + ' ms] ---')
+  lcd-restart.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', '8087') | Out-Null
+      COM5  foreach ($u in @('/api/status', '/panel/lcd/verify?port=COM5')) {
+  lcd-route-test.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', 8087)
+  lcd-start2.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', '8087') | Out-Null
+      COM5  '--- /panel/lcd/verify?port=COM5 (on 8088) ---' | Add-Content $out
+  lcd-two-path.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', 8087)
+  lift-capture.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle')
+  listen.ps1
+      COM5  # tools\out\listen.ps1 -- open COM5 at 115200 8N1 with the app line levels and append what the node 
+  msc-test.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  node-state.ps1
+      COM5  $o.Add('--- any process holding COM5 ---')
+  nraw.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  panel2-check.ps1
+      COM4  '-NoProfile','-ExecutionPolicy','Bypass','-File',$file,'-Dongle','COM4','-BoardVia','dongle')
+  panel3-check.ps1
+      COM4  '-NoProfile','-ExecutionPolicy','Bypass','-File',$file,'-Dongle','COM4','-BoardVia','dongle')
+  panel-check.ps1
+      COM4  '-NoProfile','-ExecutionPolicy','Bypass','-File',$file,'-Dongle','COM4','-BoardVia','dongle')
+  pingtest.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', $baud, 'None', 8, 'One'
+  ports-now.ps1
+      COM5  W '  NO FTDI DEVICE CONNECTED - the adapter is unplugged (that is why COM5 is gone)'
+  probe.ps1
+      COM5  # probe.ps1 -- reset the node into the application, PING it, then READ its store back over COM5
+  probe2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  probe3.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  probe4.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  probe5.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  probe-app.ps1
+      COM5  $o = & 'D:\Projects\Autinor\tools\stm32flash.exe' -b 115200 COM5 2>&1
+  programmer-info.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort('COM5', 115200, [System.IO.Ports.Parity]::Even, 8, [Syst
+  q-dbg.ps1
+      COM5  '--- COM5 openable? ---' | Add-Content $out
+  rcap.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  rebuild-and-test.ps1
+      COM5  & powershell -NoProfile -ExecutionPolicy Bypass -File "$A\tools\lcd-upload-uart.ps1" -File 'D:\Proje
+  restart3.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle','-PanelPort','8087') `
+  rom-status.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort('COM5', 115200, [System.IO.Ports.Parity]::Even, 8, [Syst
+  runGrab.ps1
+      COM5  # while it is streaming the frame out of COM5.
+  s1.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  s2.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  scenecheck.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  send-floor2.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle','-PanelPort','8087')
+  serial-cmd.ps1
+      COM5  #      powershell -File tools\serial-cmd.ps1 -Port COM5 -Send 'L' -Sec 6
+  show-version.ps1
+      COM5  #  Opening COM5 pulls DTR, which is RESET/BOOT0 on this lead, so the node reboots: allow the full bo
+  start-gui.ps1
+      COM4  #  This launcher used to pass "-Dongle COM4 -BoardVia dongle", which is one machine's port. The GUI
+  startup-check3.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  startup-check4.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  startup-check5.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  status.ps1
+      COM5  # status.ps1 -- passive read of COM5: what the board says right now, for 10 s. Writes tools\out\stat
+  stop-upload.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort 'COM5', 921600, 'None', 8, 'One'
+  sync-timeline.ps1
+      COM5  $sp = New-Object System.IO.Ports.SerialPort('COM5', 115200, [System.IO.Ports.Parity]::Even, 8, [Syst
+  ui-check.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  ui-check2.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  ui-final.ps1
+      COM4  '-Dongle','COM4','-BoardVia','dongle')
+  upload-tail.ps1
+      COM5  "=== $(Get-Date -Format 'HH:mm:ss')  (read-only, no COM5 open)" | Set-Content -LiteralPath $log
+  upload-watch.ps1
+      COM5  "--- COM5 ---" | Add-Content -LiteralPath $log
+  v23-verify.ps1
+      COM5  $r.Add('== what the node says on COM5 (last capture) ==')
+  web-start.ps1
+      COM4  '-Dongle', 'COM4', '-BoardVia', 'dongle', '-PanelPort', '8087') `

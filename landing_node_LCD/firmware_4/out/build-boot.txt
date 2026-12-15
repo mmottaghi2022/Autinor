@@ -1,4 +1,4 @@
-﻿=== boot build 11:10:19
+﻿=== boot build 16:11:18
 sources: boot.c, boot_nand.c
   ok  boot.c
   ok  boot_nand.c

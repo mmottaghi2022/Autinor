@@ -1,9 +1,15 @@
 param(
-    [string]$Bin     = 'D:\Projects\Autinor\tools\out\ican-fw.bin',
-    [string]$DefsCsv = 'D:\Projects\Autinor\tools\out\ican-defs.csv',
-    [string]$OutCsv  = 'D:\Projects\Autinor\tools\out\ican-fw-nametable.csv',
-    [string]$OutMd   = 'D:\Projects\Autinor\tools\out\ican-fw-nametable.md'
+    [string]$Bin     = '',
+    [string]$DefsCsv = '',
+    [string]$OutCsv  = '',
+    [string]$OutMd   = ''
 )
+# Paths from this file's own location (see decode_vpc.ps1): the tree moves between machines.
+$outDir = Join-Path $PSScriptRoot 'out'
+if (-not $Bin)     { $Bin     = Join-Path $outDir 'ican-fw.bin' }
+if (-not $DefsCsv) { $DefsCsv = Join-Path $outDir 'ican-defs.csv' }
+if (-not $OutCsv)  { $OutCsv  = Join-Path $outDir 'ican-fw-nametable.csv' }
+if (-not $OutMd)   { $OutMd   = Join-Path $outDir 'ican-fw-nametable.md' }
 
 # Decode the parameter-descriptor table the iCAN firmware carries in ROM and match it
 # against the names/addresses of a VisuPC .vpc device file.

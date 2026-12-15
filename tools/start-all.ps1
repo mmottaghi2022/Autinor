@@ -13,7 +13,7 @@
 param(
     [string] $Auth       = 'ican:mehdi',
     [switch] $AllowWrite,
-    [string] $Dongle     = 'COM4',
+    [string] $Dongle     = '',                 # '' = the GUI finds the ESP32 dongle's own COM port
     [string] $BoardVia   = 'dongle',
     [int]    $HttpPort   = 8088,
     [string] $TunnelName = 'cognika-dongle',
@@ -37,8 +37,9 @@ Write-Host '--- 1/3 GUI server ---'
 & (Join-Path $tools 'stop-gui.ps1') -Quiet
 Start-Sleep -Seconds 2
 $ro = if ($AllowWrite) { '' } else { ' -ReadOnly' }
+$dongleArg = if ($Dongle) { ' -Dongle "' + $Dongle + '"' } else { '' }   # no hardcoded port: see start-gui.ps1
 $argline = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'icangui-web.ps1') +
-           '" -HttpPort ' + $HttpPort + ' -Auth "' + $Auth + '"' + $ro + ' -Dongle "' + $Dongle + '" -BoardVia ' + $BoardVia
+           '" -HttpPort ' + $HttpPort + ' -Auth "' + $Auth + '"' + $ro + $dongleArg + ' -BoardVia ' + $BoardVia
 Start-Process powershell.exe -ArgumentList $argline -WindowStyle Minimized
 $up = $false
 for ($i = 0; $i -lt 30; $i++) {

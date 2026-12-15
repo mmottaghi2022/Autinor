@@ -27,18 +27,22 @@ param(
     [ValidateSet('serial', 'dongle', 'net')]
     [string] $BoardVia = 'serial',    # 'dongle' = dongle UART bridge, 'net' = dongle over WiFi (TCP)
     [int]    $HttpPort = 8088,
-[int]    $PanelPort = 8087,         # lift schematic + button panels on its own port, same server
-[switch] $NoPanel,                  # do not open the panel port at all
+[int]    $PanelPort = 0,            # 0 = one port for everything: /panel and every /panel/* route are served
+                                    # on -HttpPort like all other pages (the panel used to sit on 8087, which
+                                    # made cross-page links, the CAN doctor's fetch and the tunnel config
+                                    # fragile). Pass -PanelPort 8087 only to keep an old bookmark alive.
+[switch] $NoPanel,                  # no second port at all (already the default: PanelPort = 0)
     [string] $DefsCsv  = '',
     [string] $Auth     = '',          # 'user:pass' -> HTTP Basic auth on every route (use with a tunnel)
     [switch] $ReadOnly,               # refuse /api/write - recommended when reachable from the internet
     [switch] $WebMode,                # the page is reached through a reverse proxy (tunnel/cPanel):
                                       # gzip big answers, keep the link warm, be patient with retries
     [switch] $Open,
-    [switch] $OpenPanel,                # also open the lift panel page (:PanelPort/panel) on start
+    [switch] $OpenPanel,                # also open the lift panel page (/panel - same port as the rest) on start
     [switch] $OpenLcd,                  # also open the LCD-node designer (/lcdui) on start
     [switch] $OpenFlash,                # also open the LCD-node flash page (/flash) on start
 [switch] $OpenCanlab,               # also open the CAN lab page (/canlab) on start
+[switch] $OpenDoctor,               # also open the LCD-node CAN doctor page (/candoctor) on start
     [switch] $NoDongle
 )
 
@@ -100,7 +104,35 @@ $script:NetClient = $null
 $script:NetIp     = ''
 $script:NetPort   = 8089
 $script:CanStream = $null          # SLCAN over WiFi (TCP 8090)
+# V2.47: the dongle's SLCAN server accepts ONE client, and the server keeps that client open for its own CAN
+# features - so any page that polls CAN (/api/monitor from the CAN doctor every 3 s, /api/cantrace) would hold
+# the socket while a pack upload or a doctor window wants it. That is the whole "no answer from the dongle on
+# 192.168.1.52:8090 within 1.5 s" while ping answered fine, and it is why the CAN upload worked yesterday (no
+# such page existed) and stopped working today. While this deadline is in the future, the polling routes do not
+# touch the socket at all; the owning operation sets it for its own duration and it expires by itself, so no
+# early return can leave it stuck.
+$script:CanBusyUntil = [datetime]::MinValue
 $script:CanClient = $null
+# V2.48: the bit rate the SERVER opens the dongle with. This was hard-coded "S3" (100 kbit/s) inside
+# Drain-Can, so every route that polls the bus (/canlab, /candoctor's controller strip, /api/cantrace)
+# opened it at 100 kbit/s and was deaf to a node built with -Define CAN_RATE_KBPS=500 - while the doctor's
+# own tool, which takes --kbps, could see it. That is the "the doctor found the node once, now it finds
+# nothing" report. One rate, remembered in tools\out\can-kbps.txt, shared by every route.
+$script:CanKbps = 100
+try {
+    $script:CanKbpsFile = Join-Path $script:OutDir 'can-kbps.txt'
+    if (Test-Path -LiteralPath $script:CanKbpsFile) {
+        $kbpsTxt = (Get-Content -LiteralPath $script:CanKbpsFile -Raw).Trim()
+        if ($kbpsTxt -match '^\d+$') { $script:CanKbps = [int]$kbpsTxt }
+    }
+} catch { }
+# When the dongle refuses 8090 there is nothing to wait for, but every CAN route used to pay the full connect
+# timeout for its own attempt - and this server answers one request at a time, so a dead 8090 turned every
+# click into a ~9 s wait. Remember the failure for a few seconds and answer instantly instead.
+$script:CanLinkDownUntil = $null
+$script:CanLinkDownWhy   = ''
+$script:CanLastPump      = $null       # last time the kernel read the link (see the idle close in Can-Pump)
+$script:CanSlcanAlive    = $false      # true only after the V probe answered: a TCP connect alone proves nothing
 $script:FlashProc = $null          # the child process of /flash (tools\lcd-flash-romloader.ps1)
 $script:FlashLog  = ''             # its stdout, polled by /api/flash/log
 # /canlab -- the LCD node's CAN bench (watch + ping). Kept apart from CanLines/CanIds so opening the
@@ -109,6 +141,8 @@ $script:Lab       = New-Object 'System.Collections.Generic.List[object]'   # rin
 $script:LabSeen   = 0              # $script:CanTotal already copied into the ring
 $script:LabCall   = 0              # DLC-1 frames seen = a landing call, or its release
 $script:LabAnswer = 0              # 0x2A1 frames seen = the node answering
+$script:LabAlive  = 0              # 0x7E1 frames seen = a node answering the CAN doctor's 0x7E0
+$script:LabSent   = 0              # frames THIS SERVER sent (SLCAN does not echo them, so we record them)
 $script:LabIds    = @{}            # id -> who it is, how often, last/first payload, last seen
 # Uploaded firmware images live outside the build tree, so a rebuild never deletes them:
 #   <UploadDir>\<name>.hex  the file the user dropped in
@@ -139,6 +173,17 @@ $script:FaultI18n = @{}            # code -> {FR,EN,FA}, from tools\i18n\ican-fa
 $script:UiLang    = 'FR'           # display language of the fault wording (FR | EN | FA)
 $script:ManualDesc = @{}          # NAME(upper) -> short description, from out\ican-manual-desc.csv
 $script:MenuI18n   = @{}          # 'kind|key' -> {FR,EN,FA}, from out\ican-menu-fr-en-fa.csv
+
+# ---------------------------------------------------------------------------
+# Phase 3: maintenance server
+#
+# One CanCom manager, one SLCAN connection, the /api/maint/* routes and the background suspension live in
+# work\phase3\maint-server.ps1. It is dot-sourced HERE, into this script's scope, so the routes and the
+# polling paths share the same $script:CanStream and the same ownership state - a second copy would be a
+# second owner of a socket the dongle only grants once.
+# ---------------------------------------------------------------------------
+. (Join-Path $script:NodeDir 'work\phase3\maint-server.ps1')
+
 
 # ---------------------------------------------------------------------------
 # definitions + decoding
@@ -601,6 +646,32 @@ function Set-LcdModeCan([int]$mode) {
         error = 'APPLY was sent on 0x2A0 but the node did not ack on 0x2A1 within 900 ms - is this node on the bus, and running the firmware with OP_APPLY?' }
 }
 
+function Set-LcdFloorCan([int]$floor) {
+    # APPLY_FLOOR: OP_APPLY (0x05) with arg 5 -> floor_base = arg & 0x3F   (proto.h:83, proto.c:372-373)
+    #     [op, cmd, arg, 0,0,0,0,0]   ->   05 05 <floor> 00 00 00 00 00
+    # Same contract as Set-LcdModeCan above: the caller is told "sent AND acknowledged", or why not.
+    # This is the CAN side of "identify a node that has no graphics, then give it its floor".
+    $n0  = $script:CanTraceN
+    $hex = ('0505{0:X2}0000000000' -f ($floor -band 0x3F))
+    if (-not (Send-CanFrame 0x2A0 $hex)) {
+        return [pscustomobject]@{ ok = $false; via = 'can'; floor = $floor
+            error = 'no CAN link: the WiFi SLCAN dongle is not reachable (see the WiFi tab).' }
+    }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt 900) {
+        Drain-Can | Out-Null
+        foreach ($r in $script:CanTrace) {
+            if ($r.n -le $n0) { continue }
+            if ($r.id -eq '2A1' -and $r.data.StartsWith('00')) {
+                return [pscustomobject]@{ ok = $true; via = 'can'; floor = $floor; ack = $true }
+            }
+        }
+        Start-Sleep -Milliseconds 40
+    }
+    return [pscustomobject]@{ ok = $false; via = 'can'; floor = $floor
+        error = 'APPLY_FLOOR was sent on 0x2A0 but the node did not ack on 0x2A1 within 900 ms - is this node on the bus at the rate the bus selector says?' }
+}
+
 function Close-Board {
     if ($script:NetStream) { try { $script:NetStream.Close() } catch { } ; $script:NetStream = $null }
     if ($script:NetClient) { try { $script:NetClient.Close() } catch { } ; $script:NetClient = $null }
@@ -817,7 +888,12 @@ function Open-Dongle([string]$name) {
         $sp.DtrEnable = $false      # ESP32-S3: DTR/RTS are the reset straps
         $sp.RtsEnable = $false
         $sp.Open()
-        foreach ($c in @('C', 'S3', 'O')) { $sp.Write($c + "`r"); Start-Sleep -Milliseconds 120 }
+        # V2.48 follow-up: this line used to send a hard-coded 'S3' (100 kbit/s), so the USB path ignored
+        # $script:CanKbps / /api/canrate while the WiFi path (Open-CanLink) honoured it. A node built with
+        # -Define CAN_RATE_KBPS=500 was therefore deaf from the GUI over USB, and a rate change made in the
+        # page silently did nothing. One rate for every transport, resolved when the port is opened.
+        $rc = Get-SlcanRateCmd ([int]$script:CanKbps)
+        foreach ($c in @('C', $rc, 'O')) { $sp.Write($c + "`r"); Start-Sleep -Milliseconds 120 }
         Start-Sleep -Milliseconds 150
         $sp.DiscardInBuffer()
         $script:DongleSp = $sp
@@ -962,7 +1038,10 @@ function Get-LiftState {
 #  Only the WiFi SLCAN link is used: on the USB port in bridge mode the same bytes would be iCAN
 #  serial protocol, not CAN.
 # ---------------------------------------------------------------------------
-function Send-CanFrame([int]$id, [string]$dataHex) {
+function Send-CanFrame([int]$id, [string]$dataHex, [string]$From = 'server') {
+    # Phase 3: the panel's manual send is a competing transmitter. While maintenance holds the transport this
+    # returns false, exactly as it does when there is no link - the caller already handles that.
+    if ($script:Maint.Hold) { return $false }
     if (-not $script:CanStream) { Drain-Can | Out-Null }     # opens the 8090 SLCAN socket on demand
     if (-not $script:CanStream) { return $false }
     $dataHex = ($dataHex -replace '\s', '').ToUpper()
@@ -973,6 +1052,9 @@ function Send-CanFrame([int]$id, [string]$dataHex) {
         $b = [Text.Encoding]::ASCII.GetBytes($line + "`r")
         $script:CanStream.Write($b, 0, $b.Length)
         $script:CanStream.Flush()
+        # The dongle does not echo what we send, so record it here: every reader of the ring then sees the
+        # request as well as the answer, in the order they happened.
+        Note-CanTx $line.Substring(1) $From
         return $true
     } catch { return $false }
 }
@@ -1070,66 +1152,391 @@ function Get-CrepRows {
     return $out
 }
 
-function Drain-Can([int]$max = 120) {
-    # --- WiFi mode: the dongle serves SLCAN on TCP 8090, exactly the lines the USB port emits.
-    # Used whenever a dongle IP is known and either the USB port is absent or WiFi is the chosen
-    # transport - that is what makes the CAN tab work with the cable unplugged.
-    if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) {
-        if (-not $script:CanStream) {
-            try {
-                $c = New-Object System.Net.Sockets.TcpClient
-                $c.NoDelay = $true
-                $c.Connect($script:NetIp, 8090)
-                $script:CanClient = $c
-                $script:CanStream = $c.GetStream()
-                foreach ($cmd in @("C`r", "S3`r", "O`r")) {
-                    $b = [Text.Encoding]::ASCII.GetBytes($cmd)
-                    $script:CanStream.Write($b, 0, $b.Length)
-                    Start-Sleep -Milliseconds 150
-                }
-            } catch {
-                $script:CanStream = $null
-                $script:CanClient = $null
-                return @()
-            }
-        }
-        try {
-            if ($script:CanClient.Available -gt 0) {
-                $buffer = New-Object byte[] 4096
-                $n = $script:CanStream.Read($buffer, 0, 4096)
-                if ($n -gt 0) {
-                    $text = [Text.Encoding]::ASCII.GetString($buffer, 0, $n)
-                    foreach ($line in ($text -split "[\r\n]+")) {
-                        $t = $line.Trim()
-                        if ($t.Length -ge 6 -and ($t[0] -ceq 't' -or $t[0] -ceq 'T')) {
-                            $script:CanTotal++
-                            Add-CanTrace $t
-                            $script:CanLines.Add(($t.Substring(1, 3) + ' [' + $t.Substring(4, 1) + '] ' + $t.Substring(5)))
-                        }
-                    }
-                    while ($script:CanLines.Count -gt $max) { $script:CanLines.RemoveAt(0) }
-                }
-            }
-        } catch { }
-        return @($script:CanLines)
+# ---------------------------------------------------------------------------
+#  Watch the bus natively (V2.43): who is alive, and which button each node
+#  presses. This reads the server's OWN CAN link - the one the CAN tab uses - so
+#  it works whenever the CAN tab works: no second SLCAN client, no dongle IP.
+#  tools\lcd-can-doctor.js is tried first (it can also walk floors one by one);
+#  this is the fallback for a bench where the WiFi SLCAN port does not answer.
+# ---------------------------------------------------------------------------
+function Watch-CanBus([int]$secs = 10) {
+    function H([string]$s, [int]$i) { [Convert]::ToInt32($s.Substring($i * 2, 2), 16) }
+
+    # Phase 3: the watcher sends 0x7E0 asks and consumes answers - both forbidden while maintenance owns
+    # the connection. Returning a well-formed empty result keeps the page that polls it working.
+    if ($script:Maint.Hold) {
+        return [pscustomobject]@{ ok = $false; mode = 'watch'; via = 'native'; secs = 0; pings = 0
+            started = ''; finished = ''; link = 'maintenance'
+            error = 'bus watching is suspended while maintenance holds the SLCAN connection'
+            nodes = @(); calls = @(); lamps = @(); ids = @() }
     }
 
-    if (-not $script:DongleSp) { return @() }
-    # in bridge mode the dongle port carries the iCAN protocol, not SLCAN: draining here would
-    # eat the reply bytes we are waiting for
-    if ($script:BoardVia -eq 'dongle') { return @() }
-    try { $buffer = $script:DongleSp.ReadExisting() } catch { return @() }
-    if ($buffer) {
-        foreach ($line in ($buffer -split "[\r\n]+")) {
-            $t = $line.Trim()
-            if ($t.Length -ge 6 -and ($t[0] -ceq 't' -or $t[0] -ceq 'T')) {
-                $script:CanTotal++
-                Add-CanTrace $t
-                $script:CanLines.Add(($t.Substring(1, 3) + ' [' + $t.Substring(4, 1) + '] ' + $t.Substring(5)))
-            }
+    Drain-Can | Out-Null
+    if (-not $script:CanStream -and -not $script:DongleSp) {
+        # nothing to watch: a report with the reason is better than an empty table or a 20 s stall
+        return [pscustomobject]@{
+            ok = $true; mode = 'watch'; via = 'native'; secs = 0; pings = 0; link = 'none'
+            note = ('no CAN link on the server: neither the WiFi SLCAN port (' + $(if ($script:NetIp) { $script:NetIp } else { 'no address' }) +
+                    ':8090) nor the dongle answered - start the server with -BoardVia dongle / -BoardVia net, or plug the dongle in')
+            nodes = @(); calls = @(); lamps = @(); ids = @()
         }
-        while ($script:CanLines.Count -gt $max) { $script:CanLines.RemoveAt(0) }
     }
+    $mark  = $script:CanTraceN
+    $t0    = Get-Date
+    $next  = $t0
+    $pings = 0
+    while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
+        if ((Get-Date) -ge $next) {
+            # 0x7E0: d2 bit0 = 1 ("NODE ALIVE"), d3 = 0 (every node) - see docs\lcd-node-doctor.md
+            # Repeated every 700 ms: one broadcast is easy to lose (the first live log showed a single
+            # answer in eight 10 s windows), and this view is only useful if a node that IS there shows
+            # up without anybody pressing "scan".
+            if (Send-CanFrame 0x7E0 '0000010000000000') { $pings++ }
+            $next = (Get-Date).AddMilliseconds(700)
+        }
+        Drain-Can | Out-Null
+        Start-Sleep -Milliseconds 40
+    }
+
+    $nodes = New-Object 'System.Collections.Generic.List[object]'
+    $calls = New-Object 'System.Collections.Generic.List[object]'
+    $lamps = New-Object 'System.Collections.Generic.List[object]'
+    $ids   = @{}
+    foreach ($r in $script:CanTrace) {
+        if ($r.n -le $mark) { continue }
+        $ids[$r.id] = 1 + [int]$ids[$r.id]
+        $ms = 0
+        try { $ms = [int](([datetime]::ParseExact($r.t, 'HH:mm:ss.fff', $null) - $t0).TotalMilliseconds) } catch { }
+        $b = [string]$r.data
+        # V2.43: a node answers on the SAME dedicated address (0x7E0, d0 = 'N'); 7E1 is firmware before
+        # that change, still accepted so an older node in the shaft is not reported as silent.
+        if (($r.id -ceq '7E0' -or $r.id -ceq '7E1') -and $b.Length -ge 16 -and (H $b 0) -eq 0x4E) {
+            $nodes.Add([pscustomobject]@{
+                floor = (H $b 1); ver = ('{0}.{1}' -f (H $b 2), (H $b 3)); flags = (H $b 4)
+                up    = ((H $b 5) * 5); tec = (H $b 6); rec = (H $b 7); t = $ms; at = [string]$r.t })
+            continue
+        }
+        $idn = [Convert]::ToInt32($r.id, 16)
+        if ($idn -ge 0x40 -and $idn -le 0x7F) {
+            $calls.Add([pscustomobject]@{ floor = ($idn - 0x40); mask = (H $b 0); t = $ms; at = [string]$r.t })
+        } elseif ($r.id -ceq '02C' -or $r.id -ceq '02D') {
+            $fl = New-Object 'System.Collections.Generic.List[int]'
+            for ($n = 0; $n -lt 64; $n++) {
+                $i = [int][math]::Floor($n / 8)
+                if (($i * 2 + 1) -lt $b.Length -and (((H $b $i) -shr ($n % 8)) -band 1)) { $fl.Add($n) }
+            }
+            $lamps.Add([pscustomobject]@{
+                which = $(if ($r.id -ceq '02C') { 'up' } else { 'down' }); floors = @($fl); t = $ms; at = [string]$r.t })
+        }
+    }
+    return [pscustomobject]@{
+        ok = $true; mode = 'watch'; via = 'native'; secs = $secs; pings = $pings
+        started = $t0.ToString('HH:mm:ss'); finished = (Get-Date).ToString('HH:mm:ss')
+        # which transport the answer came from, so a page can say "the CAN tab is on the WiFi link"
+        # instead of leaving "nothing seen" unexplained
+        link = $(if ($script:CanStream) { 'wifi-serial' } elseif ($script:DongleSp) { 'usb-' + $script:BoardVia } else { 'none' })
+        nodes = @($nodes); calls = @($calls); lamps = @($lamps)
+        ids = @($ids.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{ id = ('0x' + $_); n = $ids[$_] } })
+    }
+}
+
+# ---------------------------------------------------------------------------
+#  The doctor's own address (V2.43): 0x7E0, request AND answer on the same id.
+#  0x7E0 is not an iCan address, so the controller ignores everything there -
+#  that is what makes it safe to use as a bench channel on a live bus.
+#
+#      request  0x7E0 DLC 8   d0 = 0, d2 bit0 = 1, d3 = floor to ask (0 = every node)
+#      answer   0x7E0 DLC 8   d0 'N', d1 floor, d2/d3 version, d4 flags, d5 uptime/5 s, d6 TEC, d7 REC
+#
+#  A request is therefore "a 0x7E0 frame whose d0 is not 'N'", and the firmware uses
+#  the same test so a node never answers another node's answer.
+# ---------------------------------------------------------------------------
+function Send-DoctorAsk([int]$floor) {
+    # Phase 3: doctor polling and discovery are suspended while maintenance owns the bus. The USB fallback
+    # below writes the same frame raw, so the gate has to be here rather than only in Send-CanFrame.
+    if ($script:Maint.Hold) { return $false }
+    $data = '000001' + ('{0:X2}' -f ($floor -band 0x3F)) + '00000000'
+    if (Send-CanFrame 0x7E0 $data) { return $true }
+    # USB serial path (the dongle in SLCAN mode, not the iCan bridge): the same line, written raw
+    if ($script:DongleSp -and $script:BoardVia -ne 'dongle') {
+        try { $script:DongleSp.Write(('t7E08' + $data + "`r")); return $true } catch { }
+    }
+    return $false
+}
+
+function ConvertFrom-DoctorAnswer([string]$hex, [int]$ms) {
+    # 'N' floor vmaj vmin flags uptime/5 TEC REC  - see app.h / docs\lcd-node-protocol.md
+    if ($hex.Length -lt 16 -or $hex.Substring(0, 2) -ne '4E') { return $null }
+    return [pscustomobject]@{
+        floor = [Convert]::ToInt32($hex.Substring(2, 2), 16)
+        ver   = ('' + [Convert]::ToInt32($hex.Substring(4, 2), 16) + '.' + [Convert]::ToInt32($hex.Substring(6, 2), 16))
+        flags = [Convert]::ToInt32($hex.Substring(8, 2), 16)
+        up    = ([Convert]::ToInt32($hex.Substring(10, 2), 16) * 5)
+        tec   = [Convert]::ToInt32($hex.Substring(12, 2), 16)
+        rec   = [Convert]::ToInt32($hex.Substring(14, 2), 16)
+        ms    = $ms
+        raw   = $hex
+    }
+}
+
+# Scan the shaft floor by floor on the server's own CAN link: exactly what "scan nodes" does on the
+# /candoctor page. One floor per request, so two nodes can never collide on the answer and a missing
+# row is a fact about that landing instead of about arbitration.
+function Invoke-DoctorScan([int]$floors = 16, [int]$from = 1, [int]$repeat = 1, [int]$ms = 400) {
+    $rows = @(); $asked = 0; $answered = 0; $missing = @()
+    # Phase 3: discovery is a competing transmitter and a competing consumer. Suspended while maintenance
+    # holds the bus, with the same result shape the page already handles.
+    if ($script:Maint.Hold) {
+        return [pscustomobject]@{ ok = $false; via = 'server'; link = 'maintenance'; asked = 0; answered = 0
+                                  missing = @(); rows = @()
+                                  error = 'discovery is suspended while maintenance holds the SLCAN connection' }
+    }
+    if (-not $script:CanStream -and -not $script:DongleSp) {
+        $null = Drain-Can 100                    # one attempt to open the WiFi SLCAN link
+    }
+    $link = $(if ($script:CanStream) { 'wifi-serial' } elseif ($script:DongleSp) { 'usb-' + $script:BoardVia } else { 'none' })
+    if ($link -eq 'none') {
+        return [pscustomobject]@{ ok = $false; via = 'server'; link = 'none'; asked = 0; answered = 0
+            missing = @(); rows = @()
+            error = 'no CAN link on the server: neither the WiFi SLCAN port nor the dongle answered - plug the dongle in, or start with -BoardVia net' }
+    }
+    for ($i = 0; $i -lt $floors; $i++) {
+        $f = (($from + $i) -band 0x3F)
+        $asked++
+        $best = $null
+        for ($t = 1; $t -le [math]::Max(1, $repeat); $t++) {
+            $null = Drain-Can 200
+            $before = $script:CanTraceN
+            $t0 = Get-Date
+            if (-not (Send-DoctorAsk $f)) { break }
+            while (((Get-Date) - $t0).TotalMilliseconds -lt $ms) {
+                Drain-Can | Out-Null
+                $hit = $null
+                foreach ($r in $script:CanTrace) {
+                    if ($r.n -le $before) { continue }
+                    if ($r.id -ne '7E0' -and $r.id -ne '7E1') { continue }   # 7E1 = firmware before V2.43
+                    $a = ConvertFrom-DoctorAnswer ([string]$r.data) ([int]((Get-Date) - $t0).TotalMilliseconds)
+                    if (-not $a) { continue }
+                    if ($f -ne 0 -and $a.floor -ne $f) { continue }
+                    $hit = $a; break
+                }
+                if ($hit) { $best = $hit; break }
+                Start-Sleep -Milliseconds 15
+            }
+            if ($best) { break }
+        }
+        if ($best) { $answered++ } else { $missing += $f }
+        $rows += ,([pscustomobject]@{ floor = $f; best = $best })
+    }
+    return [pscustomobject]@{ ok = $true; via = 'server'; link = $link; asked = $asked; answered = $answered
+                              missing = @($missing); rows = @($rows) }
+}
+
+
+
+function Get-SlcanRateCmd([int]$kbps) {
+    # SLCAN bit-rate codes. Same table the tools carry (tools/lcd-can-doctor.js, tools/lcd-can-link.js).
+    $m = @{ 10 = 'S0'; 20 = 'S1'; 50 = 'S2'; 100 = 'S3'; 125 = 'S4'; 250 = 'S5'; 500 = 'S6'; 800 = 'S7'; 1000 = 'S8' }
+    if ($m.ContainsKey($kbps)) { return $m[$kbps] }
+    return 'S3'
+}
+
+function Open-CanLink {
+    param([switch]$Maintenance)      # set only by the Phase 3 maintenance manager
+    # Opens the dongle's single SLCAN client at $script:CanKbps. Returns $null on success, or the reason.
+    # Shared by Drain-Can and Lab-Ping: Lab-Ping used to report "no SLCAN channel" whenever the polling
+    # path had never opened one, and the reason never said that the rate was the problem.
+    #
+    # Phase 3: while maintenance holds the bus this door is shut for everybody except the maintenance
+    # manager itself (-Maintenance). A polling route that opened its own client would either fail or, worse,
+    # win the race against a dongle that has just been released.
+    if ($script:Maint.Hold -and -not $Maintenance) {
+        return 'the SLCAN connection is owned by a maintenance session'
+    }
+    if ($script:CanStream) { return $null }
+    if (-not ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp))) {
+        return 'no dongle address saved'
+    }
+    # A failure that just happened is not retried: see $script:CanLinkDownUntil.
+    if ($script:CanLinkDownUntil -and (Get-Date) -lt $script:CanLinkDownUntil) {
+        return $script:CanLinkDownWhy
+    }
+    try {
+        $c = New-Object System.Net.Sockets.TcpClient
+        $c.NoDelay = $true
+        # A stale dongle address used to park this call for the OS default (~21 s), and the CAN tab
+        # polls it - so every poll of a page with an unreachable dongle stalled the single-threaded
+        # server for 21 s. Connect with a short timeout instead: no dongle, no link, move on.
+        $ar = $c.BeginConnect($script:NetIp, 8090, $null, $null)
+        if (-not $ar.AsyncWaitHandle.WaitOne(1500)) {
+            $c.Close()
+            # A short pause before trying again: the old code retried on every request and each attempt cost
+            # the full 1.5 s, so a missing dongle made every click feel dead. 3 s keeps it responsive.
+            $script:CanLinkDownUntil = (Get-Date).AddSeconds(3)
+            $script:CanLinkDownWhy   = ('the dongle did not answer on ' + $script:NetIp + ':8090')
+            return $script:CanLinkDownWhy
+        }
+        $c.EndConnect($ar)
+        $script:CanLinkDownUntil = $null
+        $script:CanLinkDownWhy   = ''
+        $script:CanClient = $c
+        $script:CanStream = $c.GetStream()
+        $rate = Get-SlcanRateCmd ([int]$script:CanKbps)
+        foreach ($cmd in @("C`r", "$rate`r", "O`r")) {
+            $b = [Text.Encoding]::ASCII.GetBytes($cmd)
+            $script:CanStream.Write($b, 0, $b.Length)
+            Start-Sleep -Milliseconds 150
+        }
+        # V3.5 REVERT: there is NO 'V' liveness probe here any more.
+        #
+        # It was added to stop the GUI from claiming "connected" on a zombie socket, but this dongle does not
+        # answer 'V' reliably (it answers the C/S3/O acknowledgements) and the probe therefore CLOSED working
+        # sessions - and closing a session is what wedges this dongle in the first place. The link is open
+        # when the socket is open, exactly as before. /api/can/probe still exists for a deliberate, manual
+        # byte-level dialogue, and /api/can/close for a deliberate, graceful shutdown.
+        $script:CanSlcanAlive = $true
+        return $null
+    } catch {
+        $script:CanStream = $null
+        $script:CanClient = $null
+        return $_.Exception.Message
+    }
+}
+
+# --------------------------------------------------------------------------------------------
+#  CAN kernel: one owner of the dongle, many readers of one ring
+#
+#  The dongle serves ONE SLCAN client, and several pages want to look at it at once. Until now every
+#  module read the socket itself ("drain"), so whoever asked first got the frame and everyone else saw
+#  an empty buffer: press PING on the CAN doctor and the lab page went blind, poll /api/cantrace and
+#  the lab lost the calls it was about to show. That is not a timing accident, it is two owners.
+#
+#  Here it is inverted. Can-Pump is the ONLY code that reads the link; it copies every frame into a
+#  ring carrying a monotonic sequence number. Modules then read that ring from their own cursor and
+#  consume nothing. Pressing PING in one place can no longer hide the answer somewhere else, and a new
+#  page only has to remember where it had got to - not to win a race.
+# --------------------------------------------------------------------------------------------
+$script:CanRing    = New-Object 'System.Collections.Generic.List[object]'   # seq,id,dlc,data,hex,at,dir,src
+$script:CanRingSeq = 0          # sequence number of the newest frame in the ring
+$script:CanRingMax = 800        # a page that falls behind by more than this loses the oldest frames
+$script:CanRxBytes = 0          # bytes read from the link (a link that never moves is not a link)
+$script:CanTxCount = 0          # frames this server put ON the bus (SLCAN does not echo them back)
+
+function Add-CanFrameLine([string]$t) {
+    # The ONE place a SLCAN line becomes a frame. This loop used to exist twice (WiFi and USB) and every
+    # route carried its own idea of what "new" meant; the ring in the middle removes both copies.
+    if (-not $t) { return }
+    if ($t.Length -lt 6) { return }
+    if ($t[0] -cne 't' -and $t[0] -cne 'T') { return }
+    $script:CanRingSeq++
+    $dlc = 0
+    if ($t.Length -ge 5) { try { $dlc = [Convert]::ToInt32($t.Substring(4, 1), 16) } catch { $dlc = 0 } }
+    $data = ''
+    if ($t.Length -gt 5) { $data = $t.Substring(5) }
+    $script:CanTotal++
+    $script:CanRing.Add([pscustomobject]@{
+        seq  = $script:CanRingSeq
+        id   = $t.Substring(1, 3)
+        dlc  = $dlc
+        data = $data
+        hex  = $t.Substring(1)
+        at   = (Get-Date).ToString('HH:mm:ss.fff')
+        dir  = 'rx'
+        src  = 'bus'
+    })
+    while ($script:CanRing.Count -gt $script:CanRingMax) { $script:CanRing.RemoveAt(0) }
+    Add-CanTrace $t
+    $script:CanLines.Add(($t.Substring(1, 3) + ' [' + $dlc + '] ' + $data))
+    while ($script:CanLines.Count -gt 200) { $script:CanLines.RemoveAt(0) }
+}
+
+function Note-CanTx([string]$hex, [string]$src = 'server') {
+    # Record what THIS SERVER puts on the bus. SLCAN never echoes it (measured: one PING = 1 byte back, the
+    # "\r" ack, zero frames), so without this a page watching the bus shows the answers of a node but never
+    # the question - pressing PING on the CAN doctor looked like "the doctor sent nothing at all".
+    # A TX entry lives in the same ring, so every reader sees the whole conversation in order.
+    if (-not $hex -or $hex.Length -lt 5) { return }
+    $id  = $hex.Substring(0, 3)
+    $dlc = 0
+    try { $dlc = [Convert]::ToInt32($hex.Substring(3, 1), 16) } catch { $dlc = 0 }
+    $data = ''
+    if ($hex.Length -gt 4) { $data = $hex.Substring(4) }
+    $script:CanRingSeq++
+    $script:CanTxCount++
+    $script:CanRing.Add([pscustomobject]@{
+        seq  = $script:CanRingSeq
+        id   = $id
+        dlc  = $dlc
+        data = $data
+        hex  = $hex
+        at   = (Get-Date).ToString('HH:mm:ss.fff')
+        dir  = 'tx'
+        src  = $src
+    })
+    while ($script:CanRing.Count -gt $script:CanRingMax) { $script:CanRing.RemoveAt(0) }
+}
+
+function Can-Pump([int]$max = 400) {
+    # Read whatever the link has RIGHT NOW into the ring. Non-blocking, and the only reader there is.
+    # Returns the newest sequence number (so a caller can note its cursor in one line).
+    if ($script:Maint.Hold) { return [int]$script:CanRingSeq }
+    if ((Get-Date) -lt $script:CanBusyUntil) { return [int]$script:CanRingSeq }
+
+    # V3.5 REVERT: the "idle close" is gone.
+    #
+    # It was meant to stop a server restart from stranding the dongle, but this dongle does not survive losing
+    # its client: closing the socket after 25 s of quiet wedged it, and then every reconnect was declared
+    # "wedged" as well - my own code was manufacturing the failure it was reporting. The link now stays open
+    # for as long as the server runs, exactly as it did before. A deliberate close is available at
+    # /api/can/close, and the process being killed is the one case nothing can fix from this side.
+    $script:CanLastPump = Get-Date
+
+    # --- WiFi: the dongle serves SLCAN on TCP 8090
+    if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) {
+        if (-not $script:CanStream) {
+            if ($null -ne (Open-CanLink)) { return [int]$script:CanRingSeq }
+        }
+        try {
+            $buffer = New-Object byte[] 4096
+            $rounds = 0
+            while ($script:CanClient -and $script:CanClient.Available -gt 0 -and $rounds -lt 32) {
+                $rounds++
+                $n = $script:CanStream.Read($buffer, 0, 4096)
+                if ($n -le 0) { break }
+                $script:CanRxBytes += $n
+                $text = [Text.Encoding]::ASCII.GetString($buffer, 0, $n)
+                foreach ($line in ($text -split "[\r\n]+")) { Add-CanFrameLine $line.Trim() }
+            }
+        } catch { }
+        return [int]$script:CanRingSeq
+    }
+
+    # --- USB adapter (SLCAN on a COM port)
+    if (-not $script:DongleSp) { return [int]$script:CanRingSeq }
+    # In bridge mode the dongle port carries the iCAN protocol, not SLCAN: reading here would eat the
+    # reply bytes the serial link is waiting for.
+    if ($script:BoardVia -eq 'dongle') { return [int]$script:CanRingSeq }
+    try { $buffer = $script:DongleSp.ReadExisting() } catch { return [int]$script:CanRingSeq }
+    if ($buffer) {
+        $script:CanRxBytes += $buffer.Length
+        foreach ($line in ($buffer -split "[\r\n]+")) { Add-CanFrameLine $line.Trim() }
+    }
+    return [int]$script:CanRingSeq
+}
+
+function Get-CanFramesSince([int]$seq, [int]$max = 200) {
+    # A reader's own view of the ring: everything after its cursor. Purely passive - nothing is consumed,
+    # so two pages asking at the same time both get the frame.
+    $out = @()
+    foreach ($f in $script:CanRing) { if ($f.seq -gt $seq) { $out += $f } }
+    if ($max -gt 0 -and $out.Count -gt $max) { $out = @($out | Select-Object -Last $max) }
+    return $out
+}
+
+function Drain-Can([int]$max = 120) {
+    # Compatibility shim for every existing caller: pump, then hand back the recent lines. It no longer
+    # consumes anything, which is what makes several readers safe.
+    $null = Can-Pump $max
     return @($script:CanLines)
 }
 
@@ -1143,9 +1550,11 @@ function Drain-Can([int]$max = 120) {
 #  The page never owns the SLCAN socket: it drains whatever Drain-Can already opened (WiFi 8090 or the
 #  USB adapter), exactly like the CAN tab, so the two cannot fight over the dongle's single client.
 # ---------------------------------------------------------------------------
-function Lab-Note([string]$id, [int]$dlc, [string]$data) {
+function Lab-Note([string]$id, [int]$dlc, [string]$data, [string]$dir = 'rx', [string]$src = 'bus') {
     $kind = 'frame'
-    if ($id -eq '2A1') { $kind = 'answer'; $script:LabAnswer++ }
+    if ($dir -eq 'tx') { $kind = 'sent'; $script:LabSent++ }      # this server's own transmission
+    elseif ($id -eq '2A1') { $kind = 'answer'; $script:LabAnswer++ }
+    elseif ($id -eq '7E1' -or ($id -eq '7E0' -and $data.StartsWith('4E'))) { $kind = 'alive'; $script:LabAlive++ }
     elseif ($dlc -eq 1) { $kind = 'call'; $script:LabCall++ }
     $script:Lab.Add([pscustomobject]@{
         t    = (Get-Date).ToString('HH:mm:ss.fff')
@@ -1153,6 +1562,8 @@ function Lab-Note([string]$id, [int]$dlc, [string]$data) {
         dlc  = $dlc
         data = $data
         kind = $kind
+        dir  = $dir
+        src  = $src
     })
     while ($script:Lab.Count -gt 300) { $script:Lab.RemoveAt(0) }
 
@@ -1178,6 +1589,8 @@ function Lab-Class([string]$id, [int]$dlc) {
     $n = [Convert]::ToInt32($id, 16)
     if ($id -eq '2A1') { return 'our LCD node - answer (0x2A1)' }
     if ($id -eq '2A0') { return 'our LCD node - upload/command (0x2A0)' }
+    if ($id -eq '7E0') { return 'CAN doctor 0x7E0: request, or a node''s floor answer (d0 N)' }
+    if ($id -eq '7E1') { return 'LCD node answering the doctor: floor + state (0x7E1)' }
     if ($dlc -eq 1) {
         if ($n -ge 0x40 -and $n -le 0x7F) { return ('landing call button (StdId 0x' + $id + ', node ' + ($n - 0x40) + ')') }
         return 'DLC-1 frame (a call/ack)'
@@ -1239,6 +1652,20 @@ function Get-CanLabNodes {
     }
     return [pscustomobject]@{
         ip = $script:NetIp; total = $script:CanTotal; calls = $script:LabCall; answers = $script:LabAnswer
+        alive = $script:LabAlive; kbps = [int]$script:CanKbps
+        sent = $script:LabSent; tx = [int]$script:CanTxCount
+        # Link state, so the page can say "dongle connected" or why it is not, instead of showing an empty
+        # list that looks the same whether the bus is quiet or the socket is dead.
+        connected = ([bool]$script:CanStream -or [bool]$script:DongleSp)
+        link      = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' })
+        slcan     = (Get-SlcanRateCmd ([int]$script:CanKbps))
+        linkError = [string]$script:CanLinkDownWhy
+        seq       = [int]$script:CanRingSeq
+        rxBytes   = [int]$script:CanRxBytes
+        busy      = ((Get-Date) -lt $script:CanBusyUntil)
+        busyReason = $(if ((Get-Date) -lt $script:CanBusyUntil) {
+                          'the dongle is held by a CAN doctor watch or an upload until ' + $script:CanBusyUntil.ToString('HH:mm:ss')
+                      } else { '' })
         ids = $ids; floor = $floor
         lampsUp   = @(if ($script:LabIds['02C']) { Lab-Bits $script:LabIds['02C'].last })
         lampsDown = @(if ($script:LabIds['02D']) { Lab-Bits $script:LabIds['02D'].last })
@@ -1248,57 +1675,71 @@ function Get-CanLabNodes {
 }
 
 function Lab-Drain([int]$max = 200) {
-    $null = Drain-Can $max
-    $new = [int]$script:CanTotal - [int]$script:LabSeen
-    if ($new -le 0) { return }
-    $lines = @($script:CanLines)
-    $take = [math]::Min($new, $lines.Count)
-    for ($i = $lines.Count - $take; $i -lt $lines.Count; $i++) {
-        if ($i -lt 0) { continue }
-        if ($lines[$i] -match '^([0-9A-Fa-f]{3})\s+\[(\d)\]\s*(.*)$') {
-            Lab-Note $matches[1].ToUpper() ([int]$matches[2]) $matches[3].Trim()
-        }
+    # Classify everything the ring has gained since this page last looked. Can-Pump feeds the ring, so
+    # this is a read - it cannot take a frame away from the doctor, the agent API or the id table.
+    $null = Can-Pump $max
+    foreach ($f in (Get-CanFramesSince ([int]$script:LabSeen) 400)) {
+        Lab-Note $f.id ([int]$f.dlc) $f.data ([string]$f.dir) ([string]$f.src)
+        $script:LabSeen = [int]$f.seq
     }
-    $script:LabSeen = [int]$script:CanTotal
 }
 
 function Lab-Ping([int]$ms = 1800) {
-    $null = Drain-Can 50                     # opens the channel if it is not open yet
-    $bytes = [Text.Encoding]::ASCII.GetBytes("t2A080100000000000000`r")
+    # Phase 3: the canlab PING writes 0x2A0 straight to the stream, so it is a competing transmitter and is
+    # refused while maintenance holds the bus. (Its sibling Lab-Drain goes through the gated Drain-Can.)
+    if ($script:Maint.Hold) {
+        return [pscustomobject]@{ ok = $false
+            error = 'canlab is suspended while maintenance holds the SLCAN connection' }
+    }
+    # Open the channel here instead of waiting for a poll route to have done it: "no SLCAN channel" used to
+    # mean "nobody has polled /canlab yet", and it said nothing about the bit rate. Now the reason is real.
+    $openErr = Open-CanLink
+    # V2.49 BUG FIX: this literal was one hex digit short ("t2A08" + 15 data chars), so the dongle answered
+    # BEL - "malformed frame" - and the page reported "PING failed: no 0x2A1 answer" while the node had never
+    # seen a frame. Built from its parts now: t<id3><dlc1><data 2*dlc>.
+    $pingHex = 't2A0' + '8' + '01' + (-join ('00' * 7))
+    if ($pingHex.Length -ne 21) { return [pscustomobject]@{ ok = $false; error = ('internal: PING line is ' + $pingHex.Length + ' chars, must be 21') } }
+    $bytes = [Text.Encoding]::ASCII.GetBytes($pingHex + "`r")
     if ($script:CanStream) { $script:CanStream.Write($bytes, 0, $bytes.Length); $script:CanStream.Flush() }
     elseif ($script:DongleSp) { try { $script:DongleSp.Write($bytes, 0, $bytes.Length) } catch { } }
     else {
         return [pscustomobject]@{ ok = $false
-            error = 'no SLCAN channel: the dongle is not reachable over WiFi and no USB adapter is open' }
+            error = ('no SLCAN channel (' + $openErr + ') - bus opened at ' + $script:CanKbps +
+                     ' kbit/s; a node built with another rate cannot answer') }
     }
+    Note-CanTx $pingHex.Substring(1) 'doctor-ping'   # so the lab page shows the question, not just answers
 
-    $before = $script:LabAnswer
+    # V2.49: answer from the RING, not by draining the socket. Draining here is what made the doctor's
+    # PING invisible to the lab page: this route ate the answer before the page's poll could see it.
+    $startSeq = [int]$script:CanRingSeq
     $deadline = (Get-Date).AddMilliseconds($ms)
     while ((Get-Date) -lt $deadline) {
-        Lab-Drain 100
-        if ($script:LabAnswer -gt $before) {
-            $a = @($script:Lab | Where-Object { $_.kind -eq 'answer' } | Select-Object -Last 1)
-            if ($a.Count -and $a[0].data.Length -ge 16) {
-                $d = $a[0].data
-                $st  = [Convert]::ToInt32($d.Substring(0, 2), 16)
-                $det = [Convert]::ToInt32($d.Substring(2, 2), 16)
-                $ver = [Convert]::ToInt32($d.Substring(6, 2), 16)
-                return [pscustomobject]@{
-                    ok       = $true
-                    status   = $st
-                    detail   = $det
-                    raw      = $d
-                    ident    = ($st -eq 2)
-                    model    = [Convert]::ToInt32($d.Substring(4, 2), 16)
-                    version  = ('' + [math]::Floor($ver / 16) + '.' + ($ver % 16))
-                    fonts    = [Convert]::ToInt32($d.Substring(8, 2), 16)
-                    objects  = ('0x' + $d.Substring(10, 2))
-                    map      = [Convert]::ToInt32($d.Substring(12, 2), 16)
-                    mode     = [Convert]::ToInt32($d.Substring(14, 2), 16)
-                }
+        $null = Can-Pump 200
+        $hit = $null
+        foreach ($f in (Get-CanFramesSince $startSeq 400)) {
+            if ($f.id -eq '2A1' -and $f.data.Length -ge 16) { $hit = $f; break }
+        }
+        if ($hit) {
+            $d = $hit.data
+            $st  = [Convert]::ToInt32($d.Substring(0, 2), 16)
+            $det = [Convert]::ToInt32($d.Substring(2, 2), 16)
+            $ver = [Convert]::ToInt32($d.Substring(6, 2), 16)
+            return [pscustomobject]@{
+                ok       = $true
+                status   = $st
+                detail   = $det
+                raw      = $d
+                ident    = ($st -eq 2)
+                model    = [Convert]::ToInt32($d.Substring(4, 2), 16)
+                version  = ('' + [math]::Floor($ver / 16) + '.' + ($ver % 16))
+                fonts    = [Convert]::ToInt32($d.Substring(8, 2), 16)
+                objects  = ('0x' + $d.Substring(10, 2))
+                map      = [Convert]::ToInt32($d.Substring(12, 2), 16)
+                mode     = [Convert]::ToInt32($d.Substring(14, 2), 16)
+                seq      = $hit.seq
             }
         }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 80
     }
     return [pscustomobject]@{ ok = $false
         error = ('no 0x2A1 answer in ' + $ms + ' ms - the node did not hear the PING (its CAN input, or it is not running)') }
@@ -1314,11 +1755,14 @@ function Get-CanLabPage {
  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
  button{background:#1d2630;color:#cfe3ff;border:1px solid #33414f;border-radius:4px;padding:6px 12px;cursor:pointer}
  button:hover{background:#26333f}
+ #en.on{background:#1f4d33;border-color:#2c6a48;color:#bff0d0}   /* reading the bus */
  #st{color:#8fa6bd}
  b.n{color:#e8eef6}
  .row{padding:1px 6px;white-space:pre}
  .call{background:#3a2f10;color:#ffd479}         /* DLC 1 = a landing call or its release */
  .answer{background:#12301c;color:#7ef0a0}       /* 0x2A1 = the node answering */
+ .sent{background:#241a33;color:#c9a6ff}         /* a frame THIS server put on the bus */
+ .alive{background:#0f2634;color:#8fd6ff}        /* 0x7E1 = a node answering the doctor */
  .frame{color:#9fb2c6}
  .t{color:#5c7186}
  .panel{margin:0 0 10px;padding:8px 10px;border:1px solid #263041;border-radius:4px;background:#0f141a}
@@ -1334,22 +1778,48 @@ function Get-CanLabPage {
  #res{margin:8px 0;color:#ffd479;min-height:1.4em}
  .hint{color:#6f8399}
 </style></head><body>
-<h1>CAN lab &mdash; LCD node (watch + ping)</h1>
+<h1>CAN lab &mdash; LCD node (passive bus monitor)</h1>
 <div class="bar">
-  <button id="ping">PING node (0x2A0)</button>
+  <button id="en">Enable &mdash; watch the bus</button>
   <button id="clr">clear view</button>
-  <span id="st">dongle: ?</span>
+  <span id="st">idle &mdash; nothing is read, nothing is sent</span>
+  <span class="muted">bit rate</span>
+  <select id="rate">
+    <option value="auto" selected>auto-detect from traffic (recommended)</option>
+    <option value="100">force 100 kbit/s (iCan / field build)</option>
+    <option value="250">force 250 kbit/s</option>
+    <option value="500">force 500 kbit/s (dedicated build)</option>
+  </select>
+  <span class="muted" id="det"></span>
 </div>
-<div class="hint">Every identifier the dongle sees is listed below with what it is. A <b>landing node</b> announces
-itself by pressing a call: <b>DLC 1</b>, StdId = its address, D0 = mask (1 up, 2 down) - it only sends when the
-mask <b>changes</b>. The controller's <b>0x010</b> carries the CREP code every landing display shows.</div>
+<div class="hint"><b>Read-only.</b> This page never transmits: press <b>Enable</b> and every identifier the dongle
+sees is listed below with what it is - and nothing else happens on the bus. <b>PING</b> and <b>FIND nodes</b>
+live on the <a href="/candoctor" style="color:#6fa8dc">CAN doctor</a> page now: asking the bus and watching it
+from the same page made the two answers collide, because both read the dongle's single SLCAN stream.
+<br><br><b>Bit rate.</b> A CAN receiver can only decode a bus programmed at its own rate - the wrong rate is
+silence, identical to a dead node. That is why a rate had to be chosen at all. <b>Enable</b> now works it out
+itself: it programs one rate, listens, and keeps the rate that actually produced a frame (nothing is sent
+while it does this). Auto-detect needs <i>traffic</i>, so press a call button if the sweep finds nothing; the
+selector is only there to force a rate when you know it and the bus is quiet.
+A <b>landing node</b> announces itself by pressing a call: <b>DLC 1</b>, StdId = its address, D0 = mask
+(1 up, 2 down) - it only sends when the mask <b>changes</b>. A node with no floor set stays silent on purpose.
+The controller's <b>0x010</b> carries the CREP code every landing display shows.</div>
 <div id="ctl" class="panel"></div>
 <div id="nodes"></div>
 <div id="res"></div>
+<div id="found" class="panel"></div>
 <div id="log"></div>
 <script>
 var rows = [];
+var lastRx = -1, sameRx = 0;      // reply-byte watchdog: an open socket is not a working link (see paintStatus)
 function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]; }); }
+function dirTag(r){
+  if (r.kind === 'sent') { return '   -&gt; sent by ' + esc(r.src || 'server') + ' (handed to the dongle)'; }
+  if (r.kind === 'call') { return '   &lt;- CALL/RELEASE'; }
+  if (r.kind === 'answer') { return '   &lt;- NODE ANSWER'; }
+  if (r.kind === 'alive') { return '   &lt;- NODE ALIVE (0x7E0)'; }
+  return '';
+}
 function render(){
   var host = document.getElementById('log');
   var wasAtBottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 30;
@@ -1357,18 +1827,54 @@ function render(){
   for (var i = rows.length - 1; i >= 0 && out.length < 200; i--) {
     var r = rows[i];
     out.push('<div class="row ' + r.kind + '"><span class="t">' + esc(r.t) + '</span>  <b>' + esc(r.id) +
-             '</b> [' + r.dlc + '] ' + esc(r.data) + (r.kind === 'call' ? '   &lt;- CALL/RELEASE'
-             : (r.kind === 'answer' ? '   &lt;- NODE ANSWER' : '')) + '</div>');
+             '</b> [' + r.dlc + '] ' + esc(r.data) + dirTag(r) + '</div>');
   }
   host.innerHTML = out.join('');
   if (wasAtBottom) host.scrollTop = host.scrollHeight;
 }
 function chips(a){ return (a && a.length) ? a.map(function(x){ return '<span class="pill">' + x + '</span>'; }).join('') : '<span class="muted">none</span>'; }
+// One status bar for both routes: /api/can/status knows the link, /api/canlab knows the counters. A dead
+// dongle used to look exactly like a quiet bus (an empty list), which is the worst thing a bench page can do.
+function paintStatus(d){
+  var conn = !!d.connected;
+  var badge = conn
+    ? ('<span style="color:#7ef0a0">&#9679;</span> <b class="n">dongle connected</b> - ' + (d.link || 'wifi') + ' ' +
+       (d.ip || '') + ':8090 ' + (d.slcan || ''))
+    : ('<span style="color:#ff8f8f">&#9679;</span> <b style="color:#ff8f8f">dongle NOT connected</b>' +
+       ((d.error || d.linkError) ? ' - ' + (d.error || d.linkError) : ''));
+  var extra = '';
+  if (d.total !== undefined) {
+    extra += '   received <b class="n">' + d.total + '</b>   sent <b class="n">' + (d.sent || 0) + '</b>' +
+             '   DLC-1 (calls) <b class="n">' + d.calls + '</b>   0x2A1 answers <b class="n">' + d.answers +
+             '</b>   0x7E0 alive <b class="n">' + (d.alive || 0) + '</b>';
+  }
+  if (d.kbps) { extra += '   bus <b class="n">' + d.kbps + ' kbit/s</b>'; }
+  if (d.rxBytes !== undefined) {
+    extra += '   rx <b class="n">' + d.rxBytes + ' B</b>';
+    // A socket can be open while the dongle never answers (measured: C/S3/V/t all silent). If we are sending
+    // and not a single reply byte has arrived for several polls, say it - an empty list alone is misleading.
+    if (d.rxBytes === lastRx) { sameRx++; } else { sameRx = 0; lastRx = d.rxBytes; }
+    if (conn && sameRx >= 6 && (d.sent || 0) > 0) {
+      extra += '   <b style="color:#ffd479">the dongle stopped answering: ' + sameRx +
+               ' polls with no reply byte - power-cycle it</b>';
+    }
+  }
+  // A lease (a CAN doctor watch window, or an upload) blocks every other reader by design. Saying so is the
+  // difference between "the lab is broken" and "somebody else owns the dongle right now".
+  if (d.busy) {
+    extra += '   <b style="color:#ffd479">' + esc(d.busyReason || 'the dongle is held by another operation') + '</b>';
+  }
+  document.getElementById('st').innerHTML = badge + extra;
+}
+function statusCheck(){
+  fetch('/api/can/status').then(function(r){ return r.json(); }).then(function(d){
+    if (!labOn) { paintStatus(d); }          // while Enabled, the frames poll owns the bar
+  }).catch(function(){ });
+}
 function poll(){
+  if (!labOn) { return; }                       // Enable is the only thing that touches the dongle
   fetch('/api/canlab').then(function(r){ return r.json(); }).then(function(d){
-    document.getElementById('st').innerHTML = 'dongle: <b class="n">' + (d.ip || '(not found)') + ':8090</b>' +
-        '   frames <b class="n">' + d.total + '</b>   DLC-1 (calls) <b class="n">' + d.calls +
-        '</b>   0x2A1 answers <b class="n">' + d.answers + '</b>';
+    paintStatus(d);
 
     var f = d.floor, ctl;
     if (!d.ip) {
@@ -1402,30 +1908,96 @@ function poll(){
     render();
   }).catch(function(){ document.getElementById('st').textContent = 'dongle: server not answering'; });
 }
-document.getElementById('ping').onclick = function(){
-  var res = document.getElementById('res');
-  res.textContent = 'sending PING ...';
-  fetch('/api/canlab/ping').then(function(r){ return r.json(); }).then(function(d){
-    if (!d.ok) { res.textContent = 'PING failed: ' + d.error; return; }
-    res.textContent = d.ident
-      ? ('NODE ANSWERED: IDENT model=' + d.model + ' version ' + d.version + ' fonts=' + d.fonts +
-         ' objects=' + d.objects + ' map=' + d.map + ' rows mode=' + d.mode + '   [' + d.raw + ']')
-      : ('answer status=' + d.status + ' detail=' + d.detail + '  [' + d.raw + ']');
-    poll();
-  }).catch(function(e){ res.textContent = 'PING failed: ' + e; });
-};
+// --- passive mode -----------------------------------------------------------------------------
+// Nothing is transmitted by this page and nothing is read until Enable is pressed. The dongle has ONE
+// SLCAN client: a page that polls the bus AND sends PING/FIND on it eats its own answers, which on the
+// bench looked like "the node stopped answering" whenever a button was pressed. Asking the bus moved to
+// the CAN doctor; here we only listen.
+var labOn = false;
+
+// Work out the bus rate instead of asking the operator. The server sweeps the candidate rates, listens at
+// each one and keeps the one that produced a frame - no frame is transmitted while it does that, so it
+// cannot disturb the node or the controller.
+function detectRate(then) {
+  var d = document.getElementById('det');
+  d.textContent = 'detecting the bit rate (listening, not sending) ...';
+  fetch('/api/canlab/detect?ms=800').then(function(r){ return r.json(); }).then(function(x){
+    if (x && x.detected) {
+      d.textContent = 'bus is ' + x.kbps + ' kbit/s - detected from ' + x.frames + ' frame(s)';
+    } else {
+      d.textContent = 'auto-detect: ' + ((x && x.error) || 'no traffic on any rate');
+    }
+    if (then) { then(x); }
+  }).catch(function(e){
+    d.textContent = 'auto-detect failed: ' + e;
+    if (then) { then(null); }
+  });
+}
+
+function setLab(on) {
+  labOn = on;
+  var b = document.getElementById('en');
+  b.innerHTML = on ? 'Enabled &mdash; stop' : 'Enable &mdash; watch the bus';
+  b.className = on ? 'on' : '';
+  if (!on) {
+    rows = [];
+    render();
+    document.getElementById('st').textContent = 'idle - nothing is read, nothing is sent';
+    return;
+  }
+  poll();                                  // show whatever the current rate already sees
+  if (document.getElementById('rate').value === 'auto') {
+    detectRate(function(){ if (labOn) { poll(); } });
+  }
+}
+document.getElementById('en').onclick = function(){ setLab(!labOn); };
 document.getElementById('clr').onclick = function(){ rows = []; render(); };
-setInterval(poll, 700); poll();
+// The bus rate is server state (tools\out\can-kbps.txt): the page shows it and writes it, so the ping, the
+// FIND broadcast and every other route open the dongle at the rate the node was built for.
+// The selector is an override, not the normal path: "auto" (the default) means the rate is detected from
+// traffic when Enable is pressed. Forcing a number still writes the server-wide rate, because that is the
+// only rate the dongle can listen at - but it is no longer what a normal session does.
+document.getElementById('rate').onchange = function(){
+  var k = this.value, res = document.getElementById('res');
+  if (k === 'auto') {
+    res.textContent = '';
+    if (labOn) { detectRate(function(){ if (labOn) { poll(); } }); }
+    else { document.getElementById('det').textContent = 'the rate is detected from traffic when you press Enable'; }
+    return;
+  }
+  res.textContent = 'forcing the bus to ' + k + ' kbit/s ...';
+  fetch('/api/canrate?kbps=' + k).then(function(r){ return r.json(); }).then(function(d){
+    res.textContent = 'bus rate forced to ' + d.kbps + ' kbit/s (' + d.slcan + ')' +
+                      (d.kbps == 100 ? ' - the field build' : ' - the node must be the matching build');
+    if (labOn) { poll(); }
+  }).catch(function(e){ res.textContent = 'could not set the bus rate: ' + e; });
+};
+fetch('/api/canrate').then(function(r){ return r.json(); }).then(function(d){
+  // Report the rate the server is on; do NOT preselect it. Preselecting it is what turned "look at the
+  // bus" into "silently reconfigure every page at whatever this dropdown happened to hold".
+  if (d && d.kbps) {
+    var det = document.getElementById('det');
+    if (!det.textContent) { det.textContent = 'server listens at ' + d.kbps + ' kbit/s - Enable re-detects it from traffic'; }
+  }
+}).catch(function(){ });
+setInterval(poll, 700);            // ticks every 700 ms, reads nothing unless Enable is on
+setInterval(statusCheck, 5000);    // link state is always shown, Enable or not
+statusCheck();
+setLab(false);
 </script></body></html>
 '@
 }
 
 # per-identifier aggregation, so the page can show the bus without the serial link
 function Update-CanIds {
-    if ($script:CanLines.Count -eq 0) { return }
-    foreach ($line in $script:CanLines) {
-        if ($line -notmatch '^([0-9A-F]{3})\s+\[(\d)\]\s*(.*)$') { continue }
-        $id = $matches[1]; $dlc = [int]$matches[2]; $data = $matches[3].Trim()
+    # Cursor over the ring: every frame is counted exactly once, however often a page polls.
+    # This used to re-walk the whole line buffer on every call (so Count inflated on each poll) and then
+    # CLEAR that buffer - which deleted frames the lab page and /api/cantrace had not read yet. That is
+    # the "the CAN tab shows traffic but the lab shows nothing" class of bug.
+    if ($null -eq $script:CanIdsSeen) { $script:CanIdsSeen = 0 }
+    foreach ($f in (Get-CanFramesSince ([int]$script:CanIdsSeen) 800)) {
+        if ([string]$f.dir -eq 'tx') { $script:CanIdsSeen = [int]$f.seq; continue }  # our own sends are not bus traffic
+        $id = $f.id; $dlc = [int]$f.dlc; $data = $f.data
         if (-not $script:CanIds.ContainsKey($id)) {
             $script:CanIds[$id] = [pscustomobject]@{
                 Id = $id; Count = 0; Dlc = $dlc; Last = $data; First = $data;
@@ -1439,8 +2011,8 @@ function Update-CanIds {
         $e.LastSeen = Get-Date
         if (-not $e.Distinct.ContainsKey($data)) { $e.Distinct[$data] = 0 }
         $e.Distinct[$data]++
+        $script:CanIdsSeen = [int]$f.seq
     }
-    $script:CanLines.Clear()
 }
 
 function Get-CanIdRows {
@@ -2179,6 +2751,11 @@ function Invoke-Route($stream, [string]$requestLine) {
     $query = ''
     $qi = $path.IndexOf('?')
     if ($qi -ge 0) { $query = $path.Substring($qi + 1); $path = $path.Substring(0, $qi) }
+
+    # Phase 3: '/maint/single', '/maint/batch' and every '/api/maint/*' are served by maint-server.ps1.
+    # It answers $true when it handled the request, so the switch below stays exactly as it was.
+    if (Invoke-MaintRoute $stream $path $query) { return }
+
     if ($path -eq '/favicon.ico') { Send-Text $stream '204 No Content' 'text/plain' ''; return }
 
     switch ($path) {
@@ -2451,6 +3028,147 @@ function Invoke-Route($stream, [string]$requestLine) {
             return
         }
 
+        '/panel/lcd/watch' {
+            # V2.42: watch the bus for N seconds and report what the nodes and the controller say:
+            #   nodes  - every 0x7E1 answer (0x7E0 broadcast is sent first), i.e. "who is alive"
+            #   calls  - every 0x040+floor frame, i.e. "which button that node pressed" (1 up, 2 down, 3 both)
+            #   lamps  - every 0x02C / 0x02D echo, i.e. "the controller registered it, so the lamp is lit"
+            # That triple is what turns "the BTN jack does nothing" into a specific failure: no call frame =
+            # the contact/node is the problem; call but no lamp echo = the controller; echo but no light = the
+            # lamp drive.
+            $secs = 10
+            if ($query -match 'secs=(\d+)') { $secs = [Math]::Max(2, [Math]::Min(120, [int]$matches[1])) }
+            $kbps = [int]$script:CanKbps
+            if ($query -match 'kbps=(\d+)') { $kbps = [int]$matches[1] }
+
+            $js = Join-Path $script:NodeDir 'tools\lcd-can-doctor.js'
+            if (-not (Test-Path -LiteralPath $js)) { Send-Json $stream @{ ok = $false; error = 'lcd-can-doctor.js missing' }; return }
+            if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+            # The doctor window owns the dongle until it ends: no page poll may grab the single client
+            # meanwhile. V3.5 FIX: this used to be secs + 45, and the doctor page re-runs its watch the
+            # moment one ends ("keep watching" is ticked by default) - so the lease was ALWAYS in the
+            # future and every other reader (the CAN lab, /api/cantrace, the CAN tab) was starved for ever.
+            # It only has to cover the tool's own run plus a short tail.
+            $script:CanBusyUntil = (Get-Date).AddSeconds($secs + 5)
+
+            $wargs = @($js, '--json', '--watch', "$secs", '--kbps', "$kbps")
+            # Only aim the doctor at the WiFi dongle when the server itself is on that link. Passing the
+            # recorded 192.168.x.x unconditionally made every doctor run on a bench with the USB dongle
+            # wait 20 s for a TCP connect that nobody answered (socket: connect ETIMEDOUT ...:8090) and
+            # report "no report" instead of walking the bus on the COM port.
+            if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) {
+                $wargs += @('--host', "$($script:NetIp)")
+            }
+            $oj = Join-Path $script:OutDir 'doctor-watch.json'
+            $ej = Join-Path $script:OutDir 'doctor-watch.err'
+            try {
+                $p = Start-Process node -ArgumentList $wargs -NoNewWindow -PassThru `
+                        -RedirectStandardOutput $oj -RedirectStandardError $ej
+                [void]$p.WaitForExit((($secs + 30) * 1000))
+                $outTxt = Get-Content -LiteralPath $oj -Raw -ErrorAction SilentlyContinue
+                $errTxt = Get-Content -LiteralPath $ej -Raw -ErrorAction SilentlyContinue
+            } catch {
+                Send-Json $stream @{ ok = $false; error = $_.Exception.Message }
+                return
+            }
+            $rep2 = $null
+            try { $rep2 = $outTxt | ConvertFrom-Json } catch { }
+            if (-not $rep2) {
+                # The tool reaches the dongle over its WiFi SLCAN port (TCP 8090). When that port does not
+                # answer - stale address, or the dongle is on USB only - the server watches the bus through
+                # its own CAN link instead, so the page still shows nodes and buttons on a USB bench.
+                $rep2 = Watch-CanBus $secs
+                $rep2 | Add-Member -NotePropertyName toolError -NotePropertyValue (($errTxt + ' ' + $outTxt).Trim()) -Force
+            }
+            Send-Json $stream $rep2
+            return
+        }
+
+        '/panel/lcd/scan' {
+            # "scan nodes" on the /candoctor page: the dedicated 0x7E0 request floor by floor, answered on
+            # 0x7E0 itself with d0 'N', d1 floor. Runs on the server's own CAN link (the one the CAN tab
+            # uses), so it works on a USB bench as well as over the dongle's WiFi - no second client and no
+            # dongle IP involved. The node tool (tools\lcd-can-doctor.js) does the same walk over SLCAN/TCP.
+            $floors = 16
+            if ($query -match 'floors=(\d+)') { $floors = [math]::Max(1, [math]::Min(64, [int]$matches[1])) }
+            $from = 1
+            if ($query -match 'from=(\d+)') { $from = [math]::Max(0, [math]::Min(63, [int]$matches[1])) }
+            $rep = 1
+            if ($query -match 'repeat=(\d+)') { $rep = [math]::Max(1, [math]::Min(9, [int]$matches[1])) }
+            $ms = 400
+            if ($query -match 'ms=(\d+)') { $ms = [math]::Max(120, [math]::Min(3000, [int]$matches[1])) }
+            Send-Json $stream (Invoke-DoctorScan $floors $from $rep $ms)
+            return
+        }
+
+        '/panel/lcd/doctor' {
+            # V2.41: the CAN doctor as a page button. Runs tools\lcd-can-doctor.js --json on the bus and hands its
+            # report to the designer, which renders the table (floor / version / content / uptime / TEC-REC).
+            #   ?floors=16&from=1&repeat=1&kbps=100      or      ?all=1
+            # The SLCAN socket takes one client, and the server keeps it open for its own CAN features, so it is
+            # closed first - otherwise the doctor would connect to nothing.
+            $floors = 16
+            if ($query -match 'floors=(\d+)') { $floors = [int]$matches[1] }
+            $from = 1
+            if ($query -match 'from=(\d+)') { $from = [int]$matches[1] }
+            $rep = 1
+            if ($query -match 'repeat=(\d+)') { $rep = [int]$matches[1] }
+            $kbps = [int]$script:CanKbps
+            if ($query -match 'kbps=(\d+)') { $kbps = [int]$matches[1] }
+
+            $js = Join-Path $script:NodeDir 'tools\lcd-can-doctor.js'
+            if (-not (Test-Path -LiteralPath $js)) { Send-Json $stream @{ ok = $false; error = 'lcd-can-doctor.js missing' }; return }
+            if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+
+            $dargs = @($js, '--json', '--floors', "$floors", '--from', "$from", '--repeat', "$rep", '--kbps', "$kbps")
+            if ($query -match 'all=1') { $dargs += '--all' }
+            # same rule as the watch route: the WiFi address only applies when the server is on WiFi
+            if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) {
+                $dargs += @('--host', "$($script:NetIp)")
+            }
+
+            $outTxt = ''
+            $errTxt = ''
+            try {
+                $p = Start-Process node -ArgumentList $dargs -NoNewWindow -PassThru `
+                        -RedirectStandardOutput (Join-Path $script:OutDir 'doctor.json') `
+                        -RedirectStandardError  (Join-Path $script:OutDir 'doctor.err')
+                [void]$p.WaitForExit(120000)
+                $outTxt = Get-Content -LiteralPath (Join-Path $script:OutDir 'doctor.json') -Raw -ErrorAction SilentlyContinue
+                $errTxt = Get-Content -LiteralPath (Join-Path $script:OutDir 'doctor.err')  -Raw -ErrorAction SilentlyContinue
+            } catch {
+                Send-Json $stream @{ ok = $false; error = $_.Exception.Message }
+                return
+            }
+            $rep2 = $null
+            try { $rep2 = $outTxt | ConvertFrom-Json } catch { }
+            if (-not $rep2) {
+                # The tool reaches the dongle over its WiFi SLCAN port. When that port does not answer (stale
+                # address, dongle on USB only) walk the floors on the server's own CAN link instead - same
+                # contract: request 0x7E0, answer on 0x7E0 with d0 'N'.
+                $msDoc = 400
+                if ($query -match 'ms=(\d+)') { $msDoc = [math]::Max(120, [math]::Min(3000, [int]$matches[1])) }
+                $rep2 = Invoke-DoctorScan $floors $from $rep $msDoc
+                if ($rep2) {
+                    $rep2 | Add-Member -NotePropertyName toolError -Force `
+                        -NotePropertyValue (($errTxt + ' ' + $outTxt).Trim())
+                }
+            }
+            if (-not $rep2) {
+                Send-Json $stream @{ ok = $false
+                                     error = ('the doctor produced no report: ' + (($errTxt + ' ' + $outTxt).Trim()))
+                                     raw = $outTxt }
+                return
+            }
+            # ok = true only when something actually answered the walk; the tool's own report never set it,
+            # while the native scan already says whether it had a link at all.
+            if (-not ($rep2.PSObject.Properties.Name -contains 'ok')) {
+                $rep2 | Add-Member -NotePropertyName ok -NotePropertyValue $true -Force
+            }
+            Send-Json $stream $rep2
+            return
+        }
+
         '/panel/lcd/mode' {
             # Which design the node paints: 0 Cabin H, 1 Cabin V, 2 Landing H, 3 Landing V.
             # This is the designer's design selector. It only sends APPLY_MODE, so it works while the node is
@@ -2476,6 +3194,24 @@ function Invoke-Route($stream, [string]$requestLine) {
             return
         }
 
+        '/panel/lcd/floor' {
+            # The CAN doctor's node popup: set the node address ("floor") over CAN.
+            #   OP_APPLY = 0x05, APPLY_FLOOR = 5, d2 = floor 0..63   (proto.h:83, proto.c:372-373)
+            # A settings write, so the answer must be positive: ok only when the node acked on 0x2A1
+            # (status 0). Nothing is assumed - no ack, no "ok".
+            if ($query -notmatch 'floor=(\d+)') {
+                Send-Json $stream @{ ok = $false; error = 'floor= required (0..63)' }
+                return
+            }
+            $fl = [int]$matches[1]
+            if ($fl -lt 0 -or $fl -gt 63) {
+                Send-Json $stream @{ ok = $false; error = 'floor must be 0..63 (6 bits on the wire)' }
+                return
+            }
+            Send-Json $stream (Set-LcdFloorCan $fl)
+            return
+        }
+
         '/panel/lcd/log' {
             # The designer polls this every 700 ms while its POST /panel/lcd is still blocked, to show the
             # sender's own lines - above all "obj N: X B sent, END -> ACK (committed)", which is the only
@@ -2498,14 +3234,38 @@ function Invoke-Route($stream, [string]$requestLine) {
         }
 
         '/panel/lcd/verify' {
-            # The designer's verify button: PING -> IDENT with no upload. The page already called this; the
-            # route was missing, so it always fell back to "this server has no /panel/lcd/verify route".
+            # The designer's verify button: PING -> IDENT with no upload, so the verdict comes from the node
+            # rather than from the sender's own log.
+            # V2.49: this route existed TWICE in the switch and only this (the first) copy ever ran, because
+            # each case returns - the second copy, which carried the ROM-loader recovery below, was
+            # unreachable. Merged here so there is exactly one implementation of "is it really in there?".
+            # RTS is left alone on purpose: it is BOOT0 on this lead, and holding it high puts the MCU in
+            # the ROM loader (a node that looks deaf).
             $com = 'COM5'
             if ($query -match 'port=([A-Za-z0-9]+)') { $com = $matches[1].ToUpper() }
-            try { Close-Board } catch { }
+            try { Close-Board } catch { }          # a D2XX handle and our COM handle exclude each other
             $ident = $null
             try { $ident = Get-LcdIdent $com } catch { }
-            if (-not $ident) { $ident = @{ ok = $false; error = ('no answer on ' + $com) } }
+            if (-not $ident -or -not $ident.ok) {
+                # Nothing answered. The node is most likely parked in the ST ROM loader: ftdi-flash.ps1 leaves
+                # the adapter's lines in the loader position and FT_Close() glitches them, and a reset in
+                # that state starts the loader, which never answers a PING at any application baud. Run the
+                # vendor's own "start the application" sequence (BOOT0 low + RESET pulse) and ask once more.
+                $bootTool = Join-Path $script:NodeDir 'tools\ftdi-boot.ps1'
+                if (Test-Path -LiteralPath $bootTool) {
+                    try { Close-Board } catch { }
+                    Start-Sleep -Milliseconds 250
+                    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $bootTool -Mode app *> $null
+                    Start-Sleep -Milliseconds 1200
+                    $ident = Get-LcdIdent $com
+                    if ($ident) { $ident | Add-Member -NotePropertyName booted -NotePropertyValue $true -Force }
+                }
+            }
+            if (-not $ident) {
+                Send-Json $stream @{ ok = $false; port = $com; error = 'the node did not answer PING' }
+                return
+            }
+            $ident | Add-Member -NotePropertyName port -NotePropertyValue $com -Force
             Send-Json $stream $ident
             return
         }
@@ -2608,14 +3368,22 @@ function Invoke-Route($stream, [string]$requestLine) {
                 return
             }
 
-            # CAN: the SLCAN socket takes one client, and that client is us -> hand it over first
+            # CAN: the SLCAN socket takes ONE client, and that client is us -> hand it over BEFORE probing.
+            # This order was the bug behind "no answer from the dongle on 192.168.1.52:8090 within 1.5 s":
+            # any page that polls CAN (/api/monitor, /api/cantrace - the CAN doctor polls every 3 s) keeps
+            # $script:CanStream open, so the probe hit a dongle that was already taken and reported it as
+            # "off or off the network" while ping answered fine. Yesterday it worked because no page was
+            # holding the socket.
+            if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+            if ($script:CanClient) { try { $script:CanClient.Close() } catch { }; $script:CanClient = $null }
+            Start-Sleep -Milliseconds 150          # let the dongle see the disconnect before we knock again
             if (-not $script:NetIp) {
                 Send-Json $stream @{ ok = $false; via = 'can'; bytes = $bytes.Length
                                      error = 'no dongle address saved: the CAN carrier needs the WiFi dongle (setup on the WiFi tab) - use send over serial for the PROGRAM header' }
                 return
             }
-            # Probe first: without this an unreachable dongle costs ~21 s of TCP SYN timeout inside
-            # node, and the person who clicked just sees a dead button.
+            # Probe: without this an unreachable dongle costs ~21 s of TCP SYN timeout inside node, and the
+            # person who clicked just sees a dead button.
             $probe = $false
             try {
                 $tc = New-Object Net.Sockets.TcpClient
@@ -2625,17 +3393,35 @@ function Invoke-Route($stream, [string]$requestLine) {
             } catch { }
             if (-not $probe) {
                 Send-Json $stream @{ ok = $false; via = 'can'; host = $script:NetIp; bytes = $bytes.Length
-                                     error = ('no answer from the dongle on ' + $script:NetIp + ':8090 within 1.5 s - it is off or off the network; the serial path needs no dongle') }
+                                     error = ('no answer from the dongle on ' + $script:NetIp + ':8090 within 1.5 s - ' +
+                                              'ping it first (it answers ICMP but not 8090 when it is still holding a stale ' +
+                                              'client: power-cycle the dongle if this repeats); the serial path needs no dongle') }
                 return
             }
-            if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
-            if ($script:CanClient) { try { $script:CanClient.Close() } catch { }; $script:CanClient = $null }
             $js = Join-Path $script:NodeDir 'tools\lcd-upload.js'
             if (-not (Test-Path -LiteralPath $js)) { Send-Json $stream @{ ok = $false; error = 'lcd-upload.js missing' }; return }
+            # V2.47: the bus rate comes from the page. It used to be absent, so lcd-upload.js fell back to its
+            # own 100 kbit/s default - on a dedicated 500 kbit/s pair (the build that prints "can: pinned to
+            # 500 kbit/s") every object answered "BEGIN not acked" and nothing moved, with no hint why.
+            $canKbps = [int]$script:CanKbps
+            if ($query -match 'kbps=(\d+)') { $canKbps = [math]::Max(10, [math]::Min(1000, [int]$matches[1])) }
+            # An upload implies the bus rate it runs at: remember it, so the polls and the doctor that follow
+            # look at the same rate instead of silently reopening at 100 kbit/s.
+            if ($canKbps -ne [int]$script:CanKbps) {
+                $script:CanKbps = $canKbps
+                try { Set-Content -LiteralPath $script:CanKbpsFile -Value "$canKbps" -Encoding ascii } catch { }
+            }
             $clog = $tmp + '.log'
-            $ch = Start-Process node -WindowStyle Hidden -PassThru -ArgumentList @($js, $tmp, '--host', $script:NetIp, '--port', '8090') `
+            # From here until the estimate runs out, no polling route touches the dongle (see CanBusyUntil).
+            $script:CanBusyUntil = (Get-Date).AddSeconds([math]::Min(3600, [math]::Max(120, ($bytes.Length / 2500) + 60)))
+            $ch = Start-Process node -WindowStyle Hidden -PassThru `
+                      -ArgumentList @($js, $tmp, '--host', $script:NetIp, '--port', '8090', "--kbps=$canKbps") `
                       -RedirectStandardOutput $clog -RedirectStandardError ($tmp + '.err')
-            $finished = Wait-Child $ch 90000
+            # The 90 s wall was the second half of that bug: a 2.7 MB pack is ~100 s on a 500 kbit/s pair and
+            # ~500 s at 100 kbit/s, so the uploader was killed mid-object and the page said "still running
+            # after 90 s". Same size-aware budget as the serial path.
+            $cbudget = [int]([Math]::Min(3600, [Math]::Max(600, ($bytes.Length / 2500) + 180)))
+            $finished = Wait-Child $ch ($cbudget * 1000)
             $ok = ($finished -and $ch.HasExited -and $ch.ExitCode -eq 0)
             # [string] on every line: Get-Content objects carry PSPath/PSDrive metadata, and
             # ConvertTo-Json -Depth 6 turned 5 log lines into a 14 MB response.
@@ -2644,58 +3430,20 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $lines = @(Get-Content -LiteralPath $clog -TotalCount 40 | ForEach-Object { [string]$_ })
             }
             Send-Json $stream @{ ok = $ok; via = 'can'; host = $script:NetIp; bytes = $bytes.Length
+                                 kbps = $canKbps
                                  error = $(if ($ok) { '' } elseif (-not $finished) { 'the upload was still running after 90 s and was killed' }
-                                           else { 'upload failed - is the dongle answering on ' + $script:NetIp + ':8090 ?' })
+                                           else { ('upload failed at ' + $canKbps + ' kbit/s - ' +
+                                                  'check that the node is built for this rate (the plain image is 100 kbit/s, ' +
+                                                  '-Define CAN_RATE_KBPS=500 prints "can: pinned to 500 kbit/s") and that ' +
+                                                  'the dongle answers on ' + $script:NetIp + ':8090') })
                                  log = $lines }
             return
         }
 
-        '/panel/lcd/log' {
-            # Live tail of the serial sender's own log. POST /panel/lcd blocks for the whole transfer, so
-            # without this the page had nothing to show until it finished (and the header one-liner was
-            # overwritten by everything else) - "send to node" looked dead for 10-30 s.
-            $p = Join-Path $script:OutDir 'lcd-upload.txt'
-            $t = ''
-            if (Test-Path -LiteralPath $p) {
-                try { $t = (Get-Content -LiteralPath $p -Raw -ErrorAction Stop) } catch { $t = '' }
-                if ($t -and $t.Length -gt 4000) { $t = $t.Substring($t.Length - 4000) }
-            }
-            Send-Json $stream @{ ok = $true; text = $t }
-            return
-        }
-
-        '/panel/lcd/verify' {
-            # "Are the graphics really in there?" - PING -> IDENT on the PROGRAM lead, nothing is written.
-            # The designer shows objects / map rows / mode from here, so the verdict comes from the node
-            # rather than from the sender's own log. RTS is left alone on purpose: it is BOOT0 on this
-            # lead, and holding it high puts the MCU in the ROM loader (a node that looks deaf).
-            $com = 'COM5'
-            if ($query -match 'port=([A-Za-z0-9]+)') { $com = $matches[1].ToUpper() }
-            $ident = Get-LcdIdent $com
-            if (-not $ident -or -not $ident.ok) {
-                # Nothing answered. The node is most likely parked in the ST ROM loader: ftdi-flash.ps1 leaves
-                # the adapter's lines in the loader position and FT_Close() glitches them, and a reset in that
-                # state starts the loader, which never answers a PING at any application baud. Run the vendor's
-                # own "start the application" sequence (BOOT0 low + RESET pulse, ftdi-boot.ps1) and ask once
-                # more - the "reset + PING" wording in the page's log was a promise this did not keep.
-                $bootTool = Join-Path $script:NodeDir 'tools\ftdi-boot.ps1'
-                if (Test-Path -LiteralPath $bootTool) {
-                    try { Close-Board } catch { }          # a D2XX handle and our COM handle exclude each other
-                    Start-Sleep -Milliseconds 250
-                    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $bootTool -Mode app *> $null
-                    Start-Sleep -Milliseconds 1200
-                    $ident = Get-LcdIdent $com
-                    if ($ident) { $ident | Add-Member -NotePropertyName booted -NotePropertyValue $true -Force }
-                }
-            }
-            if (-not $ident) {
-                Send-Json $stream @{ ok = $false; port = $com; error = 'the node did not answer PING' }
-                return
-            }
-            $ident | Add-Member -NotePropertyName port -NotePropertyValue $com -Force
-            Send-Json $stream $ident
-            return
-        }
+        # NOTE (V2.49): '/panel/lcd/log' and '/panel/lcd/verify' used to appear a SECOND time here. Since
+        # every case returns, those copies could never run - dead code that silently shadowed the better
+        # implementation (the second verify had the ROM-loader recovery, the second log truncated at 4 KB).
+        # Both are merged into their first occurrence above; one route, one behaviour.
 
         '/flash' {
             # the node-flashing page: pick a port and an image, it runs tools\lcd-flash-romloader.ps1
@@ -2717,6 +3465,13 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $map = Get-CanLabNodes
                 Send-Json $stream @{ ok = $true; ip = $map.ip; port = 8090
                                      total = $map.total; calls = $map.calls; answers = $map.answers
+                                     alive = $map.alive
+                                     sent = $map.sent; tx = $map.tx
+                                     kbps = $map.kbps; slcan = $map.slcan
+                                     connected = $map.connected; link = $map.link
+                                     linkError = $map.linkError; busy = $map.busy
+                                     busyReason = $map.busyReason
+                                     seq = $map.seq; rxBytes = $map.rxBytes
                                      floor = $map.floor; ids = @($map.ids)
                                      lampsUp = @($map.lampsUp); lampsDown = @($map.lampsDown)
                                      landing = @($map.landing)
@@ -2730,8 +3485,577 @@ function Invoke-Route($stream, [string]$requestLine) {
             return
         }
 
+        '/api/canlab/detect' {
+            # Which bit rate is this bus actually running at?
+            #
+            # A CAN receiver only decodes a bus that is programmed at its own rate: listen at 100 k on a
+            # 500 k bus and you get nothing at all - identically to a dead node. That is why the lab carried
+            # a rate selector, and why a wrong pick looked like "the node stopped answering". This route
+            # removes the guess: it programs one rate, listens, counts the frames that decode, and the rate
+            # that yields frames IS the bus rate. Nothing is transmitted during the sweep, so it cannot
+            # disturb a node or a controller.
+            #
+            # GET /api/canlab/detect             -> sweep 100 and 500 kbit/s, 700 ms each
+            # GET /api/canlab/detect?ms=1200     -> longer listen per rate (a slow caller / rare traffic)
+            # GET /api/canlab/detect?rates=100,250,500
+            #
+            # On a hit the rate is remembered (tools\out\can-kbps.txt), so every other page and route -
+            # PING, FIND, an upload - listens at the rate the bus proved, not at whatever was guessed last.
+            try {
+                if ($script:Maint.Hold) {
+                    Send-Json $stream @{ ok = $false; detected = $false
+                                         error = 'the bus is held by a maintenance session' }
+                    return
+                }
+                $ms = 700
+                if ($query -match 'ms=(\d+)') { $ms = [Math]::Max(200, [Math]::Min(3000, [int]$matches[1])) }
+                $cands = @(100, 500)
+                if ($query -match 'rates=([0-9,]+)') {
+                    $cands = @($matches[1].Split(',') | ForEach-Object { [int]$_ } | Where-Object { $_ -ge 10 -and $_ -le 1000 })
+                }
+                $was   = [int]$script:CanKbps
+                $tried = @()
+                $hit   = $null
+
+                foreach ($k in $cands) {
+                    $rc = Get-SlcanRateCmd $k
+                    # Switch the LIVE link (C -> Sx -> O). Closing the TCP stream and reconnecting is what
+                    # used to leave the dongle silent; this sequence is what /api/agent/can/rate proved works.
+                    if ($script:CanStream) {
+                        try {
+                            foreach ($c in @('C', $rc, 'O')) {
+                                $b = [Text.Encoding]::ASCII.GetBytes($c + "`r")
+                                $script:CanStream.Write($b, 0, $b.Length); $script:CanStream.Flush()
+                                Start-Sleep -Milliseconds 90
+                            }
+                        } catch { }
+                    }
+                    $script:CanKbps = $k            # if the stream has to be opened, open it at this rate
+                    $before = [int]$script:CanTotal
+                    $deadline = (Get-Date).AddMilliseconds($ms)
+                    while ((Get-Date) -lt $deadline) {
+                        $null = Drain-Can 100
+                        Start-Sleep -Milliseconds 60
+                    }
+                    $n = [int]$script:CanTotal - $before
+                    $tried += ,([pscustomobject]@{ kbps = $k; slcan = $rc; frames = $n })
+                    if ($n -gt 0) { $hit = $k; break }
+                }
+
+                if ($hit) {
+                    $script:CanKbps = $hit
+                    try { Set-Content -LiteralPath $script:CanKbpsFile -Value "$hit" -Encoding ascii } catch { }
+                    $frames = 0
+                    foreach ($t in $tried) { if ($t.kbps -eq $hit) { $frames = $t.frames } }
+                    Send-Json $stream @{ ok = $true; detected = $true; kbps = $hit
+                                         slcan = (Get-SlcanRateCmd $hit); frames = $frames
+                                         ms = $ms; tried = @($tried) }
+                    return
+                }
+
+                # Nothing decoded anywhere: put the link back the way it was and say so plainly. This is not
+                # a fault of the detector - a silent bus cannot be identified, and guessing is what the
+                # manual selector did wrong.
+                $script:CanKbps = $was
+                if ($script:CanStream) {
+                    try {
+                        foreach ($c in @('C', (Get-SlcanRateCmd $was), 'O')) {
+                            $b = [Text.Encoding]::ASCII.GetBytes($c + "`r")
+                            $script:CanStream.Write($b, 0, $b.Length); $script:CanStream.Flush()
+                            Start-Sleep -Milliseconds 90
+                        }
+                    } catch { }
+                }
+                Send-Json $stream @{ ok = $false; detected = $false; kbps = $was
+                                     ms = $ms; tried = @($tried)
+                                     error = ('no frame decoded at ' + (($tried | ForEach-Object { '' + $_.kbps }) -join ' or ') +
+                                              ' kbit/s in ' + $ms + ' ms each - the bus is silent, so there is nothing to lock onto. ' +
+                                              'Press a call button (or PING from the CAN doctor) while it sweeps.') }
+            } catch {
+                Send-Json $stream @{ ok = $false; detected = $false
+                                     where = ('icangui-web.ps1:' + $_.InvocationInfo.ScriptLineNumber)
+                                     error = ('rate detection failed: ' + $_.Exception.Message) }
+            }
+            return
+        }
+
+        '/api/can/close' {
+            # CLOSE THE SESSION THE WAY THE DONGLE EXPECTS.
+            #
+            # Measured 2026-12-02: dongle alive at 12:40:33 (V answered, 36 B read), then the server was
+            # killed at 12:43 and the same socket accepted the next connection but answered NOTHING - V, C,
+            # S3, O and frame acks all silent, while ICMP and 8089 stayed fine. Its SLCAN task does not
+            # survive losing its client abruptly (a RST from a killed process). Every restart today wedged
+            # it that way.
+            #
+            # So: close the channel first (C), let it be processed, shut the socket down in both directions,
+            # and only then drop it. Call this before stopping the server.
+            $was = [bool]$script:CanStream
+            if ($script:CanStream) {
+                try {
+                    $b = [Text.Encoding]::ASCII.GetBytes("C`r")
+                    $script:CanStream.Write($b, 0, $b.Length)
+                    $script:CanStream.Flush()
+                    Start-Sleep -Milliseconds 100
+                } catch { }
+                try { $script:CanStream.Close() } catch { }
+            }
+            if ($script:CanClient) {
+                try { $script:CanClient.Client.Shutdown([System.Net.Sockets.SocketShutdown]::Both) } catch { }
+                Start-Sleep -Milliseconds 80
+                try { $script:CanClient.Close() } catch { }
+            }
+            $script:CanStream = $null
+            $script:CanClient = $null
+            $script:CanSlcanAlive = $false
+            $script:CanLinkDownUntil = $null       # a fresh open is wanted, not a cached verdict
+            $script:CanLinkDownWhy   = ''
+            # HOLD: closing the socket is NOT a handover. Every polling route - Drain-Can, Can-Pump,
+            # /api/can/status, the doctor page, canlab - reopens the link on its next poll and takes the
+            # dongle's single client slot straight back. Then an outside tool (the V3.6 upload server) sends
+            # its frames, the node answers, and the answers land in THIS server's stream: from the tool it
+            # looks exactly like "the node did not answer", which is what the bench kept reporting while the
+            # CAN doctor answered a PING a second earlier.
+            # CanBusyUntil is already this server's own way of saying that (Drain-Can returns early while it
+            # is set), so the same route can hand the bus over for a while:
+            #     /api/can/close?hold=240   -> close now, nobody reopens for 240 s
+            #     /api/can/close?hold=0     -> give it back at once (the next poll reopens)
+            $hold = 0
+            if ($query -match 'hold=(\d+)') { $hold = [int]$matches[1] }
+            $script:CanBusyUntil = (Get-Date).AddSeconds($hold)
+            Send-Json $stream @{ ok = $true; wasOpen = $was; holdFor = $hold }
+            return
+        }
+
+        '/api/can/status' {
+            # One honest answer to "is the dongle there?". Every page used to infer it from an empty frame
+            # list, which is also what a quiet bus looks like - so a dead link and a silent node were
+            # indistinguishable. Can-Pump is the kernel's only reader, so this costs nothing when the
+            # link is already open.
+            $null = Can-Pump 100
+            # V3.5: "connected" must count BOTH transports. It used to be $script:CanStream only, so a dongle
+            # attached over USB (COM4 on the bench, after a reflash) reported connected:false while it was
+            # happily answering PINGs - and /api/can/status then tried to open WiFi and said "no dongle
+            # address saved", which is nonsense when a USB dongle is open.
+            $connected = ([bool]$script:CanStream -or [bool]$script:DongleSp)
+            $err = ''
+            if (-not $connected -and $script:NetIp) {
+                $err = [string](Open-CanLink)          # one attempt; a failure is cached for 3 s
+                $connected = ([bool]$script:CanStream -or [bool]$script:DongleSp)
+            }
+            Send-Json $stream @{
+                ok        = $true
+                ip        = $script:NetIp
+                port      = 8090
+                connected = $connected
+                link      = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' })
+                slcanAlive = [bool]$script:CanSlcanAlive
+                kbps      = [int]$script:CanKbps
+                slcan     = (Get-SlcanRateCmd ([int]$script:CanKbps))
+                error     = $err
+                frames    = [int]$script:CanTotal
+                seq       = [int]$script:CanRingSeq
+                rxBytes   = [int]$script:CanRxBytes
+                busy      = ((Get-Date) -lt $script:CanBusyUntil)
+                busyReason = $(if ((Get-Date) -lt $script:CanBusyUntil) {
+                                  'the dongle is held by a CAN doctor watch or an upload until ' + $script:CanBusyUntil.ToString('HH:mm:ss')
+                              } else { '' })
+                maint     = [bool]$script:Maint.Hold
+            }
+            return
+        }
+
+        '/api/can/selftest' {
+            # Proves the property the whole kernel exists for: ONE frame, TWO readers, both see it -
+            # and a third reader joining late still gets it from its own cursor. It injects three
+            # synthetic frames, reads them back twice plus once through the lab classifier, then puts the
+            # ring back exactly as it was. Run this before blaming the node or the dongle.
+            try {
+                $sRing   = @($script:CanRing.ToArray());   $sSeq   = [int]$script:CanRingSeq
+                $sTotal  = [int]$script:CanTotal;          $sTrace = @($script:CanTrace.ToArray())
+                $sTraceN = [int]$script:CanTraceN;         $sLines = @($script:CanLines.ToArray())
+                $sLab    = @($script:Lab.ToArray());       $sLabSeen = [int]$script:LabSeen
+                $sLabAns = [int]$script:LabAnswer;         $sLabCall = [int]$script:LabCall
+                $sLabAlive = [int]$script:LabAlive;        $sLabIds  = $script:LabIds.Clone()
+                $sLabSent = [int]$script:LabSent;          $sTxCount = [int]$script:CanTxCount
+
+                $script:CanRing.Clear(); $script:CanTrace.Clear(); $script:CanLines.Clear()
+                $script:CanRingSeq = 0; $script:CanTotal = 0; $script:CanTraceN = 0
+                $script:Lab.Clear(); $script:LabSeen = 0; $script:LabAnswer = 0
+                $script:LabCall = 0; $script:LabAlive = 0; $script:LabIds = @{}
+                $script:LabSent = 0; $script:CanTxCount = 0
+
+                # what a real conversation looks like: a DLC-1 landing call (rx), the doctor's PING (tx,
+                # recorded by the server because SLCAN never echoes it), then the node's answer (rx)
+                Add-CanFrameLine 't04110'                                   # 0x041 call, mask 0 (released)
+                Note-CanTx ('2A0' + '8' + '01' + ('00' * 7)) 'doctor-ping'   # the request, as a tx entry
+                Add-CanFrameLine ('t2A1' + '8' + '02' + '00' + '0C' + '01' + '02' + '04' + '00' + '00')  # answer
+
+                $a = @(Get-CanFramesSince 0 100)             # reader A: the CAN lab page
+                $b = @(Get-CanFramesSince 0 100)             # reader B: the doctor / agent API
+                $c = @(Get-CanFramesSince 2 100)             # reader A again, from where it had got to
+
+                foreach ($f in (Get-CanFramesSince 0 100)) { Lab-Note $f.id ([int]$f.dlc) $f.data ([string]$f.dir) ([string]$f.src) }
+                $labCount = [int]$script:Lab.Count          # captured BEFORE the ring is put back
+                $labAns   = [int]$script:LabAnswer
+                $labSent  = [int]$script:LabSent
+
+                $pass = ($a.Count -eq 3 -and $b.Count -eq 3 -and $c.Count -eq 1 -and
+                         $c[0].id -eq '2A1' -and $labCount -eq 3 -and $labAns -eq 1 -and $labSent -eq 1)
+
+                # put the real ring back, untouched ([string[]] on CanLines: it is a List[string], and an
+                # object[] does not convert implicitly - that throw is what left the synthetic frames behind)
+                $script:CanRing.Clear();   $script:CanRing.AddRange([object[]]$sRing)
+                $script:CanTrace.Clear();  $script:CanTrace.AddRange([object[]]$sTrace)
+                $script:CanLines.Clear();  $script:CanLines.AddRange([string[]]$sLines)
+                $script:CanRingSeq = $sSeq; $script:CanTotal = $sTotal; $script:CanTraceN = $sTraceN
+                $script:Lab.Clear();       $script:Lab.AddRange([object[]]$sLab)
+                $script:LabSeen = $sLabSeen;  $script:LabAnswer = $sLabAns
+                $script:LabCall = $sLabCall;  $script:LabAlive = $sLabAlive
+                $script:LabIds  = $sLabIds;   $script:LabSent = $sLabSent
+                $script:CanTxCount = $sTxCount
+
+                Send-Json $stream @{
+                    ok = $pass; injected = 3
+                    readerA = $a.Count; readerB = $b.Count; cursorFrom2 = $c.Count
+                    cursorFirstId = $(if ($c.Count) { $c[0].id } else { '' })
+                    labRows = $labCount; labAnswers = $labAns; labSent = $labSent
+                    note = 'two readers see the same 3 frames (2 received + 1 sent by us), and a late reader gets ' +
+                           'the one after its cursor: this is what makes the lab page and the CAN doctor able to ' +
+                           'look at the bus at the same time'
+                }
+            } catch {
+                Send-Json $stream @{ ok = $false
+                                     where = ('icangui-web.ps1:' + $_.InvocationInfo.ScriptLineNumber)
+                                     error = ('selftest failed: ' + $_.Exception.Message) }
+            }
+            return
+        }
+
+        '/api/can/probe' {
+            # BYTE-LEVEL DIALOGUE WITH THE DONGLE, ON THE SERVER'S OWN SOCKET.
+            #
+            # The dongle accepts exactly one SLCAN client, and this server is usually that client, so a
+            # script cannot connect to 8090 to ask questions while the GUI is running (measured 12:41:37:
+            # connect TIMEOUT). This route asks from the inside instead, and reports the raw bytes of each
+            # answer, which is the only way to tell "the frame was queued" (\r) from "the dongle refused it"
+            # (\a) and to read the status flags of its CAN cell.
+            try {
+                $openErr = Open-CanLink
+                if (-not $script:CanStream) {
+                    Send-Json $stream @{ ok = $false; error = ('no SLCAN link: ' + $openErr) }
+                    return
+                }
+
+                $probe = {
+                    param([string]$cmd, [int]$ms)
+                    $out = New-Object 'System.Collections.Generic.List[byte]'
+                    try {
+                        $b = [Text.Encoding]::ASCII.GetBytes($cmd + "`r")
+                        $script:CanStream.Write($b, 0, $b.Length)
+                        $script:CanStream.Flush()
+                    } catch { return ,$out }
+                    $deadline = (Get-Date).AddMilliseconds($ms)
+                    $buf = New-Object byte[] 256
+                    while ((Get-Date) -lt $deadline) {
+                        while ($script:CanClient -and $script:CanClient.Available -gt 0) {
+                            $n = $script:CanStream.Read($buf, 0, 256)
+                            if ($n -le 0) { break }
+                            for ($i = 0; $i -lt $n; $i++) { $out.Add($buf[$i]) }
+                        }
+                        if ($out.Count -gt 0) { break }
+                        Start-Sleep -Milliseconds 10
+                    }
+                    return ,$out
+                }
+
+                function HexOf($bytes) {
+                    if (-not $bytes -or $bytes.Count -eq 0) { return '' }
+                    return ((@($bytes) | ForEach-Object { ([int]$_).ToString('X2') }) -join ' ')
+                }
+                function TxtOf($bytes) {
+                    if (-not $bytes -or $bytes.Count -eq 0) { return '' }
+                    return (-join (@($bytes) | ForEach-Object { if ([int]$_ -ge 32 -and [int]$_ -lt 127) { [char][int]$_ } else { '.' } }))
+                }
+
+                $v = & $probe 'V' 900                      # firmware/hardware version, the aliveness proof
+                $f = & $probe 'F' 700                      # SLCAN status flags of the dongle's own cell
+                $c = & $probe 'C' 400
+                $r = & $probe (Get-SlcanRateCmd ([int]$script:CanKbps)) 400
+                $o = & $probe 'O' 900                      # opening is where a cell that cannot leave init shows
+                $f2 = & $probe 'F' 700
+                $t  = & $probe ('t2A0' + '8' + '01' + ('00' * 7)) 900   # a real frame: \r/z = queued, \a = refused
+                $f3 = & $probe 'F' 700
+
+                $ackByte = $null; $ackMeaning = 'no answer'
+                if ($t.Count -gt 0) {
+                    $first = [int]$t[0]
+                    if ($first -eq 0x0D) { $ackByte = 0x0D; $ackMeaning = 'queued (CR: the dongle took the frame)' }
+                    elseif ($first -eq 0x7A) { $ackByte = 0x7A; $ackMeaning = 'queued (z: the dongle took the frame)' }
+                    elseif ($first -eq 0x07) { $ackByte = 0x07; $ackMeaning = 'REFUSED (BEL: the cell rejected it - bus error, no ACK, or not initialised)' }
+                    else { $ackByte = $first; $ackMeaning = ('unknown reply 0x' + $first.ToString('X2')) }
+                }
+
+                Send-Json $stream @{
+                    ok = $true
+                    kbps = [int]$script:CanKbps
+                    slcan = (Get-SlcanRateCmd ([int]$script:CanKbps))
+                    version = (TxtOf $v);  versionHex = (HexOf $v)
+                    flags   = (HexOf $f);  flagsAfterOpen = (HexOf $f2); flagsAfterTx = (HexOf $f3)
+                    close   = (HexOf $c);  rate = (HexOf $r);           open = (HexOf $o)
+                    frameReply = (HexOf $t); frameReplyTxt = (TxtOf $t)
+                    frameAccepted = ($ackByte -eq 0x0D -or $ackByte -eq 0x7A)
+                    frameMeaning = $ackMeaning
+                }
+            } catch {
+                Send-Json $stream @{ ok = $false
+                                     where = ('icangui-web.ps1:' + $_.InvocationInfo.ScriptLineNumber)
+                                     error = ('probe failed: ' + $_.Exception.Message) }
+            }
+            return
+        }
+
+        '/api/canrate' {
+            # One rate for every server-side CAN route. The pages read it on load and write it when the
+            # operator changes the bus selector, so /canlab, /candoctor and a pack upload cannot disagree -
+            # the server used to open the dongle at a hard-coded 100 kbit/s whatever the page said.
+            #   GET /api/canrate          -> { ok, kbps, slcan }
+            #   GET /api/canrate?kbps=500 -> sets it, remembers it, drops the open channel so the next
+            #                                open re-programs the dongle at the new rate
+            if ($query -match 'kbps=(\d+)') {
+                $k = [int]$matches[1]
+                if ($k -lt 10) { $k = 10 }
+                if ($k -gt 1000) { $k = 1000 }
+                $script:CanKbps = $k
+                try { Set-Content -LiteralPath $script:CanKbpsFile -Value "$k" -Encoding ascii } catch { }
+                if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+                $script:CanClient = $null
+                # The USB dongle is programmed when its port is OPENED, so a rate change has to release the
+                # handle; the next send re-opens it at the new rate (Open-Dongle reads $script:CanKbps).
+                # Without this, /api/canrate?kbps=500 changed the label and left the bus at 100 k on USB.
+                if ($script:DongleSp) {
+                    $wasBoard = ($script:Board -eq $script:DongleSp)
+                    try { $script:DongleSp.Write("C`r"); Start-Sleep -Milliseconds 80; $script:DongleSp.Close() } catch { }
+                    $script:DongleSp = $null
+                    if ($wasBoard) { $script:Board = $null }
+                }
+            }
+            Send-Json $stream @{ ok = $true; kbps = [int]$script:CanKbps
+                                 slcan = (Get-SlcanRateCmd ([int]$script:CanKbps)) }
+            return
+        }
+
+        # ---------------------------------------------------------------------------------------------
+        # AGENT API -- for automated/remote work while the operator watches this GUI.
+        # It reuses THIS server's own dongle handle ($script:DongleSp / $script:CanStream), so no second
+        # client ever competes for COM4, and every frame the agent sends appears in /api/cantrace and in
+        # the pages the operator is looking at. Drain-Can still honours the maintenance hold and the
+        # busy window, so the agent cannot steal bytes from a session or an upload.
+        #   GET /api/agent/can                       -> { ok, link, kbps, dongle, armed }
+        #   GET /api/agent/can/send?id=2A0&data=0100000000000000
+        #   GET /api/agent/can/recv?ms=400&max=200   -> { ok, count, frames:[ "2A1 [8] 0200010403000000" ] }
+        #   GET /api/agent/can/rate?kbps=500         -> switch rate (releases + re-opens the dongle)
+        # ---------------------------------------------------------------------------------------------
+        '/api/agent/can' {
+            $link = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' })
+            Send-Json $stream @{ ok = $true
+                                 link   = $link
+                                 kbps   = [int]$script:CanKbps
+                                 dongle = $(if ($script:DongleSp) { $Dongle } else { '' })
+                                 armed  = [bool]$script:CanTxOn
+                                 netIp  = $(if ($script:NetIp) { $script:NetIp } else { '' }) }
+            return
+        }
+
+        '/api/agent/can/open' {
+            # Explicitly bring the CAN link up and REPORT what happened, so a caller can wait as long as it
+            # likes instead of blocking a page request.   GET /api/agent/can/open?kbps=500
+            if ($query -match 'kbps=(\d+)') {
+                $k = [int]$matches[1]
+                if ($k -lt 10) { $k = 10 }; if ($k -gt 1000) { $k = 1000 }
+                $script:CanKbps = $k
+                try { Set-Content -LiteralPath $script:CanKbpsFile -Value "$k" -Encoding ascii } catch { }
+            }
+            $err = ''
+            if ($script:NetIp) { $err = [string](Open-CanLink) }
+            if (-not $script:CanStream -and -not $script:DongleSp) { Open-Dongle $Dongle }
+            $link = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' })
+            Send-Json $stream @{ ok = ($link -ne 'none'); link = $link; kbps = [int]$script:CanKbps
+                                 slcan = (Get-SlcanRateCmd ([int]$script:CanKbps))
+                                 error = $(if ($link -eq 'none') { $(if ($err) { $err } else { 'no transport (no dongle IP and no USB port)' }) } else { '' }) }
+            return
+        }
+
+        '/api/agent/can/send' {
+            if ($query -notmatch 'id=([0-9A-Fa-f]{1,3})') {
+                Send-Json $stream @{ ok = $false; error = 'id= (hex 1..3 digits) missing' }; return
+            }
+            $aid = [Convert]::ToInt32($matches[1], 16)
+            $adata = ''
+            if ($query -match 'data=([0-9A-Fa-f]*)') { $adata = $matches[1].ToUpper() }
+            if ($adata.Length -gt 16) { Send-Json $stream @{ ok = $false; error = 'more than 8 data bytes' }; return }
+            if (($adata.Length % 2) -ne 0) { Send-Json $stream @{ ok = $false; error = 'data must be whole bytes' }; return }
+            if ($adata.Length -lt 2) { Send-Json $stream @{ ok = $false; error = 'data= needs at least one byte' }; return }
+            # NEVER block here: Drain-Can/Open-CanLink can wait for a dongle that is not answering, and this
+            # server is single-threaded - a blocked send stops every other page too (measured 10:24).
+            # Use /api/agent/can/open first if no link exists.
+            if (-not $script:CanStream -and -not $script:DongleSp) {
+                Send-Json $stream @{ ok = $false; error = 'no CAN link - call /api/agent/can/open first'; id = ('0x{0:X3}' -f $aid) }
+                return
+            }
+            # Same transport choice as Lab-Ping(): the SLCAN 't' line goes to the TCP socket when there is one,
+            # otherwise straight to the USB dongle handle. Send-CanFrame is WiFi-only on purpose (on the USB
+            # port in bridge mode those bytes would be iCAN serial, not CAN).
+            $line = ('t{0:X3}{1}{2}' -f ($aid -band 0x7FF), [int]($adata.Length / 2), $adata)
+            $ok = $false
+            try {
+                if ($script:CanStream) {
+                    $b = [Text.Encoding]::ASCII.GetBytes($line + "`r")
+                    $script:CanStream.Write($b, 0, $b.Length); $script:CanStream.Flush(); $ok = $true
+                } elseif ($script:DongleSp) {
+                    $script:DongleSp.Write($line + "`r"); $ok = $true
+                }
+            } catch { $ok = $false }
+            if ($ok) { Note-CanTx $line.Substring(1) 'agent' }
+            Send-Json $stream @{ ok = $ok; slcan = $line; id = ('0x{0:X3}' -f $aid); data = $adata
+                                 error = $(if ($ok) { '' } else { 'no CAN link (dongle closed and no WiFi SLCAN)' }) }
+            return
+        }
+
+        '/api/agent/can/recv' {
+            # Cursor read from the kernel ring: ?since=<seq> returns only what this caller has not seen.
+            # It used to drain the socket, which meant the agent API silently stole frames from the lab
+            # page and the doctor - the same bug in a third place.
+            $ams = 400; if ($query -match 'ms=(\d+)')  { $ams = [Math]::Min(5000, [int]$matches[1]) }
+            $amx = 200; if ($query -match 'max=(\d+)') { $amx = [Math]::Min(1000, [int]$matches[1]) }
+            $since = -1
+            if ($query -match 'since=(\d+)') { $since = [int]$matches[1] }
+            if ($ams -gt 0) { Start-Sleep -Milliseconds $ams }
+            $null = Can-Pump 400
+            if ($since -lt 0) { $since = [Math]::Max(0, [int]$script:CanRingSeq - $amx) }
+            $fr = @()
+            foreach ($f in (Get-CanFramesSince $since $amx)) {
+                $fr += [pscustomobject]@{ seq = $f.seq; id = $f.id; dlc = $f.dlc; data = $f.data
+                                          hex = $f.hex; at = $f.at; dir = $f.dir; src = $f.src }
+            }
+            Send-Json $stream @{ ok = $true; count = $fr.Count; since = $since
+                                 next = [int]$script:CanRingSeq; frames = $fr }
+            return
+        }
+
+        '/api/agent/can/rate' {
+            if ($query -notmatch 'kbps=(\d+)') { Send-Json $stream @{ ok = $false; error = 'kbps= missing' }; return }
+            $k = [int]$matches[1]
+            if ($k -lt 10) { $k = 10 }; if ($k -gt 1000) { $k = 1000 }
+            $script:CanKbps = $k
+            try { Set-Content -LiteralPath $script:CanKbpsFile -Value "$k" -Encoding ascii } catch { }
+            # Change the rate ON THE LIVE LINK: SLCAN allows C (close channel) -> S<rate> -> O (open) without
+            # dropping the socket. Closing the TCP stream and reconnecting does NOT work reliably on this
+            # dongle - measured 2026-12-02 10:23: "the dongle did not answer on 192.168.1.52:8090" - and it
+            # left the server with link="none".
+            $rc      = Get-SlcanRateCmd $k
+            $applied = ''
+            if ($script:CanStream) {
+                try {
+                    foreach ($c in @('C', $rc, 'O')) {
+                        $b = [Text.Encoding]::ASCII.GetBytes($c + "`r")
+                        $script:CanStream.Write($b, 0, $b.Length); $script:CanStream.Flush()
+                        Start-Sleep -Milliseconds 120
+                    }
+                    $applied = 'wifi-stream'
+                } catch { $applied = 'wifi-write-failed' }
+            } elseif ($script:DongleSp) {
+                try {
+                    foreach ($c in @('C', $rc, 'O')) { $script:DongleSp.Write($c + "`r"); Start-Sleep -Milliseconds 120 }
+                    $applied = 'usb-port'
+                } catch { $applied = 'usb-write-failed' }
+            } else {
+                $applied = 'no-link (programmed when the link next opens)'
+            }
+            Send-Json $stream @{ ok = $true; kbps = [int]$script:CanKbps; slcan = $rc; applied = $applied
+                                 link = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' }) }
+            return
+        }
+
         '/api/canlab/ping' {
             Send-Json $stream (Lab-Ping 1800)
+            return
+        }
+
+        '/api/canlab/alive' {
+            # "who is on the bus?" - the CAN doctor's request, sent from the lab page itself.
+            #   request 0x7E0 DLC 8: d2 bit0 = 1 ("NODE ALIVE"), d3 = floor to ask (0 = every node)
+            #   answer  0x7E0 DLC 8 (V2.43; 0x7E1 on older firmware, still accepted here):
+            #           'N', floor, version major, version minor, flags, uptime/5 s, TEC, REC
+            # The broadcast is repeated: one frame can be lost to arbitration or to a node that is
+            # mid-refresh, and a single missed answer would read as a dead landing. A node with
+            # floor_base = 0 stays silent on purpose - that is the "unconfigured" state, not a fault.
+            # V2.48: the body is inside try/catch. An exception here used to abort the response, which the
+            # browser reports as "The underlying connection was closed unexpectedly" and the page as
+            # "PING failed" - with no hint which line threw.
+            try {
+            $rounds = 3
+            if ($query -match 'rounds=(\d+)') { $rounds = [math]::Max(1, [math]::Min(10, [int]$matches[1])) }
+            $ms = 1600
+            if ($query -match 'ms=(\d+)') { $ms = [math]::Max(200, [math]::Min(6000, [int]$matches[1])) }
+
+            # V2.49: the window is read from the kernel ring by cursor. The old body threw away whatever
+            # was already waiting (Drain-Can 200) and then drained the socket itself in the loop, so this
+            # route and the lab page could not both see the same answers.
+            $startSeq = [int]$script:CanRingSeq
+            $null = Can-Pump 200
+            $sent = 0
+            for ($k = 0; $k -lt $rounds; $k++) {
+                if (Send-CanFrame 0x7E0 '0000010000000000' 'doctor-find') { $sent++ }
+                elseif ($script:DongleSp -and $script:BoardVia -ne 'dongle') {
+                    try {
+                        $script:DongleSp.Write("t7E080000010000000000`r"); $sent++
+                        Note-CanTx '7E080000010000000000' 'doctor-find'
+                    } catch { }
+                }
+                Start-Sleep -Milliseconds 220
+            }
+            if ($sent -eq 0) {
+                $why = $(if ($script:NetIp) { 'the dongle did not answer on ' + $script:NetIp + ':8090' } else { 'no dongle address saved' })
+                Send-Json $stream @{ ok = $false; nodes = @(); sent = 0
+                                     error = ('no SLCAN channel: ' + $why + ', and no USB adapter is open - the lab needs one of the two') }
+                return
+            }
+            $deadline = (Get-Date).AddMilliseconds($ms)
+            while ((Get-Date) -lt $deadline) { $null = Can-Pump 200; Start-Sleep -Milliseconds 60 }
+
+            $nodes = @()
+            foreach ($r in (Get-CanFramesSince $startSeq 400)) {
+                if ($r.id -ne '7E0' -and $r.id -ne '7E1') { continue }   # answer on 0x7E0 (V2.43), 7E1 older
+                $d = $r.data
+                if ($d.Length -lt 16) { continue }
+                if ([Convert]::ToInt32($d.Substring(0, 2), 16) -ne 0x4E) { continue }
+                $nodes += ,([pscustomobject]@{
+                    floor = [Convert]::ToInt32($d.Substring(2, 2), 16)
+                    ver   = ('' + [Convert]::ToInt32($d.Substring(4, 2), 16) + '.' + [Convert]::ToInt32($d.Substring(6, 2), 16))
+                    flags = [Convert]::ToInt32($d.Substring(8, 2), 16)
+                    up    = ([Convert]::ToInt32($d.Substring(10, 2), 16) * 5)
+                    tec   = [Convert]::ToInt32($d.Substring(12, 2), 16)
+                    rec   = [Convert]::ToInt32($d.Substring(14, 2), 16)
+                    raw   = $d
+                    when  = $r.at
+                })
+            }
+            Send-Json $stream @{ ok = $true; sent = $sent; rounds = $rounds; ms = $ms
+                                 alive = [int]$script:LabAlive; nodes = @($nodes)
+                                 kbps = [int]$script:CanKbps; slcan = (Get-SlcanRateCmd ([int]$script:CanKbps))
+                                 link = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' }) }
+            } catch {
+                # Bench fix: this used to answer 'FIND failed: <message>' with a hard-coded sent=0 and
+                # nodes=@(), so a body that threw AFTER transmitting read as "nothing was sent" and there
+                # was no way to tell which line threw. Name the line and report the real count.
+                $sentOut = $null
+                if (Test-Path variable:sent) { $sentOut = [int]$sent }
+                Send-Json $stream @{ ok = $false; nodes = @(); sent = $sentOut
+                                     where = ('icangui-web.ps1:' + $_.InvocationInfo.ScriptLineNumber)
+                                     line  = ([string]$_.InvocationInfo.Line).Trim()
+                                     error = ('FIND failed: ' + $_.Exception.Message) }
+            }
             return
         }
 
@@ -3009,6 +4333,14 @@ function Invoke-Route($stream, [string]$requestLine) {
             return
         }
 
+        '/candoctor' {
+            # V2.42: the CAN doctor as its own page - the shaft view (nodes alive, call buttons, lamp echoes).
+            $cp = Join-Path $script:NodeDir 'Lcd_node_gui\can-doctor.html'
+            if (-not (Test-Path -LiteralPath $cp)) { Send-Text $stream '404 Not Found' 'text/plain' 'no can-doctor page'; return }
+            Send-Text $stream '200 OK' 'text/html; charset=utf-8' ([IO.File]::ReadAllText($cp))
+            return
+        }
+
         '/logo.png' {
             # the Cognika mark for the panel header; served from the repo so it works on 8087, on
             # 8088 and through any proxy without a static-file handler
@@ -3057,7 +4389,10 @@ function Invoke-Route($stream, [string]$requestLine) {
             Drain-Can | Out-Null
             $st = Get-LiftState
             $st.armed = $script:CanTxOn
-            $st.panelPort = $PanelPort
+            # 0 (the default) means "no separate panel port": everything is on -HttpPort, so that is the
+            # port a page should talk to. Pages use relative URLs anyway; this is only for the display.
+            $st.panelPort = $(if ($PanelPort -gt 0) { $PanelPort } else { $HttpPort })
+            $st.httpPort  = $HttpPort
             $st.floors = (Get-FloorCount)
             $st.crep = @(Get-CrepRows)
             Send-Json $stream $st
@@ -4265,7 +5600,7 @@ if ($script:BoardPort -or $script:BoardVia -eq 'dongle' -or $script:BoardVia -eq
 
 if (-not $NoDongle) {
     Open-Dongle $Dongle
-    if ($script:DongleSp) { Write-Output ('dongle open on ' + $Dongle + ' (100 kbit/s, USB)') }
+    if ($script:DongleSp) { Write-Output ('dongle open on ' + $Dongle + ' (' + $script:CanKbps + ' kbit/s, USB)') }
     elseif ($script:NetIp) { Write-Output ('dongle CAN   : ' + $script:NetIp + ':8090 over WiFi (opened on first CAN poll)') }
     else { Write-Output 'dongle not available - the CAN tabs will stay empty' }
 }
@@ -4278,24 +5613,29 @@ $url = 'http://127.0.0.1:' + $HttpPort + '/'
 if ($Open) { Start-Process $url }
 if ($OpenLcd) { Start-Process ('http://127.0.0.1:' + $HttpPort + '/lcdui') }
 if ($OpenCanlab) { Start-Process ('http://127.0.0.1:' + $HttpPort + '/canlab') }
+if ($OpenDoctor) { Start-Process ('http://127.0.0.1:' + $HttpPort + '/candoctor') }
 if ($OpenFlash) {
     # the LCD-node flashing page: upload a .hex/.bin and program the node over the FTDI
     Start-Process ('http://127.0.0.1:' + $HttpPort + '/flash')
 }
+# The lift panel lives on the same port as every other page (V2.43): the two sockets used to be
+# 8087 + 8088, which split the pages across origins - a link, a fetch or a bookmark made on one port
+# then missed the routes on the other. Nothing needed the split (one thread served both anyway), so
+# /panel is now simply one more route on -HttpPort.
+if ($OpenPanel) { Start-Process ('http://127.0.0.1:' + $HttpPort + '/panel') }
+Write-Output ('panel   http://127.0.0.1:' + $HttpPort + '/panel   (same port as every other page)')
 
-# Second port for the lift panel: one thread serves both sockets, so the two pages share the
-# board link, the CAN socket and the transmit guard instead of fighting over them. Polling
-# Pending() costs 25 ms of latency and keeps a quiet port from blocking the other one.
+# Optional second port: only when -PanelPort is given explicitly (an old bookmark, or a tunnel that
+# still points at 8087). It serves exactly the same routes, so it is an alias, not a second server.
 $panelListener = $null
 if (-not $NoPanel -and $PanelPort -gt 0 -and $PanelPort -ne $HttpPort) {
     try {
         $panelListener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $PanelPort)
         $panelListener.Start()
-        Write-Output ('panel   http://127.0.0.1:' + $PanelPort + '/panel')
-        if ($OpenPanel) { Start-Process ('http://127.0.0.1:' + $PanelPort + '/panel') }
+        Write-Output ('panel alias http://127.0.0.1:' + $PanelPort + '/panel   (same routes as ' + $HttpPort + ')')
     } catch {
         $panelListener = $null
-        Write-Output ('panel port ' + $PanelPort + ' not available: ' + $_.Exception.Message)
+        Write-Output ('panel alias port ' + $PanelPort + ' not available: ' + $_.Exception.Message)
     }
 }
 

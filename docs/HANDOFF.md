@@ -20,7 +20,7 @@ Cloudflare account : cbe3f549a89f99d36d1aa9d7eabf3e6e
 zone               : cognika.tech  (30857b3bd87801506b9dd4fad14be4ef)
 tunnel             : cognika-dongle  48476a57-7e4f-4412-a8e2-e27aa0c8da5b
 public hostname    : gui.cognika.tech  -> CNAME 48476a57-….cfargotunnel.com (proxied)
-dongle on the LAN  : 192.168.1.52   iCAN :8089 (ASCII params)  SLCAN :8090 (CAN)
+dongle on the LAN  : discovered by tools\can\dongle-ip.ps1 (never hardcoded)  iCAN :8089 (ASCII params)  SLCAN :8090 (CAN)
 board identity     : ICAN-V4.29 191025
 USB dongle port    : COM4 (appears only while the USB cable is plugged in)
 ```
@@ -139,7 +139,7 @@ exists): `tools\setup-tunnel.ps1` runs `tunnel login` → `tunnel create` → `t
 ```powershell
 # 1. is the GUI up, and on which transport?
 curl.exe -s -u ican:mehdi http://127.0.0.1:8088/api/status
-#    want "port":"192.168.1.52:8089 (wifi)"  and  "identity":"ICAN-V4.29 191025"
+#    want "port":"<dongle-ip>:8089 (wifi)"  and  "identity":"ICAN-V4.29 191025"
 
 # 2. fast, from cache (must be well under a second)
 curl.exe -s -o NUL -w "%{http_code} %{time_total}s`n" -u ican:mehdi http://127.0.0.1:8088/api/params

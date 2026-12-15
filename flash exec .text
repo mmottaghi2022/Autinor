@@ -1,0 +1,2 @@
+\Projects\Autinor\tools\stm32flash.exe -w "D:\Projects\Autinor\landing_node_LCD\firmware\out\lcdnode-full.hex" -v -g 0x08000000 -b 115200 COM5
+stm32flash 0.7

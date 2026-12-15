@@ -34,7 +34,12 @@ const U = require('./uid-core.js');
 // ------------------------------------------------------------------ arguments ----------------------
 const args = process.argv.slice(2);
 const opt = { host: '', port: 8090, kbps: 500, uid: null, sid: 1, gen: 0, dry: false,
-              burst: 12, gap: 4, tries: 3, only: 0, onlyIndex: 0, identify: false, raw: false };
+              burst: 12, gap: 6, tries: 4, only: 0, onlyIndex: 0, onlyList: null, identify: false, raw: false,
+              settle: 3500 };
+/* SETTLE. After an object is committed the node holds a 3 s post-commit window (main.c: g_lastCommitMs) and
+   then reloads the fonts/layouts out of NAND and repaints. BEGIN frames sent in that window are simply not
+   drained, which the tool reports as "BEGIN unanswered" (the node is busy, not dead). So wait settle ms
+   before opening the next object instead of hammering the bus straight after "committed (END ACK)". */
 let file = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i], nx = () => args[++i];
@@ -46,6 +51,9 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--gen') opt.gen = parseInt(nx(), 10) & 0xFFFF;
   else if (a === '--obj') opt.only = parseInt(nx(), 10);
   else if (a === '--only-index' || a === '--index') opt.onlyIndex = Math.max(0, parseInt(nx(), 10) || 0);
+  else if (a === '--only-list') opt.onlyList = String(nx() || '').split(',')
+        .map(v => parseInt(v, 10)).filter(v => v > 0);
+  else if (a === '--settle') opt.settle = Math.max(0, parseInt(nx(), 10) || 0);
   else if (a === '--burst') opt.burst = Math.max(1, parseInt(nx(), 10));
   else if (a === '--gap') opt.gap = Math.max(0, parseInt(nx(), 10));
   else if (a === '--tries') opt.tries = Math.max(1, parseInt(nx(), 10));
@@ -146,8 +154,10 @@ function stampLock() {
 // run 2 is silent, run 3 answers - while a PING through the GUI's persistent link answers instantly. So the
 // link is created per attempt and silence is treated as "reopen", never as "the node is dead".
 let sock = null;
-let rx = '', seq = 0, bel = 0, errLines = 0;
+let rx = '', seq = 0, bel = 0, errLines = 0, txLines = 0, dongleLines = [];
 const frames = [];
+const T0 = Date.now();
+function ts() { return String(Date.now() - T0).padStart(6) + ' ms'; }
 function newSock() {
   const s = new net.Socket();
   s.setNoDelay(true);
@@ -158,10 +168,22 @@ function newSock() {
     const ln = rx.slice(0, i).trim();
     rx = rx.slice(i + 1);
     const f = U.parseSlcan(ln);
-    if (opt.raw) say('RX ' + (ln || '(empty line)'));
-    if (!f) continue;
-    if (f.type === 'bel') { bel++; continue; }
-    if (f.type === 'error') { errLines++; continue; }
+    if (opt.raw) say('RX ' + ts() + '  ' + (ln || '(empty line = CR: the dongle accepted the command)'));
+    if (!f) {
+      /* Anything that is not an SLCAN frame and not empty is a dongle diagnostic answer (V1013, P<state>...,
+         D<counters>, F<flags>) or a banner. Keep it so a run can report what the bridge said about itself. */
+      if (ln && ln !== '\u0007' && !/^[Ff][0-9A-Fa-f]*$/.test(ln)) { dongleLines.push(ln); if (opt.raw) say('    (dongle text)'); }
+      continue;
+    }
+    if (f.type === 'bel') {
+      /* THE DONGLE REFUSED A TRANSMIT. twai_transmit() in slcan.c returns BEL when it could not queue the frame
+         (TX queue full after 20 ms) or the bus is closed. Counted before, but never SHOWN - so a BEGIN that
+         never left the dongle looked exactly like a frame lost on the bus. */
+      bel++;
+      say('    RX BEL at ' + ts() + ' - the dongle REFUSED a transmit (' + f.text + ')');
+      continue;
+    }
+    if (f.type === 'error') { errLines++; dongleLines.push(ln); say('    RX SLCAN status line at ' + ts() + ': ' + ln); continue; }
     if (f.type !== 'frame') continue;
     if (f.id !== 0x2A0 && f.id !== 0x2A1 && f.id !== 0x7E0) continue;   // 0x7E0 matters for --identify
     frames.push({ seq: ++seq, id: f.id, bytes: f.bytes, at: Date.now() });
@@ -172,7 +194,8 @@ function newSock() {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function send(id, bytes) {
   const line = U.slcanLine(id, bytes);
-  if (opt.raw) say('TX ' + line);
+  txLines++;
+  if (opt.raw) say('TX ' + ts() + '  ' + line);
   sock.write(line + '\r');
 }
 /* The bridge drops the first frame after a quiet gap (measured with the node's DIAG console). Every burst is
@@ -206,7 +229,20 @@ async function openLink() {
   await new Promise((res, rej) => { sock.once('connect', res); sock.once('error', rej); sock.connect(opt.port, opt.host); });
   for (const c of ['C', scmd(), 'O']) { sock.write(c + '\r'); await sleep(200); }
   await sleep(400);            // the dongle drops the first frame sent immediately after 'O' (measured)
+  if (opt.raw) await dongleReport('dongle at open');
   return scmd();
+}
+/* DONGLE SELF-REPORT (read-only SLCAN commands, no CAN frame): V version, P TWAI link counters
+   (state/TEC/REC/arb_lost/bus_err/tx_failed/rx_missed/rx_overrun), D diagnostic counters
+   (twaiFrames,records,usbFlushes,tcpSends,drops), F status flags. P and D are per driver install (the
+   'O' at open reinstalls TWAI), so calling this at open and again before 'C' gives the run's DELTA:
+   non-zero arb_lost/bus_err/tx_failed means the dongle itself retransmitted or dropped frames,
+   which is the only way a duplicated 0x2A0 can reach the node (the node's bxCAN cannot duplicate). */
+async function dongleReport(tag) {
+  dongleLines = [];
+  for (const c of ['V', 'P', 'D', 'F']) { sock.write(c + '\r'); await sleep(120); }
+  say('  ' + tag + ': ' + (dongleLines.length ? dongleLines.join(' | ') : '(no self-report lines)'));
+  return dongleLines.slice();
 }
 async function closeLink() {
   if (!sock) return;
@@ -363,19 +399,35 @@ async function putObject(o) {
   for (let attempt = 1; attempt <= opt.tries; attempt++) {
     let begun = false, c = cursor();
     let noSession = false;
-    for (let t = 0; t < 6 && !begun; t++) {                    // 0.7+1.4+2.1+2.8+3.5+4.2 s = up to ~15 s
+    for (let t = 0; t < 8 && !begun; t++) {                    // 1+2+...+8 s = up to ~36 s for one BEGIN
       c = cursor();
+      const tTry = Date.now();
+      const bel0 = bel, err0 = errLines;
       await prime();                                          // first-frame loss: land it on a PING
       send(0x2A0, beg);
-      await sleep(700 * (t + 1));
+      await sleep(1000 * (t + 1));
       const a = frames.filter(f => f.seq > c && f.id === 0x2A1);
-      if (a.some(f => f.bytes[0] === 0)) { begun = true; break; }
+      if (a.some(f => f.bytes[0] === 0)) {
+        /* WHICH frame satisfied BEGIN? ack(0,0) is the node's BEGIN answer; ack(0,want) (status 0, detail != 0)
+           is the 16-frame DATA progress ack of the PREVIOUS object and proves this BEGIN was never answered. */
+        const hit = a.find(f => f.bytes[0] === 0);
+        say('    BEGIN answered by 0x2A1 ' + p_hex(hit.bytes) + '  (+' + (hit.at - tTry) + ' ms)' +
+            (hit.bytes[1] === 0 ? '  ack(0,0)' : '  WARNING: detail ' + hit.bytes[1] +
+             ' - a DATA progress ack, not a BEGIN ack(0,0)'));
+        begun = true; break;
+      }
       const nak = a.find(f => f.bytes[0] === 1);
       if (nak) {
-        say('    BEGIN refused: ' + U.classifyAnswer(nak.bytes).text);
+        say('    BEGIN refused: ' + U.classifyAnswer(nak.bytes).text + '  0x2A1 ' + p_hex(nak.bytes) +
+            '  (+' + (nak.at - tTry) + ' ms)');
         if (nak.bytes[1] === 10 || nak.bytes[1] === 11) noSession = true;   // NAK_NO_SESSION / BAD_SESSION
         break;
       }
+      /* No verdict in the window: say what came back, so "nothing" can be told from "only the priming PING". */
+      say('    try ' + (t + 1) + '/8  BEGIN unanswered (' + (1000 * (t + 1)) + ' ms) - 0x2A1 in window: ' +
+          (a.length ? a.map(f => p_hex(f.bytes) + '@+' + (f.at - tTry) + 'ms').join(' ') : 'none') +
+          (bel !== bel0 ? '   dongle BEL +' + (bel - bel0) : '') +
+          (errLines !== err0 ? '   SLCAN error lines +' + (errLines - err0) : ''));
     }
     if (!begun) {
       if (!noSession) {
@@ -386,7 +438,7 @@ async function putObject(o) {
            "END: NAK 7". That is exactly the pattern in the 14/22 run: every failure followed a reopen.
            So: only reopen on an explicit NAK_NO_SESSION/NAK_BAD_SESSION; on silence just wait and ask again. */
         say('    BEGIN unanswered (attempt ' + attempt + '/' + opt.tries + ') - the node is busy, retrying');
-        await sleep(1500);
+        await sleep(2500);
         continue;
       }
       say('    BEGIN refused for lack of a session - reopening it');
@@ -415,18 +467,42 @@ async function putObject(o) {
 
     await sleep(opt.gap);
     c = cursor();
+    const tEnd = Date.now();
     await prime();                                        // same reason: END must not be the dropped frame
     send(0x2A0, big ? [0x04, crc & 255, (crc >>> 8) & 255, (crc >>> 16) & 255, (crc >>> 24) & 255,
                        1, opt.sid, 0]
                     : [0x04, 0, 0, 0, 0, 0, opt.sid, 0]);
     let end = null;
-    for (let t = 0; t < 10 && end === null; t++) {
-      await sleep(400);
+    for (let t = 0; t < 16 && end === null; t++) {
+      await sleep(500);
       // status 2 is IDENT (the answer to a priming PING) - it must never be read as this object's END ack
       const a = frames.filter(f => f.seq > c && f.id === 0x2A1 && (f.bytes[0] === 0 || f.bytes[0] === 1));
       if (a.length) end = a[a.length - 1];
     }
-    if (end && end.bytes[0] === 0) { say('    ' + len + ' B committed (END ACK)'); return true; }
+    if (end) {
+      /* PROVENANCE of the END verdict: a real END answer is ack(0,0) (or a NAK with the store's rc). A status-0
+         frame whose detail is not 0 is the 16-frame DATA progress ack, which can only reach this window late. */
+      const cands = frames.filter(f => f.seq > c && f.id === 0x2A1 && (f.bytes[0] === 0 || f.bytes[0] === 1));
+      say('    END answer 0x2A1 ' + p_hex(end.bytes) + '  status-0/1 frames in window: ' +
+          cands.map(f => p_hex(f.bytes) + '@+' + (f.at - tEnd) + 'ms').join(' ') +
+          (end.bytes[0] === 0 && end.bytes[1] !== 0 ? '   WARNING: detail ' + end.bytes[1] +
+           ' - a DATA progress ack, NOT an END ack(0,0)' : ''));
+    }
+    if (end && end.bytes[0] === 0) {
+      say('    ' + len + ' B committed (END ACK)');
+      /* settle: let the node leave its 3 s post-commit window and finish the NAND reload/repaint before the
+         next object's BEGIN is sent (otherwise it lands in the busy window and goes unanswered). A PING
+         every second keeps the session alive meanwhile - it dies after 5 s without an in-session frame. */
+      if (opt.settle) {
+        say('    settle ' + opt.settle + ' ms …');
+        let until = Date.now() + opt.settle;
+        while (Date.now() < until) {
+          await sleep(Math.min(1000, until - Date.now()));
+          try { await prime(); } catch (e) { }
+        }
+      }
+      return true;
+    }
     say('    END: ' + (end ? U.classifyAnswer(end.bytes).text : 'no reply') + ' - retrying the object');
     await sleep(300);
   }
@@ -488,12 +564,14 @@ async function main() {
 
   let committed = 0, failed = 0;
   /* WHICH OBJECTS. --only <kind> selects a kind (all ARR1, all BGD1 ...); --only-index N selects exactly one
-     object by its position in the pack, which is what "upload only this one" needs when isolating a refusal.
+     object by its position in the pack; --only-list 1,3,5 selects a subset (the GUI's checkboxes).
      The plan is built first so the progress bar's total is the truth (1 object, not 18). */
+  const pickSet = (opt.onlyList && opt.onlyList.length) ? new Set(opt.onlyList) : null;
   const plan = [];
   objs.forEach((o, k) => {
     if (opt.only && o.id !== opt.only) return;
     if (opt.onlyIndex && (k + 1) !== opt.onlyIndex) return;
+    if (pickSet && !pickSet.has(k + 1)) return;
     plan.push({ o: o, n: k + 1 });
   });
   if (opt.onlyIndex && !plan.length) {
@@ -501,6 +579,12 @@ async function main() {
     await closeLink();
     return 4;
   }
+  if (pickSet && !plan.length) {
+    say('RESULT: none of the chosen objects exist in this pack (' + objs.length + ' object(s))');
+    await closeLink();
+    return 4;
+  }
+  if (pickSet) say('  chosen objects: ' + plan.map(p => '#' + p.n).join(' '));
   const totalBytes = plan.reduce((a, p) => a + p.o.data.length, 0);
   let doneBytes = 0, idx = 0;
   for (const p of plan) {
@@ -536,7 +620,9 @@ async function main() {
                         : (ap.length ? U.classifyAnswer(ap[ap.length - 1].bytes).text : 'no reply')));
 
   say('RESULT: ' + committed + ' committed, ' + failed + ' failed, ' + objs.length + ' in the pack' +
+      '   tx lines ' + txLines + '   rx frames ' + seq +
       (bel ? '   dongle BEL x' + bel : '') + (errLines ? '   SLCAN error lines ' + errLines : ''));
+  if (opt.raw && sock) await dongleReport('dongle at close');
   await closeLink();
   return (failed || !apOk) ? 1 : 0;
 }

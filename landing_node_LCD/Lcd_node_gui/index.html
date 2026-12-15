@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Lcd_node_gui v2.39 - landing display designer (854x480 / 480x854)</title>
+<title>Lcd_node_gui v2.42 - landing display designer (854x480 / 480x854)</title>
 <style>
  :root{--bg:#14171b;--pnl:#0e1216;--line:#2c343d;--txt:#e6e6e6;--dim:#8fa3b8;--acc:#2a6df4;--ok:#37c265}
  body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
@@ -31,8 +31,8 @@
 </style></head><body>
 <header>
   <b>Lcd_node_gui</b>
-  <span class="dim" id="guiVer" title="designer PAGE build - this is not a firmware image. If it does not say gui v2.39 you are looking at a cached copy: press Ctrl+Shift+R">gui v2.39</span>
-  <span class="dim" title="the node firmware this page is built against: v2.23 or newer (lcdnode-full-v2.26.bin)">node fw &ge; v2.39</span>
+  <span class="dim" id="guiVer" title="designer PAGE build - this is not a firmware image. If it does not say gui v2.42 you are looking at a cached copy: press Ctrl+Shift+R">gui v2.42</span>
+  <span class="dim" title="the node firmware this page is built against: v2.23 or newer (lcdnode-full-v2.26.bin)">node fw &ge; v2.41</span>
   <span class="dim">format</span>
   <select id="fmt" onchange="loadFormat(this.value)">
     <option value="0">0 - Cabin H</option>
@@ -127,6 +127,17 @@
           <option value="can">VCAN (CAN-V via the WiFi dongle)</option>
           <option value="usb" disabled>USB / Mini-USB (not in this firmware)</option>
         </select>
+        <span class="dim">&nbsp;CAN speed</span>
+        <select id="viaKbps" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
+          <option value="500" selected>500 kbit/s (dedicated dongle+node pair)</option>
+          <option value="250">250 kbit/s</option>
+          <option value="100">100 kbit/s (iCan bus - a 500-only node is deaf here)</option>
+        </select>
+      </div>
+      <div class="dim" style="margin:-2px 0 4px 0">
+        The CAN speed must match the node's build: the plain image is fixed at 100 kbit/s, the dedicated
+        build (build.ps1 -Define CAN_RATE_KBPS=500) prints <code>can: pinned to 500 kbit/s</code> at boot.
+        Uploading at the wrong rate answers <code>BEGIN not acked</code> for every object and nothing moves.
       </div>
       <div class="row">
         <span class="dim">design on the node</span>
@@ -136,6 +147,26 @@
         <button id="dsel3" onclick="setDesign(3)" title="paint design 3 (LANDING V) on the node now">Landing V</button>
       </div>
       <div class="dim" id="designnow" style="margin:-2px 0 4px 0">node design: not asked yet</div>
+      <div class="row">
+        <span class="dim">CAN doctor</span>
+        <label class="dim" style="width:auto">floors <input id="docFloors" type="number" value="16" min="1" max="64"
+               style="width:52px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
+        <label class="dim" style="width:auto">from <input id="docFrom" type="number" value="1" min="0" max="63"
+               style="width:46px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
+        <label class="dim" style="width:auto">repeat <input id="docRepeat" type="number" value="1" min="1" max="9"
+               style="width:46px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
+        <label class="dim" style="width:auto">bus <select id="docKbps" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px">
+          <option value="100" selected>100 kbit/s</option>
+          <option value="250">250 kbit/s</option>
+          <option value="500">500 kbit/s (dedicated)</option>
+        </select></label>
+        <button class="ok" onclick="scanShutter()">scan the shaft</button>
+        <button onclick="scanShutter(true)" title="one broadcast, list whoever answers">who is on the bus</button>
+        <a href="/candoctor" target="_blank" title="nodes alive, the call button each one presses, and the lamp echo"
+           style="color:#7fd1ff">doctor page &rarr;</a>
+      </div>
+      <div class="dim" id="docNow" style="margin:-2px 0 4px 0">not scanned yet</div>
+      <div id="docTable" class="dim" style="max-height:180px;overflow:auto;font-size:11px;line-height:1.4"></div>
       <div class="row">
         <span class="dim">node port</span>
         <input id="nodePort" value="COM5" title="the node's PROGRAM header, e.g. COM5 - 2 Mbaud 8N1"
@@ -2246,6 +2277,83 @@ function nodePortName() {
   return ((el && el.value) || 'COM5').trim().toUpperCase();
 }
 
+// ---- CAN doctor (V2.42): every landing answers with its floor ------------------------------------------
+// The node answers the 0x7E0 alive frame on 0x7E1 with d1 = its floor (the menu's node address), so a scan
+// down the shaft names the device at every stop instead of only proving "something is on the bus". One floor
+// per request: two nodes answering a broadcast can collide, and then "no answer" would be about arbitration
+// instead of about that landing.
+function clampInt(v, lo, hi, def) {
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return def;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function scanShutter(all) {
+  const floors = clampInt(document.getElementById('docFloors').value, 1, 64, 16);
+  const from   = clampInt(document.getElementById('docFrom').value, 0, 63, 1);
+  const repeat = clampInt(document.getElementById('docRepeat').value, 1, 9, 1);
+  const kbps   = document.getElementById('docKbps').value;
+  const now = document.getElementById('docNow');
+  const tbl = document.getElementById('docTable');
+  const what = all ? 'broadcast' : ('floors ' + from + '..' + (from + floors - 1));
+  now.textContent = 'scanning ' + what + ' at ' + kbps + ' kbit/s ...';
+  tbl.innerHTML = '';
+  plog('doctor: ' + what + ', repeat ' + repeat + ', bus ' + kbps + ' kbit/s');
+  const q = all ? ('?all=1&kbps=' + kbps)
+                : ('?floors=' + floors + '&from=' + from + '&repeat=' + repeat + '&kbps=' + kbps);
+  fetch('/panel/lcd/doctor' + q)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.ok) {
+        const t = 'doctor failed: ' + ((d && d.error) || 'no answer');
+        now.textContent = t; plog(t);
+        return;
+      }
+      renderDoctor(d);
+    })
+    .catch(function () {
+      const t = 'this server has no /panel/lcd/doctor route - restart tools\\icangui-web.ps1';
+      now.textContent = t; plog(t);
+    });
+}
+
+function renderDoctor(d) {
+  const now = document.getElementById('docNow');
+  const rows = d.rows || [];
+  let html = '<table style="border-collapse:collapse"><tr>' +
+             '<th align="left">floor</th><th align="left">node</th><th align="left">fw</th>' +
+             '<th align="left">content</th><th align="right">up</th><th align="right">TEC</th>' +
+             '<th align="right">REC</th><th align="right">ms</th></tr>';
+  rows.forEach(function (r) {
+    const b = r.best;
+    const label = (r.asked === 0) ? 'all' : r.asked;
+    if (!b) {
+      html += '<tr><td style="color:#c66">' + label + '</td><td colspan="7" style="color:#c66">no answer</td></tr>';
+      return;
+    }
+    const f = [];
+    if (b.flags & 1) f.push('ready');
+    if (b.flags & 2) f.push('pictures');
+    if (b.flags & 4) f.push('OOS');
+    if (b.flags & 8) f.push('can!=100k');
+    html += '<tr><td>' + label + '</td><td>' + b.floor + '</td><td>v' + b.ver + '</td>' +
+            '<td>' + (f.join('+') || '-') + '</td><td align="right">' + b.up + 's</td>' +
+            '<td align="right">' + b.tec + '</td><td align="right">' + b.rec + '</td>' +
+            '<td align="right">' + b.ms + '</td></tr>';
+  });
+  html += '</table>';
+  document.getElementById('docTable').innerHTML = html;
+  const silent = d.missing || [];
+  const bus = (d.busIds && d.busIds.length)
+      ? d.busIds.map(function (x) { return x.id + 'x' + x.n; }).join(' ')
+      : 'silent';
+  const line = 'answered ' + d.answered + '/' + d.asked +
+               (silent.length ? ('   SILENT: ' + silent.join(', ')) : '   all answered') +
+               '   bus ' + d.busFrames + ' frame(s)/1.2 s: ' + bus;
+  now.textContent = line;
+  plog('doctor: ' + line);
+}
+
 // ---- which design the node paints (V2.37) ----------------------------------
 // The node's own menu (K1/K2 on the board) selects one of the four designs: 0 Cabin H, 1 Cabin V,
 // 2 Landing H, 3 Landing V. These buttons do the same thing from here, over the PROGRAM lead, with
@@ -2334,9 +2442,16 @@ function sendVia() {
   let bin = '';
   for (let i = 0; i < pack.length; i++) bin += String.fromCharCode(pack[i]);
   const port = nodePortName();
-  const url = '/panel/lcd?via=' + via + (via === 'uart' ? '&port=' + encodeURIComponent(port) : '');
+  // V2.47: the CAN rate is part of the request now. Until this, `via=can` sent no rate at all and
+  // tools\lcd-upload.js fell back to its own default of 100 kbit/s - so "send over CAN-V" on a dedicated
+  // 500 kbit/s pair answered "BEGIN not acked" for every object and moved nothing, while the page said
+  // only "sending 42 005 B over CAN-V". The node's build decides what it can hear (plain = 100, the
+  // -Define CAN_RATE_KBPS=500 build prints "can: pinned to 500 kbit/s"), so the operator picks the pair's rate.
+  const canKbps = (document.getElementById('viaKbps') || {}).value || '500';
+  const url = '/panel/lcd?via=' + via + (via === 'uart' ? '&port=' + encodeURIComponent(port)
+                                                    : '&kbps=' + encodeURIComponent(canKbps));
   msg((via === 'uart' ? 'sending ' + pack.length + ' B to the node on ' + port + ' ...'
-                      : 'sending ' + pack.length + ' B over CAN-V ...'));
+                      : 'sending ' + pack.length + ' B over CAN-V at ' + canKbps + ' kbit/s ...'));
   // V2.24: the estimate was CAN arithmetic printed for every carrier, so a UART send of 2.7 MB claimed
   // "1126 s" (which is the CAN-V figure, ~40x too slow for a 921600 line) and made the transfer look broken.
   // V2.31: 12 000 B/s - measured on this bench after the handshake change (654 060 B in 53 529 ms, with the
@@ -2344,7 +2459,7 @@ function sendVia() {
   // manager -> COM5 -> Advanced -> Latency Timer 1 ms brings this to ~30-40 KB/s), not the 921 600 baud line.
   const estUart = Math.max(1, Math.round(pack.length / 12000));
   const estCan  = Math.max(1, Math.round(pack.length / 6 / 400));    /* ~400 frames/s on the CAN-V link    */
-  plog('send ' + pack.length + ' B (' + (via === 'uart' ? port : 'CAN-V') + ') - about ' +
+  plog('send ' + pack.length + ' B (' + (via === 'uart' ? port : 'CAN-V at ' + canKbps + ' kbit/s') + ') - about ' +
        (via === 'uart' ? estUart + ' s on the wire' : estCan + ' s of CAN frames') +
        ', watch below for per-object results');
   // POST /panel/lcd blocks for the whole transfer, so poll the sender's own log while it runs. Without this
@@ -2371,7 +2486,8 @@ function sendVia() {
       const box = document.getElementById('nodeverdict');
       if (d.ident) { box.textContent = describeIdent(d.ident); plog('node says: ' + describeIdent(d.ident)); }
       if (d.ok) {
-        const line = 'sent ' + (d.sent || pack.length) + ' B over ' + d.via + (d.port ? ' (' + d.port + ')' : '') +
+        const line = 'sent ' + (d.sent || pack.length) + ' B over ' + d.via +
+                     (d.kbps ? ' at ' + d.kbps + ' kbit/s' : '') + (d.port ? ' (' + d.port + ')' : '') +
                      (d.ms ? ' in ' + d.ms + ' ms' : '') + ' - applied' +
                      (d.ident ? ' | ' + describeIdent(d.ident) : '');
         msg(line); plog(line);
@@ -2400,4 +2516,301 @@ formats = presets();
   const s = document.getElementById('pcrep');
   if (s && s.options.length) { s.selectedIndex = 0; pickCrep(); } else { draw(); }
 })();
-</script></body></html>
+</script>
+
+<!-- ============================================================================
+     V3.6 CAN upload window  (separate on purpose)
+     ----------------------------------------------------------------------------
+     The upload above is the V2 path: it begins a transfer with no session, so a
+     V3 node answers NAK 10 and nothing moves. This window speaks the V3 session
+     protocol through tools/lcd-v36-upload-server.ps1 + lcd-can-v36-upload.js.
+     The serial send ("via = serial") and sendVia() are untouched.
+     ============================================================================ -->
+<section id="v36up" style="margin:28px 0 40px 0;padding:14px 16px;border:1px solid #455;
+                           border-radius:8px;background:#12181f;color:#dbe6f0;font:13px/1.5 system-ui,sans-serif">
+  <h2 style="margin:0 0 6px 0;font-size:16px;color:#8fd">CAN upload — V3.6 (UID session)</h2>
+  <div style="opacity:.75;margin-bottom:8px">
+    Needs the V3 firmware (IDENT <code>d3 = 0x06</code>) and a <b>500 kbit/s</b> bus.
+    The dongle serves one client; this window asks the GUI to release its CAN link for each run
+    (<code>/api/can/close</code>) and the GUI reopens it afterwards — nothing to click.
+  </div>
+  <div id="v36stat" style="font:12px ui-monospace,monospace;opacity:.85;margin-bottom:10px">checking the dongle …</div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <label>UID (24 hex — filled automatically)<br>
+      <input id="v36uid" size="30" value="" placeholder="detecting the node …" spellcheck="false"
+             autocomplete="off" style="font-family:ui-monospace,monospace;padding:4px"></label>
+    <button id="v36id" style="padding:6px 12px;cursor:pointer">0 · detect the node</button>
+    <label>SID<br><input id="v36sid" type="number" min="1" max="127" value="1" style="width:70px;padding:4px"></label>
+    <label>GEN<br><input id="v36gen" type="number" min="1" max="65535" placeholder="auto" style="width:90px;padding:4px"></label>
+    <label>only object #<br><input id="v36obj" type="number" min="1" placeholder="all" style="width:80px;padding:4px"></label>
+    <label>kbit/s<br>
+      <select id="v36kbps" style="padding:4px"><option>500</option><option>100</option><option>250</option></select></label>
+    <button id="v36probe" style="padding:6px 12px;cursor:pointer">1 · check session</button>
+    <button id="v36send" style="padding:6px 12px;cursor:pointer">2 · send the designer's pack</button>
+  </div>
+  <div id="v36objs" style="margin:8px 0 8px 0;font:12px ui-monospace,monospace">
+    <button id="v36list" style="padding:4px 10px;cursor:pointer">list the pack's objects</button>
+    <span id="v36objinfo" style="opacity:.8;margin-left:8px">press it to see every object in the built pack and tick what to send</span>
+    <div id="v36objrows" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 14px"></div>
+  </div>
+  <div id="v36state" style="margin:10px 0 6px 0;font-weight:600">—</div>
+  <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px 0">
+    <div style="flex:1;height:10px;background:#1b2430;border-radius:5px;overflow:hidden">
+      <div id="v36barfill" style="height:100%;width:0%;background:linear-gradient(90deg,#2f9,#8fd);transition:width .2s"></div>
+    </div>
+    <div id="v36bartext" style="font:11px ui-monospace,monospace;opacity:.85;min-width:260px">no transfer yet</div>
+  </div>
+  <pre id="v36log" style="max-height:320px;overflow:auto;background:#0b0f14;padding:10px;border-radius:6px;
+                          margin:0;white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace"></pre>
+</section>
+<script>
+(function () {
+  var S = 'http://127.0.0.1:8092';
+  var el = function (i) { return document.getElementById(i); };
+  var L = el('v36log'), ST = el('v36state');
+  function say(t) { L.textContent += t + '\n'; L.scrollTop = L.scrollHeight; }
+  function state(t, col) { ST.textContent = t; ST.style.color = col || '#dbe6f0'; }
+  function uid() { return (el('v36uid').value || '').replace(/[^0-9A-Fa-f]/g, ''); }
+  function qs(forUpload) {
+    /* NOTE: no leading slash - these strings are appended to '/probe' and '/upload'. It used to start
+       with '/?', so the buttons requested /probe/?uid=... (path "/probe/") and every click answered
+       {"error":"unknown route"} while the identify button kept working. */
+    var q = '?uid=' + encodeURIComponent(uid()) + '&sid=' + (el('v36sid').value || 1) +
+            '&kbps=' + el('v36kbps').value;
+    if (el('v36gen').value) q += '&gen=' + el('v36gen').value;
+    /* "only object #N" - one object, for isolating a refusal. Sent with the upload only (a probe has no objects). */
+    if (forUpload && el('v36obj') && el('v36obj').value) q += '&obj=' + encodeURIComponent(el('v36obj').value);
+    return q;
+  }
+  function handle(d) {
+    if (d.session) {
+      var map = { accepted: ['session OPEN (8B 00)', '#6f6'], 'no-session': ['refused: NAK 10 - no session', '#f88'],
+                  'uid-bad': ['refused: 8B 02 the UID is not this board', '#f88'],
+                  'uid-wanted': ['the node asked for the 96 bits again - the halves were lost on the lead; press 1 once more', '#fc8'],
+                  net: ['refused: SES_NET - not a 500 kbit/s programming bus', '#f88'],
+                  'stale-gen': ['refused: 8B 03 generation not newer', '#f88'],
+                  'bad-id': ['refused: 8B 05 session id 0', '#f88'],
+                  'no-node': ['no node answered at this rate', '#f88'], 'no-uid': ['UID incomplete', '#f88'],
+                  unknown: ['no verdict', '#fc8'] };
+      var m = map[d.session] || map.unknown;
+      state(m[0], m[1]);
+    }
+    if (typeof d.committed === 'number' && d.session === 'accepted') {
+      var good = (d.ok !== false) && d.committed > 0;
+      state((good ? 'session open · ' : 'session open · only ') + d.committed + ' object(s) committed' +
+            (d.ok === false ? ' — run FAILED (exit ' + d.exit + '), read the log above' : ''), good ? '#6f6' : '#f88');
+    }
+    (d.lines || []).forEach(line);
+    if (d.error) { say('ERROR: ' + d.error); state(d.error, '#f88'); }
+  }
+  /* PROGRESS LINES DRIVE A REAL BAR. The tool prints
+        PROGRESS <obj>/<total> <doneBytes>/<totalBytes> <pct> <KIND> <len>
+     once before and once after every object, so the bar moves while an object is retried as well. These lines
+     are consumed here and never dumped into the log box - the box stays readable. */
+  function bar(l) {
+    var m = String(l).match(/^PROGRESS (\d+)\/(\d+) (\d+)\/(\d+) (\d+) (\S+) (\d+)/);
+    if (!m) return;
+    var pct = parseInt(m[5], 10);
+    var f = document.getElementById('v36barfill'), t = document.getElementById('v36bartext');
+    if (f) f.style.width = pct + '%';
+    if (t) t.textContent = 'object ' + m[1] + '/' + m[2] + '  ·  ' + m[3] + ' / ' + m[4] + ' B  ·  ' + pct + ' %' +
+                           '  ·  ' + m[6] + ' ' + (m[7] === '0' ? '(working)' : m[7] + ' B');
+  }
+  function line(l) { if (/^PROGRESS /.test(l)) bar(l); else say(l); }
+  /* LIVE INDICATOR. The server used to return the tool's output only when the run had finished, so the window
+     showed "working …" with nothing behind it. The tool now writes to a file as it goes and /log tails it, so
+     this poller can show that frames are actually moving, how long, and which object is in flight. */
+  /* OBJECT CHOOSER. The pack is PK01/PK02: bytes 0..3 magic, byte 4 object count, then per object
+     1 byte kind-id, 2-or-4 bytes length (PK01/PK02), then the payload. The kind-id is NOT unique (five
+     fonts all carry id 1) - the index is byte 4 of the payload; MAP1/SET1 have none and are index 0.
+     Mirrors lcd-can-v36-upload.js:94-103 and proto.c:6-9. */
+  var KINDNAME = { 1: 'FONT', 2: 'LAYOUT', 3: 'MAP', 4: 'SET', 5: 'ARROW', 6: 'BG' };
+  function packObjects(p) {
+    var res = [];
+    if (!p || p.length < 5) return res;
+    var magic = String.fromCharCode(p[0], p[1], p[2], p[3]);
+    if (magic !== 'PK01' && magic !== 'PK02') return res;
+    var lb = (magic === 'PK02') ? 4 : 2, q = 5, n = p[4];
+    for (var i = 0; i < n && q + 1 + lb <= p.length; i++) {
+      var id = p[q];
+      var len = lb === 4
+        ? (p[q + 1] | (p[q + 2] << 8) | (p[q + 3] << 16) | (p[q + 4] << 24)) >>> 0
+        : (p[q + 1] | (p[q + 2] << 8));
+      var st = q + 1 + lb;
+      var tag = String.fromCharCode(p[st], p[st + 1], p[st + 2], p[st + 3]);
+      var idx = (id === 3 || id === 4) ? 0 : p[st + 4];
+      res.push({ n: i + 1, id: id, len: len, tag: tag, idx: idx });
+      q = st + len;
+    }
+    return res;
+  }
+  function renderObjs() {
+    var p = (typeof pack !== 'undefined') ? pack : null;
+    var objs = packObjects(p), host = el('v36objrows');
+    host.innerHTML = '';
+    el('v36objinfo').textContent = objs.length
+      ? (objs.length + ' object(s) — untick what you do NOT want, then press 2')
+      : 'no pack built yet — press the button that builds the designer pack first';
+    objs.forEach(function (o) {
+      var lab = document.createElement('label');
+      lab.style.cssText = 'white-space:nowrap;cursor:pointer';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+      cb.className = 'v36pick'; cb.value = o.n;
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(' #' + o.n + ' ' + o.tag + ' ' + (KINDNAME[o.id] || ('kind' + o.id)) +
+                                               ' idx' + o.idx + ' (' + o.len + ' B)'));
+      host.appendChild(lab);
+    });
+  }
+  function pickedObjs() {
+    var cbs = document.querySelectorAll('#v36objrows input.v36pick');
+    if (!cbs.length) return '';                    /* list not shown yet -> everything */
+    var on = [];
+    for (var i = 0; i < cbs.length; i++) if (cbs[i].checked) on.push(cbs[i].value);
+    if (!on.length) return null;                   /* nothing ticked -> refuse */
+    if (on.length === cbs.length) return '';       /* all ticked -> send everything */
+    return on.join(',');
+  }
+  el('v36list').onclick = renderObjs;
+  var poll = null, t0 = 0;
+  function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+  function finish(d) {
+    /* the final result, delivered by /log once the sender has exited */
+    stopPoll();
+    handle({ session: d.session, committed: d.committed, ok: d.ok, exit: d.exit, lines: [] });
+  }
+  function startPoll() {
+    var seen = 0;
+    t0 = Date.now();
+    poll = setInterval(function () {
+      fetch(S + '/log').then(function (r) { return r.json(); }).then(function (d) {
+        var ls = d.lines || [];
+        for (var i = seen; i < ls.length; i++) line(ls[i]);
+        if (ls.length > seen) seen = ls.length;
+        var secs = ((Date.now() - t0) / 1000).toFixed(1);
+        if (d.done) { finish(d); return; }
+        if (d.running) {
+          var last = '';
+          for (var k = ls.length - 1; k >= 0 && !last; k--) if (!/^PROGRESS /.test(ls[k])) last = ls[k];
+          state('TRANSMITTING  ' + secs + ' s · ' + ls.length + ' line(s)' +
+                (last ? ' · ' + String(last).slice(0, 70) : ''), '#fc8');
+        }
+      }).catch(function () { });
+    }, 700);
+  }
+  function call(path, body) {
+    L.textContent = ''; state('working …', '#fc8');
+    startPoll();
+    fetch(S + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: body || '' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        /* THE SERVER IS ASYNCHRONOUS NOW: /upload answers {started:true} at once and /log carries the live
+           lines and then the final result ({done:true}). Stopping the poller here is what made the window
+           look dead for the whole transfer. */
+        if (d && d.started) { state('run started — following the live log …', '#fc8'); return; }
+        stopPoll(); L.textContent = ''; handle(d);
+      })
+      .catch(function (e) {
+        stopPoll();
+        state('the V3.6 upload server is not running', '#f88');
+        say('start it with:  powershell -ExecutionPolicy Bypass -File tools\\lcd-v36-upload-server.ps1');
+        say(String(e));
+      });
+  }
+  function badUid() {
+    state('UID incomplete: ' + uid().length + '/24 hex', '#fc8');
+    if (uid().length === 20) say('the bus delivered 10 bytes; add the 4 missing hex from the console line  id: uid=…');
+    el('v36uid').focus();
+  }
+  /* AUTOMATIC UID. The window asks the node who it is (0x7E0 'I', read-only: no session, nothing written).
+     The answer carries TEN of the twelve UID bytes - uid[6..9] + floor + flags (firmware proto.h:65) - so the
+     tail of four hex is completed from the server's cache, keyed by those ten. First run: paste the full 24
+     once and it is remembered; every run after that needs no typing at all. */
+  function fillUid(d) {
+    var f = el('v36uid');
+    if (d.uid) {
+      f.value = d.uid;
+      state('node on floor ' + (d.floor || '?') + ' · UID read from the bus', '#6f6');
+      return;
+    }
+    if (d.uid10) {
+      f.value = d.uid10;
+      state('UID 10 of 12 bytes read from the bus — the last 4 hex are not on the wire', '#fc8');
+      say('the identity answer is uid[6..9] + floor + flags (10 B); the other two bytes have no CAN route.');
+      say('append the 4 missing hex from the console line  id: uid=…  once — it is then cached for this node.');
+      return;
+    }
+    state('no identity answer — the node is not listening at ' + el('v36kbps').value + ' kbit/s', '#f88');
+  }
+  function detect() {
+    say("detecting the node: identity request 0x7E0 'I' (read-only) …");
+    fetch(S + '/identify?kbps=' + el('v36kbps').value)
+      .then(function (r) { return r.json(); })
+      .then(function (d) { (d.lines || []).forEach(function (l) { say(l); }); fillUid(d); })
+      .catch(function () { state('the V3.6 upload server is not running', '#f88'); });
+  }
+  function remember() {
+    if (uid().length !== 24) return;
+    fetch(S + '/remember?uid=' + uid()).catch(function () { });
+  }
+  el('v36id').onclick = detect;
+  el('v36probe').onclick = function () {
+    if (uid().length !== 24) { badUid(); return; }
+    remember();
+    call('/probe' + qs(false), '');
+  };
+  el('v36send').onclick = function () {
+    if (uid().length !== 24) { badUid(); return; }
+    /* use the pack the designer has already built - the same `pack` variable sendVia() posts */
+    var p = (typeof pack !== 'undefined') ? pack : null;
+    if (!p || !p.length) { state('build the pack first (the button above the designer)', '#f88'); return; }
+    /* Show the object list on the first send so the tick boxes exist; afterwards use what is ticked. */
+    if (!document.querySelectorAll('#v36objrows input.v36pick').length) renderObjs();
+    var pick = pickedObjs();
+    if (pick === null) { state('nothing is ticked — tick at least one object', '#f88'); return; }
+    remember();
+    var s = '', i;
+    for (i = 0; i < p.length; i++) s += String.fromCharCode(p[i]);
+    say('sending ' + p.length + ' B over CAN at ' + el('v36kbps').value + ' kbit/s (UID session)' +
+        (pick ? ' — objects ' + pick : ' — all objects') + ' …');
+    call('/upload' + qs(true) + (pick ? ('&only=' + encodeURIComponent(pick)) : ''), btoa(s));
+  };
+
+  /* On load, answer the question that was unanswerable before: can this window actually reach the dongle?
+     Three modules each thought they owned the link, so the state was invisible. Now it is printed. */
+  /* ON LOAD, NOTHING TOUCHES THE DONGLE.
+     The bridge serves ONE client and the GUI owns it. This window used to call /identify by itself on load,
+     and the server's "/" route opened a TCP socket to 8090 to test reachability - so merely opening this page
+     took the dongle's slot away from the GUI, which then reported "its listener is taken by one client".
+     Now: "/" = is the server up, "/uid" = the UID already known (cache file, no bus), "/gui" = the GUI's own
+     link state through its API. The bus is opened only when you press a button. */
+  function showLink(g) {
+    var b = {};
+    try { b = JSON.parse(g.body); } catch (e) { }
+    var st = el('v36stat');
+    st.textContent += (b.connected ? '   ·   GUI link: connected at ' + b.ip + ' (' + b.kbps + ' kbit/s)'
+                                   : '   ·   GUI link: not connected' + (b.error ? ' (' + b.error + ')' : ''));
+    st.style.color = b.connected ? '#8fd' : '#fc8';
+  }
+  fetch(S + '/').then(function (r) { return r.json(); }).then(function (d) {
+    var st = el('v36stat');
+    st.textContent = 'upload server 8092: ok · dongle ' + d.host + ' · ' + d.kbps + ' kbit/s';
+    st.style.color = '#8fd';
+    fetch(S + '/uid').then(function (r) { return r.json(); }).then(function (u) {
+      if (u && u.uid) {
+        el('v36uid').value = u.uid;
+        state('UID known: ' + u.uid + '  (from the cache - nothing was sent to the node)', '#6f6');
+      } else {
+        state('UID not known yet - press "0 · detect the node" (that opens the dongle once)', '#fc8');
+      }
+    }).catch(function () { });
+    fetch(S + '/gui').then(function (r) { return r.json(); }).then(showLink).catch(function () { });
+  }).catch(function () {
+    var st = el('v36stat');
+    st.textContent = 'upload server 8092: NOT running - start it with:  ' +
+                     'powershell -ExecutionPolicy Bypass -File tools\\lcd-v36-upload-server.ps1';
+    st.style.color = '#f88';
+  });
+})();
+</script>
+</body></html>

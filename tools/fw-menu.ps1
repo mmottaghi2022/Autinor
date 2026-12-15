@@ -26,14 +26,19 @@
 #      -> tools\out\ican-menu.md     (same content, readable)
 #
 param(
-    [string] $Nametable = 'D:\Projects\Autinor\tools\out\ican-fw-nametable.csv',
-    [string] $Defs      = 'D:\Projects\Autinor\tools\out\ican-defs.csv',
-    [string] $Menutext  = 'D:\Projects\Autinor\tools\out\ican-fw-menutext.csv',
+    [string] $Nametable = '',
+    [string] $Defs      = '',
+    [string] $Menutext  = '',
     [string] $OutDir    = '',
     [string] $OutName   = 'ican-menu',
     [int]    $MaxCand   = 3,
     [int]    $MinScore  = 2
 )
+# Paths from this file's own location (see decode_vpc.ps1): the tree moves between machines.
+$toolsOut = Join-Path $PSScriptRoot 'out'
+if (-not $Nametable) { $Nametable = Join-Path $toolsOut 'ican-fw-nametable.csv' }
+if (-not $Defs)      { $Defs      = Join-Path $toolsOut 'ican-defs.csv' }
+if (-not $Menutext)  { $Menutext  = Join-Path $toolsOut 'ican-fw-menutext.csv' }
 
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'out' }
 foreach ($f in @($Nametable, $Defs, $Menutext)) {

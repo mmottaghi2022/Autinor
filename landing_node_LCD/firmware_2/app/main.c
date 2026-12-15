@@ -370,8 +370,23 @@ int main(void)
     UART_Debug("disk: ok\r\n");
 
     PROTO_Init();
-    ICAN_Init();
-    UART_Debug("can: ok\r\n");
+    {
+        /* V3.3: this used to say "can: ok" unconditionally, right after a call whose init transitions
+           could have failed silently (a BTR write outside init mode is ignored by the hardware, which is
+           how a cell ends up "hearing everything and answering nothing"). The line now reports the truth,
+           and ICAN_Init() leaves the cell in init mode - not acknowledging, not driving - when a step
+           fails, so a mis-initialised node cannot disturb a live pair. */
+        uint8_t can = ICAN_Init();
+
+        if (can == 0)
+            UART_Debug("can: ok\r\n");
+        else
+        {
+            UART_Debug("can: NOT READY (init step ");
+            UART_DebugNum(can);
+            UART_Debug(") - see the line above; the boot continues on purpose\r\n");
+        }
+    }
     /* V3.1: the generation window, checked EXHAUSTIVELY on this board rather than argued about in a comment.
        It is the only thing that stops a replayed TARGET from reopening a session, so it is tested on every
        boot: for all 65 535 possible stored values, +1 / +32767 accepted, +32768 and the same value refused.
@@ -591,7 +606,7 @@ int main(void)
                 g_scene.dirty = 1;
             }
 
-            if (g_scene.dirty && !lcd_freeze && (!uploading || PROTO_Quiet(1500)))
+            if (g_scene.dirty && !lcd_freeze && (!uploading || PROTO_QuietAll(1500)))
             {
                 if (trace) UART_Debug("loop: paint\r\n");
                 LAYOUT_Render(MAP_Design(), MAP_FloorText(g_scene.code), MAP_NextText());

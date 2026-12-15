@@ -1,0 +1,112 @@
+﻿t=   672  beacon
+t=  1623  beacon
+t=  2613  beacon
+t=  2987  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  3037  FRAME st=1 d=11 [00 00 00 00 00 00]
+t=  3618  beacon
+t=  4191  FRAME st=139 d=1 [00 00 00 00 00 00]
+t=  4197  TEXT  target: tag hit, uid halves wanted
+t=  4198  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  4621  beacon
+t=  5610  beacon
+t=  5722  FRAME st=139 d=1 [00 00 00 00 00 00]
+t=  5724  TEXT  target: tag hit, uid halves wanted
+t=  5838  TEXT  target: uid confirmed, waiting for the generation to persist
+t=  5839  FRAME st=139 d=0 [00 00 00 00 00 00]
+t=  5848  TEXT  target: session open (uid confirmed, generation persisted)
+t=  6280  FRAME st=0 d=0 [00 00 00 00 00 00]
+t=  7397  FRAME st=0 d=0 [00 00 00 00 00 00]
+t=  7399  FRAME st=0 d=1 [00 00 00 00 00 00]
+t=  7429  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7431  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7445  FRAME st=0 d=16 [00 00 00 00 00 00]
+t=  7509  FRAME st=0 d=32 [00 00 00 00 00 00]
+t=  7511  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7512  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7557  FRAME st=0 d=48 [00 00 00 00 00 00]
+t=  7589  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7605  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7636  FRAME st=0 d=64 [00 00 00 00 00 00]
+t=  7700  FRAME st=0 d=80 [00 00 00 00 00 00]
+t=  7702  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7704  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7796  FRAME st=0 d=96 [00 00 00 00 00 00]
+t=  7828  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7829  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7860  FRAME st=0 d=112 [00 00 00 00 00 00]
+t=  7908  FRAME st=0 d=128 [00 00 00 00 00 00]
+t=  7909  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7923  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7971  FRAME st=0 d=144 [00 00 00 00 00 00]
+t=  8019  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8021  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8067  FRAME st=0 d=160 [00 00 00 00 00 00]
+t=  8130  FRAME st=0 d=176 [00 00 00 00 00 00]
+t=  8146  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8163  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8210  FRAME st=0 d=192 [00 00 00 00 00 00]
+t=  8226  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8242  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8274  FRAME st=0 d=208 [00 00 00 00 00 00]
+t=  8322  FRAME st=0 d=224 [00 00 00 00 00 00]
+t=  8324  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8338  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8421  FRAME st=0 d=240 [00 00 00 00 00 00]
+t=  8433  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8434  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8466  FRAME st=0 d=0 [00 00 00 00 00 00]
+t=  8513  FRAME st=1 d=5 [00 00 00 00 00 00]
+t=  8515  FRAME st=1 d=7 [00 00 00 00 00 00]
+t=  8627  beacon
+t=  9615  beacon
+t= 10619  beacon
+t= 11625  beacon
+t= 12612  beacon
+t= 13518  TEXT  session expired - the CAN transfer it owned was aborted
+t= 13619  beacon
+t= 14623  beacon
+t= 15610  beacon
+t= 16617  beacon
+t= 17620  beacon
+t= 18625  beacon
+t= 19614  beacon
+t= 20619  beacon
+t= 21625  beacon
+t= 22619  beacon
+t= 23617  beacon
+t= 24622  beacon
+t= 25610  beacon
+t= 26618  beacon
+t= 27622  beacon
+t= 28624  beacon
+t= 29613  beacon
+t= 30631  beacon
+t= 31626  beacon
+t= 32611  beacon
+t= 33616  beacon
+t= 34622  beacon
+t= 35610  beacon
+t= 36633  beacon
+t= 37620  beacon
+t= 38609  beacon
+t= 39614  beacon
+t= 40618  beacon
+t= 41623  beacon
+t= 42612  beacon
+t= 43617  beacon
+t= 44623  beacon
+t= 45611  beacon
+t= 46617  beacon
+t= 47621  beacon
+t= 48609  beacon
+t= 49614  beacon
+t= 50619  beacon
+t= 51624  beacon
+t= 52614  beacon
+t= 53618  beacon
+t= 54622  beacon
+t= 55612  beacon
+t= 56617  beacon
+t= 57623  beacon
+t= 58610  beacon
+t= 59615  beacon

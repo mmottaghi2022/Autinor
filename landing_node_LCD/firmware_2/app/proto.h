@@ -113,6 +113,9 @@ uint8_t     PROTO_SelfTest(void);
 /* true when nothing has arrived for `ms` ms - the painter waits for this so a repaint never runs while the
    host is streaming an upload (LAYOUT_Render blocks, and the frames would be lost) */
 uint8_t     PROTO_Quiet(uint16_t ms);
+/* V3.3: quiet on the serial lead AND on the bus. The repaint gate uses this one: a CAN upload keeps
+   s_canLastMs fresh, so a long LAYOUT_Render can no longer start while DATA frames are still arriving. */
+uint8_t     PROTO_QuietAll(uint16_t ms);
 /* msTimer value of the last committed object (OP_END -> STORE_End ok). main.c refuses to repaint for 3 s
    after it, so a pack that is still arriving is not interrupted by a 20 s paint. */
 extern volatile uint32_t g_lastCommitMs;

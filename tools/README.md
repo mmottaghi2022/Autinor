@@ -104,6 +104,33 @@ It owns the serial ports itself (plain `TcpListener`, no Node/Python/plugins) an
 as JSON, so the page and any other tool can use the same data. `-NoDongle` skips the CAN port,
 `-HttpPort` changes the port.
 
+**`/canlab` — the LCD node's CAN bench: a map of every node on the bus** (no command line, no Node.js):
+
+| what | where |
+|---|---|
+| the page | `http://127.0.0.1:8088/canlab` — controller panel, node table, live list, `PING node` button |
+| poll | `GET /api/canlab` → `{ ok, ip, total, calls, answers, floor{code,arrows,raw,when,changes}, ids[{id,dec,dlc,count,changes,last,seen,role}], lampsUp[], lampsDown[], landing[], lines[{t,id,dlc,data,kind}] }` |
+| ping | `GET /api/canlab/ping` → `0x2A0` PING over SLCAN, waits 1.8 s for the node's `0x2A1`: `{ ok, ident, model, version, fonts, objects, map, mode, raw }` or `{ ok:false, error }` |
+
+**Who is who** (`Lab-Class`, sources: `docs\ican-can-live.md`, `docs\ican-canio-node.md` §1, `docs\lcd-node-protocol.md` §1):
+
+| id | role |
+|---|---|
+| `0x010` | controller: **CREP code + arrows** every landing display shows (`code = (d1&0x3F) \| ((d4&0x30)<<2)`) |
+| `0x01F` `0x023` | floor echo, door/step flags |
+| `0x02C` `0x02D` | landing **call lamps** UP / DOWN as a floor bitmap (the page expands the bits) |
+| `0x031`–`0x037` | panel / lamp maps, landing and car calls |
+| `0x03D` `0x0B0` `0x0E0` | handshake+node mask, idle landing beacon, controller beacon |
+| **DLC 1, `0x040`–`0x07F`** | **a landing node emitting a call** — StdId = its address, D0 = mask (bit0 up, bit1 down) |
+| `0x300`–`0x3CF` | CAN-H nodes (`id = 0x2FF + n`, 1-based) |
+| `0x170`–`0x19F` | node registration window |
+| `0x2A0` / `0x2A1` | this repo's LCD node: upload/command and its answer (IDENT) |
+
+`kind` in `lines` is `frame`, **`call`** (DLC 1) or **`answer`** (`0x2A1`); the page highlights both. It drains
+the same SLCAN socket as the CAN tab, so it never takes the dongle's single client away from it. A call is
+only transmitted when the mask *changes*, and only at all when the node's floor address is non-zero
+(`ICAN_SendButton` returns when it is 0).
+
 `-WebMode` (auto-detected from `X-Forwarded-*` / `CF-Connecting-IP` / `CF-Ray`) adapts the
 server and the page to being reached through a tunnel or the cPanel proxy: answers over 2 KB
 are gzipped (`/api/menu` leaves the PC as 16 685 bytes instead of 90 240), the page retries
@@ -278,16 +305,25 @@ no driver SDK and no npm package:
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\can\cansniff.ps1 -Selftest
 powershell -ExecutionPolicy Bypass -File tools\can\cansniff.ps1 -Port COM3 -Seconds 60 -OutName can-h-idle.log
+powershell -ExecutionPolicy Bypass -File tools\can\cansniff.ps1 -NetHost auto -Seconds 600 -OutName lift-can.log
 node tools\can\can-capture.js report tools\out\can-h-idle.log
 node tools\can\can-capture.js diff tools\out\can-h-idle.log tools\out\can-h-landing.log
+powershell -ExecutionPolicy Bypass -File tools\can\can-trace.ps1 -Minutes 5 -OutName lift-trace.log
 ```
 
 | File | Purpose |
 |---|---|
-| `can\cansniff.ps1` | live capture over an SLCAN COM port → `out\<name>.log` (candump shape, absolute timestamps, `.raw` keep the untouched adapter bytes); `-Selftest`, `-Replay <raw>` |
+| `can\cansniff.ps1` | live capture over an SLCAN COM port **or over TCP** (`-NetHost <ip>` or `-NetHost auto`, the dongle's WiFi SLCAN) → `out\<name>.log` (candump shape, absolute timestamps, `.raw` keep the untouched adapter bytes); `-Selftest`, `-Replay <raw>` |
+| `can\dongle-ip.ps1` | **finds the WiFi dongle** — no address is stored in any script: `-Ip`/`$env:ICAN_DONGLE_IP`, else the cached `out\ican-wifi.txt` re-tested, else mDNS, else a chunked TCP sweep of *this PC's* own subnets; caches the answer. Passes `-Ip` straight through when the caller knows it |
 | `can\can-capture.js` | trace → data map: per identifier rate/DLC/byte roles/payloads/change timeline, CAN-H node matrix, unclassified ids; `out\can-map.md` + `out\can-map.csv`; `diff` for before/after |
+| `can\can-trace.ps1` | follow the bus **through the running web GUI** (`/api/cantrace`), so no client has to be dropped: every payload change with wall-clock time, a heartbeat every 30 s; a raw capture is still the tool for a full candump |
 | `can\slcan-probe.ps1` | does the adapter answer, which bit rate carries traffic, and which GPIO is the transceiver on (`-PinScan`); `out\slcan-probe.log` |
 | `can\flash-dongle.ps1` | build + flash the ESP-IDF dongle firmware with `-TxPin` / `-RxPin` / `-Bitrate` |
+
+Only one client can hold the dongle's SLCAN port, so either stop the GUI first
+(`tools\stop-gui.ps1`) or use `can-trace.ps1`; `tools\out\can-step.ps1` is the one-step-at-a-time
+variant used while labelling buttons (it prints only what changed since the previous call and keeps
+a floor/calls/state picture). What the live lift actually carries is in `docs\ican-can-live.md`.
 
 Wiring: `CANH` → horizontal H, `CANL` → horizontal L, adapter `GND` → bus `GND`, 120 Ω
 terminator at both physical ends of the pair, 100 kbit/s (`S3`), 11-bit identifiers.

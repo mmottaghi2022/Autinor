@@ -11,7 +11,39 @@
 
 // ------------------------------------------------------------- constants ---
 #define APP_VERSION_MAJOR   3
-#define APP_VERSION_MINOR   2           /* V3.2 - the generation-persistence ordering the Stage-2/3 review asked for.
+#define APP_VERSION_MINOR   3           /* V3.3 - the landing-node hardening pass. On the wire it differs from
+                                         *  V3.2 in exactly ONE byte per identification path, so a bench can
+                                         *  tell the two images apart without guessing:
+                                         *    - IDENT  (0x2A1 answer to OP_PING): d3 carries only the MINOR,
+                                         *      so 02 -> 03;
+                                         *    - doctor (0x7E0 'N' answer to FIND): d2 = MAJOR, d3 = MINOR,
+                                         *      so 03 02 -> 03 03.
+                                         *  The console agrees by construction: MAP_InfoLine() and the boot
+                                         *  banner/beacon both derive the text from these two macros.
+                                         *
+                                         *  Everything else is the protocol below, unchanged:
+                                         *    - transfer authenticity: OP_DATA needs a live session on CAN,
+                                         *      OP_END/OP_APPLY/OP_ABORT a matching non-zero session id on
+                                         *      CAN, BEGIN and the ARMs cannot pre-empt another carrier's
+                                         *      transfer, and a CAN-owned transfer aborts when its session
+                                         *      expires;
+                                         *    - DATA/ACK integrity: the periodic ACK is emitted after the frame
+                                         *      is stored, and `uploaded/6` is the only authority for the
+                                         *      gate/duplicate/ACK decision (s_seqExpect is a mirror), with an
+                                         *      explicit duplicate guard and uint8 wraparound;
+                                         *    - OP_READ is a bounded state machine on the CAN carrier only,
+                                         *      refused while a transfer is open, and off/len are validated
+                                         *      against the object length instead of being clamped;
+                                         *    - the repaint quiet gate counts serial AND CAN traffic with
+                                         *      wrap-safe timestamps (PROTO_QuietAll);
+                                         *    - the receive-queue overflow policy lives in ican_ring.c so it
+                                         *      is testable, and the main loop drains the FIFO as well as
+                                         *      the interrupt.
+                                         *  The number is bumped BEFORE the image is flashed on purpose:
+                                         *  without it V3.3 answered byte-for-byte like V3.2 and an A/B
+                                         *  could not prove which image was on the wire.
+                                         *
+                                         * V3.2 - the generation-persistence ordering the Stage-2/3 review asked for.
                                          *  A session is no longer acknowledged before its generation is safely in
                                          *  the settings page:
                                          *    - the 96-bit UID confirm only marks the session PENDING and sends NO

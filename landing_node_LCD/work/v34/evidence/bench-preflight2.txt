@@ -1,0 +1,46 @@
+﻿================ device identity (VID/PID) ================
+  USB Serial Device (COM4)
+    PNPDeviceID : USB\VID_303A&PID_1001&MI_00\6&20041057&0&0000
+    Manufacturer: Microsoft
+    Service     : usbser
+  Communications Port (COM1)
+    PNPDeviceID : ACPI\PNP0501\1
+    Manufacturer: (Standard port types)
+    Service     : Serial
+  USB Serial Port (COM5)
+    PNPDeviceID : FTDIBUS\VID_0403+PID_6001+A50285BIA\0000
+    Manufacturer: FTDI
+    Service     : FTSER2K
+
+================ prior bench notes ================
+  --- D:\Projects\Autinor\tools\out\can-kbps.txt ---
+    500
+  --- D:\Projects\Autinor\tools\out\trace-state.json ---
+    {
+        "024":  "0000000000000000",
+        "033":  "0E00000000000000",
+        "010":  "01010806001F0080",
+        "02C":  "0000000000000000",
+        "021":  "0000000000000000",
+        "0B0":  "8000000000000000",
+        "0E0":  "800300FD01000000",
+        "020":  "0000000000000000",
+        "01F":  "0100",
+        "03D":  "0F000000C5500030",
+        "035":  "0000000000000000",
+        "037":  "0000000000000000",
+        "031":  "0000000000000000",
+        "023":  "00A60F",
+        "02D":  "0000000000000000",
+        "034":  "0000000000000000",
+        "036":  "0000000000000000",
+        "032":  "0700000000000000",
+        "01D":  "03"
+    }
+
+================ SLCAN identity query on COM5 (V only: no CAN frame, no bitrate change) ================
+  response to "V": (silence)
+  VERDICT: silence - either not SLCAN, wrong baud, or not a dongle
+
+================ is a debug-UART console talking on COM4? (passive listen only) ================
+  passive 1.2 s read: (silence)

@@ -1,0 +1,6 @@
+﻿=== start 2026-12-15T12:19:25.3790584+03:30
+node --check exit=0
+GET http://127.0.0.1:8088/api/can/close?hold=240 -> 200  {"ok":true,"holdFor":240,"wasOpen":false}
+node run: D:\Projects\Autinor\landing_node_LCD\tools\lcd-can-v36-upload.js D:\Projects\Autinor\landing_node_LCD\tools\out\v36-upload-pack.bin --uid 92B947543138350141323433 --sid 1 --kbps 500 --host 192.168.1.52 --port 8090 --only-index 1 --tries 1 --settle 0 --raw
+node exited=True after 10 s
+=== end 2026-12-15T12:20:08.4255719+03:30

@@ -1,35 +1,16 @@
-﻿=== build 13:53:32
+﻿=== build 16:11:05
 toolchain: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin
-defines: DIAG_TRACE=1 CAN_RATE_KBPS=500
-argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gcc.exe -mcpu=cortex-m3 -mthumb -Os -g3 -std=gnu99 -DSTM32F10X_MD -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app -ID:\Projects\Autinor\landing_node_LCD\firmware_4\shared -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\CoreSupport -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x -ffunction-sections -fdata-sections -fno-common -DDIAG_TRACE=1 -DCAN_RATE_KBPS=500
+argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gcc.exe -mcpu=cortex-m3 -mthumb -Os -g3 -std=gnu99 -DSTM32F10X_MD -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app -ID:\Projects\Autinor\landing_node_LCD\firmware_4\shared -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\CoreSupport -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x -ffunction-sections -fdata-sections -fno-common
 --- application sources ---
   ok  main
   ok  app
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c: In function 'LCD_Grab':
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:666:44: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
-    666 |             if ((x % step) == 0 && (n + 3) <= sizeof(row))
-        |                                            ^~
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c: At top level:
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:243:13: warning: 'lcd_data_slow' defined but not used [-Wunused-function]
-    243 | static void lcd_data_slow(uint8_t d)
-        |             ^~~~~~~~~~~~~
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\lcd.c:228:17: warning: 'lcd_readReg' defined but not used [-Wunused-function]
-    228 | static uint16_t lcd_readReg(uint8_t cmd)
-        |                 ^~~~~~~~~~~
   ok  lcd
   ok  nand
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c: In function 'map_load':
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c:898:56: warning: comparison of integer expressions of different signedness: 'int' and 'uint32_t' {aka 'long unsigned int'} [-Wsign-compare]
-    898 |     for (i = 0; i < cnt && i < MAP_ROWS_MAX && off + 3 <= len; i++)
-        |                                                        ^~
   ok  store
   ok  font
   ok  layout
   ok  map
   ok  proto
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\ican.c:765:70: warning: "/*" within comment [-Wcomment]
-    765 |    Returns 1 when the frame was acknowledged, 0 otherwise; *tecBefore/*tecAfter expose the counter. */
-        |                                                                       
   ok  ican
   ok  ican_ring
   ok  uart
@@ -37,9 +18,6 @@ argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i6
   ok  uio
   ok  crep
   ok  config
-  D:\Projects\Autinor\landing_node_LCD\firmware_4\app\menu.c:48:13: warning: 'txt_num' defined but not used [-Wunused-function]
-     48 | static void txt_num(uint16_t x, uint16_t y, uint8_t v, uint8_t fg)
-        |             ^~~~~~~
   ok  menu
   ok  crc32
   ok  disk
@@ -61,10 +39,10 @@ argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i6
   writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
   D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: warning: D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf has a LOAD segment with RWX permissions
   Memory region         Used Size  Region Size  %age Used
-             FLASH:       54032 B        55 KB     95.94%
-               RAM:       17912 B        20 KB     87.46%
+             FLASH:       51140 B        55 KB     90.80%
+               RAM:       17720 B        20 KB     86.52%
   size:    text	   data	    bss	    dec	    hex	filename
-  size:   53976	     56	  17864	  71896	  118d8	D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf
---- built: hex 152055 B, bin 54032 B ---
---- image v3.6: D:\Projects\Autinor\landing_node_LCD\firmware_4\out\lcdnode-full-v3.6.bin  62224 B ---
+  size:   51084	     56	  17672	  68812	  10ccc	D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf
+--- built: hex 143918 B, bin 51140 B ---
+--- image v3.6: D:\Projects\Autinor\landing_node_LCD\firmware_4\out\lcdnode-full-v3.6.bin  59332 B ---
 done

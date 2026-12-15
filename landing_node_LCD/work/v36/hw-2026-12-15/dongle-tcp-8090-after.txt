@@ -1,0 +1,4 @@
+﻿=== 2026-12-15T12:34:01.7328512+03:30
+ping: True
+tcp 8090: NO CONNECT (wait=False)
+=== done

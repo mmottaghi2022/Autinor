@@ -1,0 +1,396 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CAN doctor - LCD landing nodes</title>
+<style>
+ body{background:#12161c;color:#dfe3ea;font:13px/1.45 "Segoe UI",Arial,sans-serif;margin:14px}
+ h1{font-size:16px;margin:0 0 2px 0}
+ h2{font-size:13px;margin:16px 0 4px 0;color:#9fb0c6;font-weight:600}
+ .dim{color:#8b97a8}
+ .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+ select,input{background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px}
+ button{background:#2b3240;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:4px 10px;cursor:pointer}
+ button.ok{background:#1f4d33;border-color:#2c6a48}
+ button:hover{border-color:#5a6b82}
+ table{border-collapse:collapse;min-width:420px}
+ th{text-align:left;color:#8b97a8;font-weight:500;border-bottom:1px solid #2a3038;padding:2px 8px 2px 0}
+ td{padding:1px 8px 1px 0;border-bottom:1px solid #1b2027}
+ .ok2{color:#7fd39a}.bad{color:#e07a7a}
+ .panel{margin:6px 0 8px;padding:6px 9px;border:1px solid #263041;border-radius:4px;background:#0f141a}
+ pre{background:#0d1116;border:1px solid #2a3038;border-radius:4px;padding:6px;max-height:220px;overflow:auto;
+     font-size:11px;line-height:1.35;white-space:pre-wrap}
+ a{color:#6fa8dc}
+</style></head><body>
+
+<h1>CAN doctor <span class="dim">- shaft view</span></h1>
+<div class="dim">Two things are shown, and only these two: <b>which nodes are alive</b> (each answers the
+ <b>0x7E0</b> broadcast with its floor, version and state, on 0x7E0 itself) and <b>which call each node
+ writes on the bus</b> - <b>0x040 + floor</b>, DLC 1, data 1 = up, 2 = down, 3 = both, 0 = released.
+ "floor 1 sent UP at 13:20:41" is the whole answer a dead BTN jack needs.
+ <a href="/lcdui">back to the designer</a></div>
+
+<div class="row">
+  <span class="dim">bus</span>
+  <select id="kbps"><option value="100" selected>100 kbit/s (iCan bus)</option>
+    <option value="250">250 kbit/s</option><option value="500">500 kbit/s (dedicated)</option></select>
+  <span class="dim">window</span>
+  <input id="secs" type="number" value="10" min="2" max="120" style="width:56px"> <span class="dim">s</span>
+  <button class="ok" onclick="watchBus()">watch the bus</button>
+  <label class="dim" style="width:auto"><input id="loop" type="checkbox" checked> keep watching</label>
+</div>
+
+<!-- Asking the bus lives here, not on the CAN lab: the lab is a passive monitor now, because a page that
+     polls the bus AND sends PING/FIND races itself for the dongle's single SLCAN stream - pressing a
+     button there looked like "the node went quiet" because the poll ate the answer. -->
+<div class="row">
+  <span class="dim">ask a node</span>
+  <button onclick="pingNode()">PING node (0x2A0)</button>
+  <button onclick="findNodes()">FIND nodes (0x7E0)</button>
+  <span class="dim" id="askOut">idle - nothing asked yet</span>
+</div>
+
+<div class="panel">
+  <div class="row" style="margin:0">
+    <span class="dim">clock</span><b id="clock" style="font-size:15px">--:--:--</b>
+    <span class="dim">&nbsp;|&nbsp; iCan controller</span> <span id="ic"><span class="dim">not asked yet</span></span>
+  </div>
+  <div class="dim" id="icnote" style="margin-top:3px">
+    every timestamp on this page uses this clock (the PC's). The controller does not publish its RTC on the bus;
+    a node publishes its firmware version and its uptime, which is all a board can tell us here.
+  </div>
+</div>
+
+<div class="dim" id="now">idle - press "watch the bus", then press a call button</div>
+
+<h2>nodes alive (0x7E0 answer, one per floor)</h2>
+<table><thead><tr><th>floor</th><th>firmware</th><th>content</th><th>TEC</th><th>REC</th><th>uptime</th><th>seen at</th><th>menu</th></tr></thead>
+<tbody id="nodeRows"><tr><td colspan="8" class="dim">not asked yet</td></tr></tbody></table>
+
+<h2>calls on the bus (0x040 + floor, what the nodes write)
+  <button id="resetCalls" style="margin-left:10px;padding:1px 8px;font-size:11px">reset list</button>
+  <span class="dim" style="font-size:11px">last 20</span></h2>
+<table><thead><tr><th>time</th><th>floor</th><th>button</th><th>node</th></tr></thead>
+<tbody id="callRows"><tr><td colspan="4" class="dim">nothing yet</td></tr></tbody></table>
+
+<h2>debug log</h2>
+<pre id="log">ready</pre>
+
+<!-- Node menu popup. The 0x7E0 answer already identifies the node (floor, version, state); this
+     turns that identification into an action: write the node address with APPLY_FLOOR over CAN.
+     Close touches nothing; Submit writes and reports success ONLY when the node acked on 0x2A1. -->
+<div id="menuModal" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#0008;z-index:50">
+  <div style="max-width:430px;margin:8vh auto;background:#171c24;border:1px solid #3a4150;border-radius:6px;padding:14px">
+    <h1 style="font-size:15px;margin:0 0 4px 0">node menu <span class="dim" id="mTitle"></span></h1>
+    <div class="dim" id="mInfo" style="margin:0 0 10px 0;line-height:1.55"></div>
+    <div class="row" style="margin:0">
+      <span class="dim" style="width:52px">floor</span>
+      <input id="mFloor" type="number" min="0" max="63" style="width:72px">
+      <span class="dim">0..63 (6 bits on the wire)</span>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin:12px 0 0 0">
+      <button onclick="closeMenu()">Close</button>
+      <button class="ok" id="mSubmit" onclick="submitFloor()">Submit</button>
+    </div>
+    <div id="mResult" class="dim" style="margin-top:8px;font-size:12px;min-height:1.2em"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const hms = () => new Date().toTimeString().slice(0, 8);
+const log = t => { const p = $('log'); p.textContent = (hms() + '  ' + t + '\n' + p.textContent).slice(0, 6000); };
+const FLAG = f => { const a = []; if (f & 1) a.push('ready'); if (f & 2) a.push('pictures');
+                    if (f & 4) a.push('OOS'); if (f & 8) a.push('can!=100k'); return a.join('+') || '-'; };
+const MASK = m => (m === 3 ? 'UP+DOWN' : m === 1 ? 'UP' : m === 2 ? 'DOWN' : m === 0 ? 'released' : 'mask ' + m);
+
+// The page is opened two ways: from the server (http://127.0.0.1:8088/candoctor - a relative URL
+// then reaches the same server) and by double-clicking the file (file:// - a relative /panel/...
+// URL reaches nothing at all and every button reports "no route"). So a file:// page is pointed at
+// the server by hand, and if that port is not answering the other one is tried before giving up.
+function api(path) {
+  // A file:// page has to be told where the server is; an http(s) page asks its own origin, whatever port
+  // that is (8088 by default, 8080/8087 if the operator started the GUI there).
+  const bases = (location.protocol === 'file:')
+    ? ['http://127.0.0.1:8088', 'http://127.0.0.1:8080', 'http://127.0.0.1:8087']
+    : [''];
+  return new Promise((resolve, reject) => {
+    const tryOne = i => {
+      if (i >= bases.length) {
+        reject(new Error('nothing answered on ' + bases.map(b => b || location.origin).join(' or ') +
+                         ' - is tools\\start-gui.cmd running?'));
+        return;
+      }
+      fetch(bases[i] + path)
+        .then(r => r.json())
+        .then(resolve)
+        .catch(e => { log('no JSON from ' + (bases[i] || location.origin) + path + ': ' + e.message); tryOne(i + 1); });
+    };
+    tryOne(0);
+  });
+}
+
+function setRows(tbody, rows, cols) {
+  const tb = $(tbody);
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="' + cols + '" class="dim">nothing</td></tr>'; return; }
+  tb.innerHTML = rows.join('');
+}
+
+let runs = 0, callsAll = [], nodesNow = {}, watching = false, noNodeWarned = false;
+const stamp = (run, t) => 'r' + run + ' +' + (t / 1000).toFixed(2) + ' s';
+// Absolute time when the server sent one (HH:MM:SS from the bus trace), else the run-relative stamp.
+const when = e => (e.at ? e.at : stamp(e.run, e.t));
+
+// --- node menu popup ---------------------------------------------------------
+// Everything the popup shows comes from the node's own 0x7E0 answer, so it works on a board with an
+// empty NAND and no graphics at all - which is exactly the board that needs its floor set.
+// Submit sends APPLY_FLOOR (OP_APPLY 0x05, arg 5) over CAN and reports success only on an 0x2A1 ack.
+let menuFloor = null;
+
+function openMenu(floor) {
+  const n = nodesNow[floor];
+  if (!n) { return; }
+  menuFloor = floor;
+  $('mTitle').textContent = 'floor ' + floor;
+  $('mInfo').innerHTML =
+    'firmware <b>v' + n.ver + '</b> &nbsp; state <b>' + FLAG(n.flags) + '</b><br>' +
+    'TEC <b>' + n.tec + '</b> &nbsp; REC <b>' + n.rec + '</b> &nbsp; uptime <b>' + n.up + 's</b>' +
+    ' &nbsp; <span class="dim">seen ' + when(n) + '</span>' +
+    ((n.flags & 8) ? '<br><span class="bad">this node is not at 100 kbit/s - set the bus selector to match its build before writing</span>' : '');
+  $('mFloor').value = floor;
+  $('mResult').textContent = '';
+  $('mSubmit').disabled = false;
+  $('menuModal').style.display = 'block';
+}
+
+function closeMenu() {
+  $('menuModal').style.display = 'none';
+  menuFloor = null;
+}
+
+function submitFloor() {
+  const f = parseInt($('mFloor').value, 10);
+  if (!(f >= 0 && f <= 63)) {
+    $('mResult').innerHTML = '<span class="bad">floor must be 0..63</span>';
+    return;
+  }
+  $('mSubmit').disabled = true;
+  $('mResult').textContent = 'writing floor ' + f + ' with APPLY_FLOOR ...';
+  api('/panel/lcd/floor?floor=' + f).then(d => {
+    $('mSubmit').disabled = false;
+    if (d.ok) {
+      $('mResult').innerHTML = '<span class="ok2">floor ' + f + ' accepted - the node acknowledged on 0x2A1</span>';
+      log('APPLY_FLOOR ' + f + ' -> ACK' + (menuFloor !== null ? ' (was floor ' + menuFloor + ')' : ''));
+      if (menuFloor !== null && nodesNow[menuFloor]) {
+        nodesNow[f] = nodesNow[menuFloor];
+        if (f !== menuFloor) { delete nodesNow[menuFloor]; }
+        render();
+      }
+    } else {
+      $('mResult').innerHTML = '<span class="bad">' + (d.error || 'the node did not acknowledge') + '</span>';
+      log('APPLY_FLOOR ' + f + ' FAILED: ' + (d.error || 'no ack'));
+    }
+  }).catch(e => {
+    $('mSubmit').disabled = false;
+    $('mResult').innerHTML = '<span class="bad">' + e.message + '</span>';
+  });
+}
+
+// Esc closes the popup, like any other dialog on the machine.
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
+
+function render() {
+  const floors = Object.keys(nodesNow).map(Number).sort((a, b) => a - b);
+  setRows('nodeRows', floors.map(f => {
+    const n = nodesNow[f];
+    return '<tr><td>' + n.floor + '</td><td>v' + n.ver + '</td><td>' + FLAG(n.flags) + '</td>' +
+           '<td>' + n.tec + '</td><td>' + n.rec + '</td><td>' + n.up + 's</td>' +
+           '<td class="dim">' + when(n) + '</td>' +
+           '<td><button style="padding:1px 8px;font-size:11px" onclick="openMenu(' + n.floor + ')">menu</button></td></tr>';
+  }), 8);
+  // Only what the nodes WRITE on the bus: 0x040 + floor, DLC 1, 1 up / 2 down / 3 both / 0 released.
+  // "floor 1 sent UP at 13:20:41, node v2.41" is the whole story a dead BTN jack needs.
+  setRows('callRows', callsAll.map(c => {
+    const n = nodesNow[c.floor];
+    return '<tr><td class="dim">' + when(c) + '</td><td>' + c.floor + '</td>' +
+           '<td class="' + (c.mask ? 'ok2' : 'dim') + '">' + MASK(c.mask) + '</td>' +
+           '<td class="dim">' + (n ? 'v' + n.ver : '-') + '</td></tr>';
+  }), 4);
+}
+
+// --- clock + controller strip -------------------------------------------------
+// The board does not publish its RTC on the bus, so the honest time base is this PC clock: it is what the
+// server stamps every trace line with. Set the PC to the cabin's time and the two agree line for line.
+function tickClock() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  $('clock').textContent = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+                           ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+function pollController(force) {
+  // /api/monitor drains the same CAN socket the watch uses. On a WiFi-only bench the watch tool holds the
+  // dongle's single SLCAN client, so this poll must not run while a window is open (see watchBus).
+  if (watching && !force) return;
+  api('/api/monitor').then(d => {
+    if (!d) return;
+    const bits = [];
+    if (d.floor !== null && d.floor !== undefined) bits.push('floor code <b>' + d.floor + '</b>');
+    if (d.dir) bits.push('dir <b>' + d.dir + '</b>');
+    if (d.doorOpen) bits.push('door opening');
+    if (d.doorClose) bits.push('door closing');
+    bits.push('<span class="dim">frames ' + (d.frames || 0) + '</span>');
+    if (d.status010) bits.push('<span class="dim">0x010 ' + d.status010 + '</span>');
+    if (d.last) bits.push('<span class="dim">last ' + d.last + '</span>');
+    $('ic').innerHTML = bits.join(' &nbsp; ');
+  }).catch(() => { $('ic').innerHTML = '<span class="dim">server not answering</span>'; });
+}
+
+$('resetCalls').onclick = () => {
+  callsAll = [];
+  render();
+  log('call list cleared');
+};
+
+// --- ask the bus (V2.49: moved here from the CAN lab) -----------------------------------------
+// The lab used to carry PING and FIND next to its 700 ms poll. Both read the dongle's single SLCAN
+// stream, so whichever request came second got an empty read - on the bench that looked like "the node
+// stopped answering". Asking belongs on the page that owns the bus conversation; the lab only listens.
+function pingNode() {
+  if (watching) { log('PING skipped: a watch window is open on the bus'); return; }
+  $('askOut').textContent = 'sending PING 0x2A0 ...';
+  api('/api/canlab/ping').then(d => {
+    if (!d || !d.ok) {
+      $('askOut').textContent = 'PING failed: ' + ((d && d.error) || 'no answer');
+      log('PING 0x2A0 failed: ' + JSON.stringify(d));
+      return;
+    }
+    const t = d.ident
+      ? ('answer: IDENT model ' + d.model + ', fw ' + d.version + ', fonts ' + d.fonts + ', objects ' +
+         d.objects + ', map ' + d.map + ', rows ' + d.mode + '   [' + d.raw + ']')
+      : ('answer: status ' + d.status + ' (' + d.detail + ')   [' + d.raw + ']');
+    $('askOut').textContent = t;
+    log('PING 0x2A0 -> ' + t);
+  }).catch(e => {
+    $('askOut').textContent = 'PING failed: ' + e.message;
+    log('PING 0x2A0 failed: ' + e.message);
+  });
+}
+
+// The same 0x7E0 broadcast the watch sends, as a one-shot: request d2 bit0 = 1 (NODE ALIVE), d3 = 0
+// (every node). Each answer carries floor, firmware, flags, uptime, TEC and REC - and it is fed into the
+// table above as well, so a node that only shows up here still gets a row (and its "menu" button).
+function findNodes() {
+  $('askOut').textContent = 'broadcasting 0x7E0 "who is alive?" ...';
+  api('/api/canlab/alive').then(d => {
+    if (!d || !d.ok) {
+      $('askOut').textContent = 'FIND failed: ' + ((d && d.error) || 'no answer');
+      log('FIND 0x7E0 failed: ' + JSON.stringify(d));
+      return;
+    }
+    const n = d.nodes || [];
+    $('askOut').textContent = n.length
+      ? ('answered: ' + n.map(x => 'floor ' + x.floor + ' v' + x.ver + ' TEC ' + x.tec).join('  |  '))
+      : (d.sent + ' broadcast(s) sent, no node answered - a node with floor 0 stays silent on purpose');
+    log('FIND 0x7E0  sent ' + d.sent + '  answered ' + n.length);
+    n.forEach(x => {
+      log('  alive: floor ' + x.floor + '  fw ' + x.ver + '  ' + FLAG(x.flags) +
+          '  TEC ' + x.tec + '  REC ' + x.rec + '  up ' + x.up + 's');
+      nodesNow[x.floor] = { floor: x.floor, ver: x.ver, flags: x.flags, up: x.up,
+                            tec: x.tec, rec: x.rec, at: x.when, run: runs };
+    });
+    if (n.length) render();
+  }).catch(e => {
+    $('askOut').textContent = 'FIND failed: ' + e.message;
+    log('FIND 0x7E0 failed: ' + e.message);
+  });
+}
+
+// The bus rate is server state, not a page preference: /canlab, the controller strip and a pack upload all
+// open the dongle at it. The select used to start at 100 kbit/s whatever the node was built for, so a
+// 500 kbit/s node was invisible here while the node was answering fine (V2.48).
+function loadRate() {
+  api('/api/canrate').then(d => {
+    if (!d || !d.kbps) return;
+    const sel = $('kbps');
+    if (!Array.from(sel.options).some(o => o.value === String(d.kbps))) {
+      const o = document.createElement('option');
+      o.value = String(d.kbps);
+      o.textContent = d.kbps + ' kbit/s';
+      sel.appendChild(o);
+    }
+    sel.value = String(d.kbps);
+    log('bus rate ' + d.kbps + ' kbit/s (' + (d.slcan || '') + ')');
+  }).catch(() => { });
+}
+$('kbps').onchange = () => {
+  const k = $('kbps').value;
+  api('/api/canrate?kbps=' + k)
+    .then(d => log('bus rate set to ' + ((d && d.kbps) || k) + ' kbit/s - the node must be built for it'))
+    .catch(e => log('could not set the bus rate: ' + e.message));
+};
+loadRate();
+
+function watchBus(again) {
+  const secs = Math.max(2, Math.min(120, parseInt($('secs').value, 10) || 10));
+  const kbps = $('kbps').value;
+  if (!again) { runs = 0; callsAll = []; nodesNow = {}; noNodeWarned = false; render(); }
+  $('now').textContent = 'watching ' + secs + ' s at ' + kbps + ' kbit/s - press the call button now ...';
+  if (!again) log('watch ' + secs + ' s @ ' + kbps + 'k');
+  // Refresh the controller strip first: /api/monitor drains the same CAN socket, and on a WiFi-only bench
+  // the watch tool holds the dongle's single SLCAN client. Then open the window.
+  watching = true;
+  pollController(true);
+  setTimeout(() => runWatch(again, secs, kbps), 300);
+}
+
+function runWatch(again, secs, kbps) {
+  api('/panel/lcd/watch?secs=' + secs + '&kbps=' + kbps)
+    .then(d => {
+      watching = false;
+      if (!d || !d.ok) {
+        $('now').textContent = 'watch failed: ' + ((d && d.error) || 'no answer') + ' (loop stopped)';
+        log('FAILED ' + JSON.stringify(d));
+        return;
+      }
+      runs++;
+      // Keep the newest answer per floor (uptime and "seen at" must move on every run, not freeze at the
+      // first sighting), and keep every call so a press is never overwritten by a quiet run.
+      (d.nodes || []).forEach(n => { n.run = runs; nodesNow[n.floor] = n; });
+      (d.calls || []).forEach(c => {
+        callsAll.unshift({ run: runs, t: c.t, at: c.at, floor: c.floor, mask: c.mask });
+        log('call: floor ' + c.floor + '  ' + MASK(c.mask) + (c.at ? '  at ' + c.at : ''));
+      });
+      callsAll = callsAll.slice(0, 20);          // last 20 is plenty to see a pattern
+      render();
+      const line = 'run ' + runs + ' (via ' + (d.via || 'tool') + (d.link ? ', link ' + d.link : '') +
+                   (d.pings !== undefined ? ', pings ' + d.pings : '') + ')' +
+                   (d.finished ? ' ' + d.finished : '') + ': nodes ' +
+                   Object.keys(nodesNow).length + ', calls ' + (d.calls || []).length +
+                   ', bus ids ' + ((d.ids || []).map(x => x.id + 'x' + x.n).join(' ') || 'none');
+      $('now').textContent = line;
+      // EVERY run writes a line. It used to write only when there was a call (or on the first run), so a
+      // successful-but-quiet run silently refreshed the table while the log still showed an older "nodes 0" -
+      // which reads as "the table found the node but the other system didn't". They are the same run.
+      log(line);
+      if (d.toolError && runs === 1) log('doctor tool could not reach the bus (' + d.toolError + ') - watched through the server instead');
+      if (d.note) { log(d.note); $('now').textContent = d.note; }
+      // Say it once per streak, and tie it to this run so it can never contradict the table above:
+      if (!d.nodes.length) {
+        if (!noNodeWarned) { log('this run: no node answered 0x7E0'); noNodeWarned = true; }
+      } else { noNodeWarned = false; }
+      if ($('loop').checked && !d.note) setTimeout(() => watchBus(true), 150);
+    })
+    .catch(e => {
+      watching = false;
+      $('now').textContent = 'watch failed: ' + ((e && e.message) || 'no answer') + ' (loop stopped)';
+      log('watch: ' + ((e && e.message) || 'no answer'));
+    });
+}
+
+// The scan button is gone on purpose: the watch broadcasts 0x7E0 every 700 ms, so a node that is on the
+// bus appears in the table by itself. /panel/lcd/scan still exists for a script that wants one floor at a
+// time, but nothing on this page needs it any more.
+tickClock();
+setInterval(tickClock, 1000);
+pollController();
+setInterval(pollController, 3000);
+log('ready - press "watch the bus": 0x7E0 goes out every 700 ms, nodes answer with their floor');
+</script></body></html>

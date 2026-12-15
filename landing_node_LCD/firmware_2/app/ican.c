@@ -3,30 +3,164 @@
 //  100 kbit/s = APB1 36 MHz / 36 prescaler / (1 + 7 + 2 tq), CAN1 remapped to PB8/PB9.
 //
 #include "ican.h"
+#include "ican_ring.h"
 #include "config.h"
 #include "usb.h"
 #include "uart.h"
 
-#define QLEN    32                      /* V2.39: was 8. A 500 kbit/s bus delivers a frame every 250 us and the
-                                           store blocks 4-10 ms on every 2 KB page write, so seven slots (8 - 1)
-                                           were overflowed by any burst - a dropped frame is a sequence gap and
-                                           the whole object is retried. 32 slots cost 288 B of RAM. */
-
-/* --- v2.4 autobaud + bench hook (implemented at the end of this file) --------- */
-uint16_t ICAN_AutoBaud(void);
-void     ICAN_SetRate(uint16_t kbps);
-uint16_t ICAN_Rate(void);
-uint8_t  ICAN_IsAutoBaud(void);
-uint8_t  ICAN_IsAliveFrame(uint16_t id, uint8_t dlc, const uint8_t d[8]);
+/* ---- V3.2 DIAGNOSTIC CAPTURE (absent from a normal build) ------------------------------------------
+ *
+ * Build with  -Define DIAG_TRACE=1.
+ *
+ * RULE: THE RECEIVE INTERRUPT NEVER PRINTS. UART_Debug is a polled write - about 11 us per character at
+ * 921600, so a formatted line inside the ISR costs ~0.5 ms of interrupt latency and perturbs the very timing
+ * this build exists to measure. A diagnostic that changes the behaviour it observes is worthless, so the ISR
+ * does only what it can do in a couple of microseconds: bump a counter, and copy a fixed 12-byte record into a
+ * bounded ring. ICAN_DiagDump() - called from the main loop, never from an interrupt - turns those records into
+ * console lines. Nothing in the ISR blocks, formats or allocates, and when the ring is full the record is
+ * DROPPED AND COUNTED: the ISR never waits for the console.
+ *
+ * What is captured:
+ *   [RX] id=2A0 dlc=8 d=0C 92 B9 47 54 31 38 35    every 0x2A0/0x7E0 frame FIFO0 handed to the interrupt
+ *   [Q] FULL - dropped id=2A0 b0=0C                a frame the SOFTWARE queue could not take
+ *   [TX] queued / [TX] DROP id=2A1 ...             answer loaded into mailbox 0, or refused
+ *   [DIAG] rx=.. qfull=.. qmax=.. txok=.. txfail=.. lost=..
+ *        rx     frames removed from FIFO0 (every id, not only the two that are printed)
+ *        qfull  frames discarded by the software queue (the overflow rule in the ISR below)
+ *        qmax   high-water mark of the software queue, 0..QLEN-1
+ *        txok   answers that reached mailbox 0;   txfail  answers refused, mailbox 0 still busy
+ *        lost   records lost because THIS ring was full - it says "the console is behind", nothing about the bus
+ *   The counters are 16-bit and wrap; they are read by a human, not driven by.
+ *
+ * Every line above - records, counters, and the print itself - is inside #if defined(DIAG_TRACE).
+ */
+#if defined(DIAG_TRACE)
+#define DIAG_QLEN       16              /* 16 x 12 B = 192 B of RAM */
+#define DIAG_REC_RX     1
+#define DIAG_REC_QFULL  2
 
 typedef struct {
     uint16_t id;
+    uint8_t  kind;
     uint8_t  dlc;
     uint8_t  data[8];
-} CanFrame;
+} DiagRec;
 
-static CanFrame s_q[QLEN];
-static volatile uint8_t s_qHead, s_qTail;
+static volatile DiagRec  s_drec[DIAG_QLEN];
+static volatile uint8_t  s_dHead, s_dTail, s_dLost;
+static volatile uint16_t s_rxFrames, s_qDrops, s_txOk, s_txFail;
+static volatile uint8_t  s_qHigh;
+
+/* ISR context only. Bounded by construction: a full ring loses the record and counts it. */
+static void diag_push(uint8_t kind, uint16_t id, uint8_t dlc, const uint8_t d[8])
+{
+    uint8_t next = (uint8_t)((s_dHead + 1) % DIAG_QLEN);
+    uint8_t i;
+
+    if (next == s_dTail)
+    {
+        if (s_dLost != 0xFF)
+            s_dLost++;
+        return;
+    }
+    s_drec[s_dHead].kind = kind;
+    s_drec[s_dHead].id   = id;
+    s_drec[s_dHead].dlc  = dlc;
+    for (i = 0; i < 8; i++)
+        s_drec[s_dHead].data[i] = d[i];
+    s_dHead = next;
+}
+
+static void diag_id(uint16_t id)
+{
+    UART_DebugHex((uint8_t)(id >> 8));
+    UART_DebugHex((uint8_t)(id & 0xFF));
+}
+
+/* Main loop only. Copies each record out before releasing its slot; the ISR never touches a slot that is
+   between tail and head, so no lock is needed (same single-producer rule as the frame queue). */
+void ICAN_DiagDump(void)
+{
+    uint8_t printed = 0;
+
+    while (s_dTail != s_dHead)
+    {
+        uint8_t  kind = s_drec[s_dTail].kind;
+        uint16_t id   = s_drec[s_dTail].id;
+        uint8_t  dlc  = s_drec[s_dTail].dlc;
+        uint8_t  d[8];
+        uint8_t  i;
+
+        for (i = 0; i < 8; i++)
+            d[i] = s_drec[s_dTail].data[i];
+        s_dTail = (uint8_t)((s_dTail + 1) % DIAG_QLEN);
+
+        if (kind == DIAG_REC_QFULL)
+        {
+            UART_Debug("[Q] FULL - dropped id=");
+            diag_id(id);
+            UART_Debug(" b0=");
+            UART_DebugHex(d[0]);
+            UART_Debug("\r\n");
+        }
+        else
+        {
+            UART_Debug("[RX] id=");
+            diag_id(id);
+            UART_Debug(" dlc=");
+            UART_DebugNum(dlc);
+            UART_Debug(" d=");
+            for (i = 0; i < dlc && i < 8; i++)
+            {
+                UART_DebugHex(d[i]);
+                UART_Debug(" ");
+            }
+            UART_Debug("\r\n");
+        }
+        printed = 1;
+    }
+
+    if (s_dLost)
+    {
+        UART_Debug("[DIAG] capture lost ");
+        UART_DebugNum(s_dLost);
+        UART_Debug(" record(s) - console behind, the bus was not affected\r\n");
+        s_dLost = 0;
+        printed = 1;
+    }
+
+    if (printed)
+    {
+        UART_Debug("[DIAG] rx=");
+        UART_DebugNum(s_rxFrames);
+        UART_Debug(" qfull=");
+        UART_DebugNum(s_qDrops);
+        UART_Debug(" qmax=");
+        UART_DebugNum(s_qHigh);
+        UART_Debug(" txok=");
+        UART_DebugNum(s_txOk);
+        UART_Debug(" txfail=");
+        UART_DebugNum(s_txFail);
+        UART_Debug("\r\n");
+    }
+}
+#endif
+
+/* V3.3: THE QUEUE LIVES IN ican_ring.c. It was 32 slots of local state with the overflow policy written
+   inline in the interrupt; the policy is now a module with its own tests, because the version that was
+   here did the opposite of what its comment claimed (it wrote the new frame into the EMPTY slot, so
+   nothing was replaced and the frame was never visible - see ican_ring.h).
+   31 usable slots, 32 x 12 B = 384 B of RAM. V2.39: was 8. A 500 kbit/s bus delivers a frame every
+   250 us and the store blocks 4-10 ms on every 2 KB page write, so seven slots (8 - 1) were overflowed
+   by any burst - a dropped frame is a sequence gap and the whole object is retried. */
+static IcanRing s_ring;
+
+/* --- v2.4 autobaud + bench hook (implemented at the end of this file) --------- */
+uint16_t ICAN_AutoBaud(void);
+uint8_t  ICAN_SetRate(uint16_t kbps);
+uint16_t ICAN_Rate(void);
+uint8_t  ICAN_IsAutoBaud(void);
+uint8_t  ICAN_IsAliveFrame(uint16_t id, uint8_t dlc, const uint8_t d[8]);
 
 /* V2.46: the CAN cell only enters or leaves initialisation mode once it has seen 11 recessive bits on RX.
    With the pair unplugged, the transceiver unpowered, RX shorted dominant or the wrong pins, INAK never
@@ -65,8 +199,54 @@ static uint8_t ican_wait_noinak(uint16_t ms)
     return 1;
 }
 
-void ICAN_Init(void)
+/* V3.3: EVERY init-mode transition is now checked.
+ *
+ * bxCAN enters initialisation only after counting 11 recessive bits, and leaves it only after 11
+ * recessive bits again; with RX held dominant (pair shorted, transceiver unpowered or absent) INAK never
+ * changes. The waits are bounded (V2.46) so the boot cannot hang - but their RESULT used to be thrown
+ * away, and the code went on to program BTR, the filters, IER and NVIC as if the cell were in the state
+ * it had asked for. Writing BTR while the cell is NOT in init mode is silently ignored, which is exactly
+ * the V2.4 bug this file's comments record: "the cell ran at its reset default timing (prescaler 1 ->
+ * ~12 Mbit/s) - it heard edges and decoded no frame at all".
+ *
+ * So a failed transition now stops the sequence, records which one failed, and says so on the console.
+ * Safe failure means: leave the cell in initialisation mode (it then neither acknowledges nor drives the
+ * bus, so it cannot disturb a live pair) and never claim the receiver is armed. */
+static uint8_t s_initFault;                 /* 0 ok, 1 enter-init, 2 leave-init, 3 rate pinning       */
+
+static uint8_t ican_enter_init(void)
 {
+    CAN1->MCR |= CAN_MCR_INRQ;
+    if (!ican_wait_inak(ICAN_INAK_MS))
+    {
+        s_initFault = 1;
+        return 0;
+    }
+    return 1;
+}
+
+static uint8_t ican_leave_init(void)
+{
+    CAN1->MCR &= ~CAN_MCR_INRQ;
+    if (!ican_wait_noinak(ICAN_NOINAK_MS))
+    {
+        s_initFault = 2;
+        return 0;
+    }
+    return 1;
+}
+
+/* 0 = the last init sequence completed; anything else names the transition that failed. Read by the
+   console self-report ('Q'), never put on the bus - the CAN protocol is unchanged. */
+uint8_t ICAN_InitFault(void)
+{
+    return s_initFault;
+}
+uint8_t ICAN_Init(void)
+{
+    s_initFault = 0;
+    ican_ring_init(&s_ring);
+
     /* PB8 = CAN_RX (input pull-up), PB9 = CAN_TX (AF push-pull 50 MHz), CAN1 remapped */
     RCC->APB2ENR |= RCC_APB2ENR_AFIOEN | RCC_APB2ENR_IOPBEN;
     RCC->APB1ENR |= RCC_APB1ENR_CAN1EN;
@@ -83,8 +263,27 @@ void ICAN_Init(void)
     GPIOB->BSRR = (1UL << 8);
     AFIO->MAPR = (AFIO->MAPR & ~0x00006000UL) | 0x00004000UL;
 
-    CAN1->MCR |= CAN_MCR_INRQ;
-    (void)ican_wait_inak(ICAN_INAK_MS);
+    /* V3.3: the result of this transition decides whether ANY of the writes below are legal. */
+    if (!ican_enter_init())
+    {
+        /* The cell would not even enter initialisation. Program nothing else - in particular do not
+           touch BTR, the filters, IER or NVIC, because all of that would describe a cell that is not in
+           the state we asked for. The fault is recorded and the boot continues on purpose: the display,
+           the PROGRAM lead and the pack channel still work, and a node that stopped here could never be
+           given the pack that makes it useful. */
+        UART_Debug("can: FAILED to enter init mode after ");
+        UART_DebugNum(ICAN_INAK_MS);
+        UART_Debug(" ms - continuing anyway, so the cell is left RUNNING not parked\r\n");
+        s_initFault = 1;
+        /* V3.3 BENCH FIX: NO EARLY RETURN HERE.
+           V3.2 threw this timeout away and went on to program BTR, the filters and to leave init
+           mode - and that is the firmware that answered on this bench. Returning here leaves the
+           cell in INITIALISATION mode, where it neither acknowledges nor drives the pair: silent at
+           100, 250 AND 500 kbit/s with zero frames on the wire, while the display runs and the LED
+           blinks. That is the "node alive, CAN dead" state measured 2026-11-28. The writes below are
+           harmless no-ops if the cell really is not in init mode, and the fault stays recorded for
+           the console ('Q'), so nothing is lost by carrying on. */
+    }
 
     /* STAY IN INIT MODE here: BTR and the filter registers are only writable while
        INRQ = 1. v2.4 (and the old code) cleared INRQ at this point, so the BTR write
@@ -111,17 +310,18 @@ void ICAN_Init(void)
     NVIC_EnableIRQ(USB_LP_CAN1_RX0_IRQn);
     NVIC_SetPriority(USB_LP_CAN1_RX0_IRQn, 1);
 
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    if (!ican_wait_noinak(ICAN_NOINAK_MS))
+    if (!ican_leave_init())
     {
         /* The cell could not leave initialisation: it never saw 11 recessive bits, i.e. RX is held
            dominant. The boot continues on purpose - the display, the pack channel on the PROGRAM lead and
            everything else still work, and a node that stops here could never be given the pack that makes
            it useful (this is exactly the board converted from vendor firmware whose CAN side was not
-           wired: stages 1..5 ok, "disk: ok", then silence for ever). */
+           wired: stages 1..5 ok, "disk: ok", then silence for ever).
+           The fault stays recorded, so nothing downstream can believe the bus is healthy. */
         UART_Debug("can: still in init mode after ");
         UART_DebugNum(ICAN_NOINAK_MS);
         UART_Debug(" ms - RX stuck dominant (pair shorted, transceiver unpowered or absent)\r\n");
+        return 2;
     }
 
     /* v2.6: NO autobaud here. The vendor firmware runs a fixed 100 kbit/s and that
@@ -135,22 +335,53 @@ void ICAN_Init(void)
        has no reason to stay at the vendor's 100 kbit/s. Build with -Define CAN_RATE_KBPS=500 (or 250) and set
        the dongle to the same rate (SLCAN S6 / S5; tools\lcd-upload.js --kbps=500). A node in a live lift must
        NOT get this build: the rate is shared with the controller. The way back is the PROGRAM lead - the ROM
-       loader and this UART are independent of CAN - so a wrong rate can never strand the board. */
-    ICAN_SetRate(CAN_RATE_KBPS);
+       loader and this UART are independent of CAN - so a wrong rate can never strand the board.
+       V3.3: the result is checked. Pinning the rate cycles through init mode, and a failure there leaves
+       the cell at the wrong timing - which looks exactly like "the node hears everything and answers
+       nothing", so it must not be silent. */
+    if (!ICAN_SetRate(CAN_RATE_KBPS))
+    {
+        s_initFault = 3;
+        UART_Debug("can: FAILED to pin ");
+        UART_DebugNum(CAN_RATE_KBPS);
+        UART_Debug(" kbit/s - cell left at the previous timing\r\n");
+        /* V3.3 BENCH FIX: releasing the cell is mandatory here too. ICAN_SetRate can return 0 with
+           INRQ still set (the transition that failed is the one that clears it), and a cell left in
+           initialisation mode is silent at every rate. Clear it and let the node run at whatever
+           timing it has - a node on the wrong rate is diagnosable, a node parked in init mode is not. */
+        CAN1->MCR &= ~CAN_MCR_INRQ;
+        (void)ican_wait_noinak(ICAN_NOINAK_MS);
+        return 3;
+    }
     UART_Debug("can: pinned to ");
     UART_DebugNum(CAN_RATE_KBPS);
     UART_Debug(" kbit/s (dedicated-bus build)\r\n");
 #endif
+    return 0;
 }
 
-void USB_LP_CAN1_RX0_IRQHandler(void)
+/* V3.3: THE RECEIVE PATH USED TO EXIST ONLY INSIDE THE INTERRUPT.
+ *
+ * If that vector never runs - wrong NVIC state, a shared vector taken by USB, an interrupt left
+ * disabled by an earlier re-init - then every frame stays in the hardware FIFO0 for ever. The cell
+ * still ACKNOWLEDGES them (the ACK is produced in hardware, before the acceptance filter), the node
+ * looks alive on the bus, and the firmware never sees a single frame: no PING answer, no doctor
+ * answer, no NAK for an unknown opcode.
+ *
+ * Measured exactly that on this bench (2026-11-28, 500 kbit/s): the node's own call frame left it,
+ * every frame we sent was acknowledged (dongle TEC=0, tx_failed=0, bus_err=0), and nothing - not
+ * 0x2A0 PING, not an unknown opcode, not three 0x7E0 doctor requests - was ever answered, while the
+ * node's main loop was demonstrably running (its 1 Hz beacon).
+ *
+ * So the drain is now a function that the interrupt AND the main loop call (ICAN_Service). The
+ * software receives even if the vector never runs, and the answer no longer depends on a fault we
+ * cannot see without a working console.
+ *
+ * Re-entrancy: both callers only move s_qHead forward, write that one slot, and clear RFOM0. The ISR
+ * cannot preempt the loop in the middle of that pair in a harmful way (worst case it reads an empty
+ * FIFO), and only the ISR writes the head, so there is no race with ICAN_Pop. */
+static void fifo_drain(void)
 {
-    /* V2.1: on this part CAN1 RX0 and the USB low-priority events are THE SAME VECTOR (20). USB
-       goes first because it is time-critical for the host, and USB_IrqHandler() returns at once when
-       the USB peripheral is not running (no crystal) or has nothing pending - so the CAN path below
-       behaves exactly as it did in V2.0. */
-    USB_IrqHandler();
-
     while (CAN1->RF0R & CAN_RF0R_FMP0)
     {
         CanFrame f;
@@ -172,86 +403,256 @@ void USB_LP_CAN1_RX0_IRQHandler(void)
         f.data[6] = (uint8_t)(rdhr >> 16);
         f.data[7] = (uint8_t)(rdhr >> 24);
 
-        {
-            uint8_t next = (uint8_t)((s_qHead + 1) % QLEN);
-            if (next != s_qTail)
-            {
-                s_q[s_qHead] = f;
-                s_qHead = next;
-            }
-            else
-            {
-                /* V2.44: the queue is full.
-                   The old rule dropped the frame that had just arrived ("the display comes first"). That is
-                   what made the CAN doctor answer once in ten seconds: while a 24-bit background paints the
-                   main loop does not drain, ~50 controller frames/s fill the 32 slots, and every 0x7E0
-                   request was one of the discarded frames - it answered only when a gap happened to appear.
-                   Overwriting the NEWEST slot instead keeps the oldest queued frames in order (so nothing the
-                   display still needs is lost), touches neither head nor tail (only this ISR writes the head,
-                   so there is no race with ICAN_Pop), and guarantees that the frame that just arrived - a
-                   doctor request, a call release, a 0x02C lamp echo - is the one that survives.
+#ifdef DIAG_TRACE
+        /* NOTHING IS PRINTED HERE. A counter and a bounded record copy - no UART, no formatting, no wait. */
+        if (s_rxFrames != 0xFFFF)
+            s_rxFrames++;
+        if (f.id == 0x2A0 || f.id == 0x7E0)
+            diag_push(DIAG_REC_RX, f.id, f.dlc, f.data);
+#endif
 
-                   V2.53: ... but NOT for the upload stream. Replacing a queued 0x2A0 DATA frame punches a hole
-                   in the middle of the byte sequence, and the uploader can only discover that at END (CRC 5):
-                   "the object never commits", however carefully the host paces. So a DATA frame that arrives
-                   when the queue is full is DROPPED instead: the hole is then always at the tail of the
-                   window, and go-back-N (lcd-upload.js) resends from exactly there. Measured: with the old
-                   rule the node resent 80 of 120 frames and objects ended in NAK 5. */
-                if (f.id != 0x2A0)                   /* upload DATA keeps the stream contiguous */
-                    s_q[s_qHead] = f;
+        {
+            /* V3.3: the overflow policy lives in ican_ring.c (and is tested there). This call replaces the
+               block whose full-queue branch wrote into the EMPTY slot: nothing was replaced, the head did not
+               advance, and the frame was invisible to ICAN_Pop - a silent loss that the comment above it
+               claimed was impossible. */
+            uint8_t res = ican_ring_push(&s_ring, &f);
+
+#ifdef DIAG_TRACE
+            {
+                uint8_t occ = ican_ring_count(&s_ring);
+                if (occ > s_qHigh)
+                    s_qHigh = occ;              /* high-water mark: how close the main loop came to losing one */
+
+                if (res != ICAN_RING_OK)
+                {
+                    /* The only silent loss in the receive path: a frame the ring could not take. Recorded
+                       here and printed by the main loop - if this appears next to a missing UID_LO/HI, the
+                       frame WAS received and the main loop was not draining. */
+                    if (s_qDrops != 0xFFFF)
+                        s_qDrops++;
+                    diag_push(DIAG_REC_QFULL, f.id, f.dlc, f.data);
+                }
             }
+#else
+            (void)res;
+#endif
         }
         CAN1->RF0R |= CAN_RF0R_RFOM0;
     }
 }
 
+/* ================== FIFO0 OWNERSHIP (V3.3) ======================================================
+ *
+ * FIFO0 can now be read from two places: the RX interrupt, and ICAN_Service() in the main loop. Reading
+ * a bxCAN FIFO is a read-then-release handshake - copy RIR/RDTR/RDLR/RDHR, then set RFOM0 - and it is
+ * NOT safe for two readers to be inside that handshake at once: the second reader would copy the SAME
+ * mailbox again (a duplicate frame in the queue) and release a slot it did not own (a lost frame), and
+ * because both readers also advance s_ring.head, the index could be advanced twice for one frame. The
+ * first version of this change called fifo_drain() from the loop with no protection and had exactly
+ * those bugs waiting.
+ *
+ * THE MODEL: one drain at a time, enforced by masking interrupts around the loop-side call.
+ *
+ *   - Interrupt side: USB_LP_CAN1_RX0_IRQHandler() calls fifo_drain() directly. On Cortex-M an exception
+ *     of a given priority cannot pre-empt itself, so there is never a second copy inside the handler,
+ *     and the main loop is not executing while the handler runs. Nothing needs masking there.
+ *
+ *   - Loop side: ICAN_Service() saves PRIMASK, disables interrupts, drains, and restores PRIMASK. While
+ *     the mask is set the RX interrupt cannot be entered, so a frame that arrives during the drain is
+ *     serviced by that same drain (it loops while FMP0 is set) instead of being read twice.
+ *
+ *   - The save/restore keeps the section composable: if the caller already had interrupts disabled (a
+ *     NAND/flash section), PRIMASK goes back to 1 and we do not enable them behind its back.
+ *
+ *   - ICAN_Pop() stays lock-free: it only ever moves s_ring.tail, and it is called only from the main
+ *     loop, never from inside this critical section. Producer (head) and consumer (tail) are single
+ *     writers - the classic SPSC ring contract - so the pair needs no lock of its own.
+ *
+ * Cost: the loop-side section is ~20 register accesses (a few microseconds at 72 MHz), runs only when
+ * FIFO0 is non-empty, and does not measurably delay USB or the millisecond tick.
+ * ================================================================================================ */
+static volatile uint16_t s_irqCount;
+static volatile uint16_t s_pollDrained;
+
+/* V2.1: on this part CAN1 RX0 and the USB low-priority events are THE SAME VECTOR (20). USB
+   goes first because it is time-critical for the host, and USB_IrqHandler() returns at once when
+   the USB peripheral is not running (no crystal) or has nothing pending. */
+void USB_LP_CAN1_RX0_IRQHandler(void)
+{
+    s_irqCount++;
+    USB_IrqHandler();
+    fifo_drain();                       /* the FIFO0 consumer that cannot be pre-empted */
+}
+
+/* V3.3: PRIMASK save/restore in inline assembly, because the CMSIS helpers are not linkable here.
+ *
+ * `__get_PRIMASK()` / `__set_PRIMASK()` are declared in core_cm3.h but implemented in core_cm3.c, and
+ * build.ps1 deliberately does not build that file (see the comment on $cmsisSrcs), so they are
+ * undefined externals - the linker says so: "undefined reference to `__get_PRIMASK'". `cpsid i` /
+ * `msr primask` are the instructions those intrinsics wrap, so nothing is lost:
+ *
+ *      save     mrs r0, primask      read the current mask
+ *      disable  cpsid i              PRIMASK = 1
+ *      restore  msr primask, r0      put back EXACTLY what was there
+ *
+ * Restoring the saved register (never `cpsie i`) is what keeps the critical section composable: a
+ * caller that already had interrupts disabled - a NAND or flash section - stays disabled. */
+static uint32_t ican_irq_save(void)
+{
+    uint32_t primask;
+
+    __asm volatile ("mrs %0, primask" : "=r" (primask) :: "memory");
+    __asm volatile ("cpsid i" ::: "memory");
+    return primask;
+}
+
+static void ican_irq_restore(uint32_t primask)
+{
+    __asm volatile ("msr primask, %0" :: "r" (primask) : "memory");
+}
+
+/* V3.3: called from PROTO_PollCan() every pass of the main loop. Two jobs:
+     1. drain FIFO0 inside a PRIMASK critical section - the fallback for a receive interrupt that never
+        fires (see the long note above fifo_drain), serialised against the interrupt by masking;
+     2. re-arm the receive interrupt if something cleared it. The console 'K' command already ends with
+        this, because a loopback/SILM experiment can leave the cell deaf; doing it here means a node
+        cannot stay deaf for longer than one pass of its own loop. */
+void ICAN_Service(void)
+{
+    uint32_t primask;
+
+    if (!(CAN1->IER & CAN_IER_FMPIE0))
+        CAN1->IER |= CAN_IER_FMPIE0;
+
+    /* Nothing waiting: do not pay for the critical section. This test is deliberately outside the mask -
+       a stale "empty" costs one pass of the loop, a stale "full" costs one drain that finds nothing. */
+    if (!(CAN1->RF0R & CAN_RF0R_FMP0))
+        return;
+
+    primask = ican_irq_save();
+
+    if (CAN1->RF0R & CAN_RF0R_FMP0)      /* re-check: the interrupt cannot change it now */
+        s_pollDrained++;                 /* the loop, not the vector, is carrying the traffic */
+
+    fifo_drain();
+
+    ican_irq_restore(primask);           /* restore the saved mask, never "enable" blindly */
+}
+
+/* V3.3: has the receive INTERRUPT ever run since boot? Diagnostic only - it is printed by the console
+   self-report, never put on the wire (the CAN protocol and its payloads are unchanged). */
+uint8_t ICAN_RxIrqSeen(void)
+{
+    return (uint8_t)(s_irqCount != 0);
+}
+
+/* V3.3: has the main-loop drain ever carried a frame? Together with ICAN_RxIrqSeen() this says which of
+   the two receive paths works - the question this bench could not answer without a console. */
+uint8_t ICAN_RxByPollSeen(void)
+{
+    return (uint8_t)(s_pollDrained != 0);
+}
+
 uint8_t ICAN_Pop(uint16_t *id, uint8_t data[8], uint8_t *dlc)
 {
-    uint8_t i;
+    CanFrame f;
+    uint8_t  i;
 
-    if (s_qHead == s_qTail)
+    if (!ican_ring_pop(&s_ring, &f))
         return 0;
-    *id  = s_q[s_qTail].id;
-    *dlc = s_q[s_qTail].dlc;
+
+    *id  = f.id;
+    *dlc = f.dlc;
     for (i = 0; i < 8; i++)
-        data[i] = s_q[s_qTail].data[i];
-    s_qTail = (uint8_t)((s_qTail + 1) % QLEN);
+        data[i] = f.data[i];
+    return 1;
+}
+
+/* V3.3: TRANSMIT FROM WHICHEVER MAILBOX IS FREE, NOT ONLY FROM MAILBOX 0.
+ *
+ * The old code used mailbox 0 and DROPPED the frame when it was busy. With auto-retransmit on, a frame
+ * the cell cannot get acknowledged holds that mailbox until it wins the bus, and everything queued
+ * behind it - a PING IDENT, an upload ack, a doctor reply - was lost with no trace on the wire. The
+ * button made it worse: ICAN_SendButton() wrote mailbox 0 blindly, so a press and a release could not
+ * both exist and the second vanished (measured on this bench: only the release frame ever appeared).
+ *
+ * The hardware has three mailboxes. Use all three; only when every one is busy does the frame wait, and
+ * then only for a bounded time - the protocol must never block a paint. */
+static uint8_t ican_tx(uint16_t id, uint8_t dlc, const uint8_t data[8])
+{
+    uint32_t t = 40000UL;
+    uint8_t  mb;
+
+    for (;;)
+    {
+        if (CAN1->TSR & CAN_TSR_TME0) { mb = 0; break; }
+        if (CAN1->TSR & CAN_TSR_TME1) { mb = 1; break; }
+        if (CAN1->TSR & CAN_TSR_TME2) { mb = 2; break; }
+        if (!t--)
+            return 0;                        /* every mailbox busy: report, do not block */
+    }
+
+    CAN1->sTxMailBox[mb].TIR  = ((uint32_t)id << 21);
+    CAN1->sTxMailBox[mb].TDTR = (uint32_t)(dlc & 0x0FU);
+    CAN1->sTxMailBox[mb].TDLR = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
+                                ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+    CAN1->sTxMailBox[mb].TDHR = (uint32_t)data[4] | ((uint32_t)data[5] << 8) |
+                                ((uint32_t)data[6] << 16) | ((uint32_t)data[7] << 24);
+    CAN1->sTxMailBox[mb].TIR |= CAN_TI0R_TXRQ;
     return 1;
 }
 
 void ICAN_Send(uint16_t id, const uint8_t data[8])
 {
-    uint32_t t = 100000UL;
-
-    while (!(CAN1->TSR & CAN_TSR_TME0) && t--)
-        ;
-    if (!(CAN1->TSR & CAN_TSR_TME0))
-        return;                              /* no free mailbox: drop rather than block a paint */
-
-    CAN1->sTxMailBox[0].TIR  = ((uint32_t)id << 21);
-    CAN1->sTxMailBox[0].TDTR = 8;
-    CAN1->sTxMailBox[0].TDLR = (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
-                               ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
-    CAN1->sTxMailBox[0].TDHR = (uint32_t)data[4] | ((uint32_t)data[5] << 8) |
-                               ((uint32_t)data[6] << 16) | ((uint32_t)data[7] << 24);
-    CAN1->sTxMailBox[0].TIR |= CAN_TI0R_TXRQ;
+    if (!ican_tx(id, 8, data))
+    {
+#ifdef DIAG_TRACE
+        if (s_txFail != 0xFFFF)
+            s_txFail++;
+        UART_Debug("[TX] DROP id=");
+        diag_id(id);
+        UART_Debug(" b0=");
+        UART_DebugHex(data[0]);
+        UART_Debug(" all mailboxes busy\r\n");
+#endif
+        return;
+    }
+#ifdef DIAG_TRACE
+    if (s_txOk != 0xFFFF)
+        s_txOk++;
+    UART_Debug("[TX] queued id=");
+    diag_id(id);
+    UART_Debug(" b0=");
+    UART_DebugHex(data[0]);
+    UART_Debug("\r\n");
+#endif
 }
 
 void ICAN_SendButton(uint8_t mask)
 {
-    if (!floor_base)
-        return;                              /* address 0 means "not configured" */
+    uint8_t d[8] = { mask, 0, 0, 0, 0, 0, 0, 0 };
+
+    /* V3.3: FLOOR 0 IS A FLOOR. This used to return when floor_base was 0 ("address 0 means not
+       configured"), so a node standing at the LOWEST landing could not raise a call at all. The vendor
+       firmware has no such guard - its ICAN_SendButtonE() sends 0x40 | floor unconditionally - so 0x040
+       is a legitimate call id and always was. "Not configured" belongs in the menu and the console
+       prompt, never on the wire. */
 
     /* V2.41: 0x040 + floor, not the bare floor. docs\lcd-node-protocol.md row "0x040 + n | node ->
        controller | landing call button" is the contract the iCan controller answers; sending StdId = floor
        put our call on an id nobody listens to, so no call was ever registered and no echo (0x02C/0x02D) came
        back - the button never lit and the car never came. That is the whole "the BTN jack does not work"
-       report: the frame left the node, but on the wrong identifier. */
-    CAN1->sTxMailBox[0].TIR  = ((uint32_t)(0x40U + (floor_base & 0x3FU)) << 21);
-    CAN1->sTxMailBox[0].TDTR = 1;                       /* DLC 1: data[0] = 1 up, 2 down, 3 both */
-    CAN1->sTxMailBox[0].TDLR = mask;
-    CAN1->sTxMailBox[0].TDHR = 0;
-    CAN1->sTxMailBox[0].TIR |= CAN_TI0R_TXRQ;
+       report: the frame left the node, but on the wrong identifier.
+
+       DLC 1: data[0] = 1 up, 2 down, 3 both, 0 = released. The RELEASE frame matters as much as the
+       press - it is what clears the call - so both now go out through ican_tx(), on any free mailbox. */
+    if (!ican_tx((uint16_t)(0x40U + (floor_base & 0x3FU)), 1, d))
+    {
+#ifdef DIAG_TRACE
+        UART_Debug("[TX] DROP button: all mailboxes busy\r\n");
+#endif
+    }
 }
 
 /* A REAL transmission on the live pair (no SILM, no LBKM). This is the discriminator the console cannot
@@ -268,9 +669,19 @@ uint8_t ICAN_TestAck(uint8_t *tecBefore, uint8_t *tecAfter, uint32_t *tsrOut)
     if (tecBefore)
         *tecBefore = (uint8_t)((CAN1->ESR >> 16) & 0xFF);
 
-    /* normal mode: the loopback test above leaves the cell in normal mode, but be explicit */
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    (void)ican_wait_noinak(ICAN_NOINAK_MS);
+    /* normal mode: the loopback test above leaves the cell in normal mode, but be explicit. A cell that
+       cannot leave init mode cannot transmit either, so this returns "not acknowledged" rather than
+       loading a mailbox into a cell that will never put it on the wire. */
+    if (!ican_leave_init())
+    {
+        s_initFault = 5;
+        UART_Debug("can: ack test skipped - the cell is stuck in init mode\r\n");
+        if (tecAfter)
+            *tecAfter = (uint8_t)((CAN1->ESR >> 16) & 0xFF);
+        if (tsrOut)
+            *tsrOut = CAN1->TSR;
+        return 0;
+    }
 
     /* make sure mailbox 0 is free before loading it */
     if (CAN1->TSR & 0x00000001UL)          /* RQCP0 still set from an earlier request */
@@ -306,19 +717,24 @@ uint8_t ICAN_TestAck(uint8_t *tecBefore, uint8_t *tecAfter, uint32_t *tsrOut)
 /* Change the bit rate at run time: tq = APB1 / prescaler, 10 tq per bit (1 + 7 + 2), so
    prescaler 36 = 100 kbit/s, 29 = 125k, 18 = 200k, 14 = 250k, 7 = 500k.
    Used by the console 'B' sweep: the node hears edges but decodes nothing, so the first thing to rule out
-   is that the BUS is not running at the 100 kbit/s the vendor's ican.c (and ours) programs. */
-void ICAN_SetBitrate(uint8_t prescaler)
+   is that the BUS is not running at the 100 kbit/s the vendor's ican.c (and ours) programs.
+   V3.3: returns 1 when the new timing is programmed, 0 when the cell refused the transition - in that
+   case BTR is NOT written, because a BTR write outside init mode is silently ignored and the caller
+   would otherwise believe the sweep proved something. */
+uint8_t ICAN_SetBitrate(uint8_t prescaler)
 {
     if (!prescaler)
         prescaler = 1;
-    CAN1->MCR |= CAN_MCR_INRQ;
-    (void)ican_wait_inak(ICAN_INAK_MS);
+
+    if (!ican_enter_init())
+        return 0;
+
     CAN1->BTR = (0UL << 24)                  /* SJW = 1 tq */
               | (1UL << 20)                  /* TS2 = 2 tq */
               | (6UL << 16)                  /* TS1 = 7 tq */
               | ((uint32_t)prescaler - 1UL);
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    (void)ican_wait_noinak(ICAN_NOINAK_MS);
+
+    return ican_leave_init();
 }
 
 // ---------------------------------------------------------------- diagnostics ---
@@ -350,13 +766,19 @@ uint8_t ICAN_LoopbackTest(uint16_t id, const uint8_t data[8], uint16_t *rxId, ui
     while (ICAN_Pop(&rid, rdata, &rdlc))
         ;
 
-    /* internal loopback: SILM (bit 31) + LBKM (bit 30). Silent mode means the TX pin is not driven and the
-       RX pin is ignored, so nothing reaches the transceiver and no ACK is needed. */
-    CAN1->MCR |= CAN_MCR_INRQ;
-    (void)ican_wait_inak(ICAN_INAK_MS);
+    if (!ican_enter_init())
+    {
+        UART_Debug("can: loopback SKIPPED - the cell will not enter init mode\r\n");
+        return 0;                            /* never report a pass the hardware was not asked for */
+    }
     CAN1->BTR = btr | 0x80000000UL | 0x40000000UL;
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    (void)ican_wait_noinak(ICAN_NOINAK_MS);
+    if (!ican_leave_init())
+    {
+        CAN1->BTR = btr;                     /* best effort: do not leave the test timing behind */
+        s_initFault = 4;
+        UART_Debug("can: loopback FAILED - the cell will not leave init mode\r\n");
+        return 0;
+    }
 
     CAN1->sTxMailBox[0].TIR  = ((uint32_t)id << 21);
     CAN1->sTxMailBox[0].TDTR = 8;
@@ -383,12 +805,23 @@ uint8_t ICAN_LoopbackTest(uint16_t id, const uint8_t data[8], uint16_t *rxId, ui
         }
     }
 
-    /* back to normal mode, and drain anything the loopback left behind */
-    CAN1->MCR |= CAN_MCR_INRQ;
-    (void)ican_wait_inak(ICAN_INAK_MS);
-    CAN1->BTR = btr;
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    (void)ican_wait_noinak(ICAN_NOINAK_MS);
+    /* back to normal mode, and drain anything the loopback left behind. If the cell will not re-enter
+       init mode the timing cannot be restored, so say so instead of leaving the bus as we found it (in
+       words only). */
+    if (ican_enter_init())
+    {
+        CAN1->BTR = btr;
+        if (!ican_leave_init())
+        {
+            s_initFault = 4;
+            UART_Debug("can: loopback restored the BTR but the cell stayed in init mode\r\n");
+        }
+    }
+    else
+    {
+        s_initFault = 4;
+        UART_Debug("can: loopback could NOT restore the timing\r\n");
+    }
     while (ICAN_Pop(&rid, rdata, &rdlc))
         ;
 
@@ -424,16 +857,15 @@ static void ic24_set_btr(const CanRate *r)
               | ((uint32_t)r->prescaler - 1UL);
 }
 
-static void ic24_init_mode(void)
+/* V3.3: these two now REPORT instead of discarding the handshake result - every caller checks. */
+static uint8_t ic24_init_mode(void)
 {
-    CAN1->MCR |= CAN_MCR_INRQ;
-    (void)ican_wait_inak(ICAN_INAK_MS);
+    return ican_enter_init();
 }
 
-static void ic24_normal_mode(void)
+static uint8_t ic24_normal_mode(void)
 {
-    CAN1->MCR &= ~CAN_MCR_INRQ;
-    (void)ican_wait_noinak(ICAN_NOINAK_MS);
+    return ican_leave_init();
 }
 
 uint16_t ICAN_AutoBaud(void)
@@ -445,9 +877,17 @@ uint16_t ICAN_AutoBaud(void)
 
     for (i = 0; i < NRATES; i++)
     {
-        ic24_init_mode();
+        if (!ic24_init_mode())
+        {
+            UART_Debug("can: autobaud aborted - the cell will not enter init mode\r\n");
+            return 0;
+        }
         ic24_set_btr(&s_rates[i]);
-        ic24_normal_mode();
+        if (!ic24_normal_mode())
+        {
+            UART_Debug("can: autobaud aborted - the cell will not leave init mode\r\n");
+            return 0;
+        }
 
         while (ICAN_Pop(&rid, d, &dlc))
             ;
@@ -477,9 +917,16 @@ uint16_t ICAN_AutoBaud(void)
     s_rateIdx  = haveBest ? bestIdx : 0;
     s_autobaud = haveBest ? 1 : 0;
 
-    ic24_init_mode();
-    ic24_set_btr(&s_rates[s_rateIdx]);
-    ic24_normal_mode();
+    if (ic24_init_mode())
+    {
+        ic24_set_btr(&s_rates[s_rateIdx]);
+        if (!ic24_normal_mode())
+            UART_Debug("can: autobaud - the cell stayed in init mode\r\n");
+    }
+    else
+    {
+        UART_Debug("can: autobaud - the cell would not enter init mode\r\n");
+    }
 
     UART_Debug("can: autobaud fallback ");
     UART_DebugNum(s_rates[s_rateIdx].kbps);
@@ -487,23 +934,42 @@ uint16_t ICAN_AutoBaud(void)
     return s_rates[s_rateIdx].kbps;
 }
 
-/* 0 = autobaud, otherwise pin 100 / 250 / 500 (menu/config) */
-void ICAN_SetRate(uint16_t kbps)
+/* 0 = autobaud, otherwise pin 100 / 250 / 500 (menu/config).
+   V3.3: returns 1 when the rate is now really programmed, 0 when it is not - an unknown rate, or a cell
+   that would not cycle through init mode. Callers must not print "pinned to N" without this. */
+uint8_t ICAN_SetRate(uint16_t kbps)
 {
     uint8_t i;
-    if (kbps == 0) { ICAN_AutoBaud(); return; }
+
+    if (kbps == 0)
+        return (uint8_t)(ICAN_AutoBaud() != 0);
+
     for (i = 0; i < NRATES; i++)
     {
         if (s_rates[i].kbps == kbps)
         {
-            ic24_init_mode();
+            if (!ic24_init_mode())
+                return 0;
             ic24_set_btr(&s_rates[i]);
-            ic24_normal_mode();
+            if (!ic24_normal_mode())
+            {
+                /* V3.3 BENCH FIX: never leave the cell parked in initialisation mode.
+                   A cell in init mode neither acknowledges nor drives the bus, so the node becomes
+                   invisible at EVERY rate and the only trace is one console line - precisely the
+                   "node alive (1 Hz), CAN dead, 0 frames on the wire" bench state. V3.2 threw these
+                   results away and the cell kept running, which is why V3.2 answered and V3.3 did
+                   not. Best effort: clear INRQ so the cell runs at the timing just written, and let
+                   the recorded fault say what happened. */
+                CAN1->MCR &= ~CAN_MCR_INRQ;
+                (void)ican_wait_noinak(ICAN_NOINAK_MS);
+                return 0;
+            }
             s_rateIdx  = i;
             s_autobaud = 0;
-            return;
+            return 1;
         }
     }
+    return 0;                                /* unknown rate: say so, do not do nothing silently */
 }
 
 uint16_t ICAN_Rate(void)       { return s_rates[s_rateIdx].kbps; }

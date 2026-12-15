@@ -97,6 +97,52 @@ function GuiRelease([string]$why, [int]$holdSecs = 0) {
 }
 
 
+# ---- asynchronous run state -------------------------------------------------------------------------
+# The listener loop serves ONE request at a time. A run used to execute INSIDE the /upload request
+# (blocking while($proc.HasExited)), so every /log poll queued behind it and the window could not show
+# progress at all until the whole transfer was over. Now /upload just STARTS the sender, and a later
+# /log poll finalises it (exit code, session verdict, committed count) via Complete-Run.
+$script:RunProc   = $null
+$script:RunMeta   = $null
+$script:RunDone   = $null
+$script:RunHoldAt = [datetime]::MinValue
+
+function Complete-Run {
+    $p = $script:RunProc
+    $m = $script:RunMeta
+    if (-not $p -or -not $m) { return }
+    if (-not $p.HasExited) { return }
+    $p.Refresh()                                # ExitCode is only trustworthy after a refresh
+    $exit = [int]$p.ExitCode
+    Remove-Item -LiteralPath $m.runningFlag -ErrorAction SilentlyContinue
+    $out = @()
+    if (Test-Path -LiteralPath $m.runLog) { $out += @(Get-Content -LiteralPath $m.runLog -ErrorAction SilentlyContinue) }
+    if (Test-Path -LiteralPath $m.runErr) { $out += @(Get-Content -LiteralPath $m.runErr -ErrorAction SilentlyContinue) }
+    foreach ($ln in $out) { W ('  ' + [string]$ln) }
+    $lines = @($out | ForEach-Object { [string]$_ })
+    $text = $lines -join "`n"
+    $ses = if ($text -match '8B 00 SES_ACCEPT') { 'accepted' }
+           elseif ($text -match 'session open')  { 'accepted' }
+           elseif ($text -match 'SES_NET')       { 'net' }
+           elseif ($text -match 'SES_STALE_GEN') { 'stale-gen' }
+           elseif ($text -match 'SES_UID_BAD')   { 'uid-bad' }
+           elseif ($text -match 'SES_UID\)')     { 'uid-wanted' }
+           elseif ($text -match 'SES_BAD_ID')    { 'bad-id' }
+           elseif ($text -match 'NAK 10')        { 'no-session' }
+           elseif ($text -match 'no IDENT')      { 'no-node' }
+           else                                  { 'unknown' }
+    $committed = 0
+    $mm = [regex]::Match($text, 'RESULT: (\d+) committed, (\d+) failed')
+    if ($mm.Success) { $committed = [int]$mm.Groups[1].Value }
+    $null = GuiRelease ($m.name + ' done') 0    # hand the bus back at once
+    $script:RunDone = @{ ok = ($exit -eq 0); done = $true; running = $false; exit = $exit; session = $ses
+                         committed = $committed; uid = $m.u; kbps = $m.kbps; host = $m.ip
+                         gui = $(if ($m.released) { 'released the link' } else { 'GUI not reachable - ran alone' })
+                         lines = $lines }
+    $script:RunProc = $null
+    $script:RunMeta = $null
+}
+
 while ($listener.IsListening) {
     $ctx = $null
     try { $ctx = $listener.GetContext() } catch { break }
@@ -167,15 +213,38 @@ while ($listener.IsListening) {
         continue
     }
     if ($path -eq '/log') {
-        # LIVE view of the run that is in progress: the tool's stdout goes to v36-run.log as it is produced,
-        # so the window can show frames moving instead of one "working …" with nothing behind it.
+        # LIVE view of the run. A run is started by /upload (which returns at once now); this route tails the
+        # sender's stdout file while it runs and, once the process has exited, answers with the final result
+        # (exit code, session verdict, committed count, full lines) so the window can finish the transaction.
+        if ($script:RunProc -and $script:RunProc.HasExited) { Complete-Run }
+        if ($script:RunProc) {
+            # RENEW THE GUI HOLD while the run is going. The hold is what stops the GUI's polling routes from
+            # reopening the link and taking the dongle's single client slot back mid-upload (that is exactly
+            # what happened when an 18-object pack outlived the initial 300 s hold: every answer went to the
+            # GUI and the uploader saw "BEGIN unanswered").
+            if (((Get-Date) - $script:RunHoldAt).TotalSeconds -gt 20) {
+                $null = GuiRelease 'hold renew' 120
+                $script:RunHoldAt = Get-Date
+            }
+            $runLog = Join-Path $outD 'v36-run.log'
+            $lines = @()
+            if (Test-Path -LiteralPath $runLog) {
+                $lines = @(Get-Content -LiteralPath $runLog -Tail 200 -ErrorAction SilentlyContinue | ForEach-Object { [string]$_ })
+            }
+            Send (Json @{ ok = $true; running = $true; done = $false; lines = $lines })
+            continue
+        }
+        if ($script:RunDone) {
+            Send (Json $script:RunDone)
+            continue
+        }
         $runLog = Join-Path $outD 'v36-run.log'
         $lines = @()
         if (Test-Path -LiteralPath $runLog) {
             $lines = @(Get-Content -LiteralPath $runLog -Tail 120 -ErrorAction SilentlyContinue | ForEach-Object { [string]$_ })
         }
         $running = Test-Path -LiteralPath (Join-Path $outD 'v36-running.txt')
-        Send (Json @{ ok = $true; running = $running; lines = $lines })
+        Send (Json @{ ok = $true; running = $running; done = $false; lines = $lines })
         continue
     }
 
@@ -264,6 +333,9 @@ while ($listener.IsListening) {
         if ($path -eq '/upload' -and $req.HttpMethod -ne 'POST') {
             Send (Json @{ ok = $false; error = 'POST required' }); continue
         }
+        if ($script:RunProc -and -not $script:RunProc.HasExited) {
+            Send (Json @{ ok = $false; error = 'a run is already in progress - wait for it to finish' }); continue
+        }
 
         Set-Content -LiteralPath $log -Value ('=== ' + (Get-Date).ToString('HH:mm:ss') + '  ' + $path +
                                               '  uid=' + $u + '  ' + $kbps + 'k') -Encoding utf8
@@ -287,7 +359,14 @@ while ($listener.IsListening) {
         if ($gen) { $argv += @('--gen', $gen) }
         if ((Q 'raw' '0') -eq '1') { $argv += @('--raw') }      # every SLCAN line in and out, verbatim
         $onlyIdx = Q 'obj' ''
-        if ($onlyIdx -match '^\d+$' -and [int]$onlyIdx -gt 0) { $argv += @('--only-index', $onlyIdx, '--tries', '2') }
+        if ($onlyIdx -match '^\d+$' -and [int]$onlyIdx -gt 0) { $argv += @('--only-index', $onlyIdx, '--tries', '4') }
+        $onlyList = ((Q 'only' '') -replace '[^0-9,]', '').Trim(',')
+        if ($onlyList -match '\d') {
+            $argv += @('--only-list', $onlyList, '--tries', '4')
+            W ('chosen objects: ' + $onlyList)
+        }
+        $settle = Q 'settle' ''
+        if ($settle -match '^\d+$') { $argv += @('--settle', $settle) }   # ms after each commit (default 3500)
 
         # hand the dongle over through the GUI's own API, so nothing has to be clicked in the main page.
         # The HOLD is what makes the handover stick: without it the GUI's next poll reopens the link and the
@@ -306,36 +385,16 @@ while ($listener.IsListening) {
         Set-Content -LiteralPath $runningFlag -Value (Get-Date).ToString('HH:mm:ss') -Encoding ascii
         $proc = Start-Process -FilePath 'node' -ArgumentList $argv -NoNewWindow -PassThru `
                 -RedirectStandardOutput $runLog -RedirectStandardError $runErr
-        while (-not $proc.HasExited) { Start-Sleep -Milliseconds 150 }
-        $proc.Refresh()                      # ExitCode is only trustworthy after a refresh
-        $exit = [int]$proc.ExitCode
-        Remove-Item -LiteralPath $runningFlag -ErrorAction SilentlyContinue
-        $out = @()
-        if (Test-Path -LiteralPath $runLog) { $out += @(Get-Content -LiteralPath $runLog -ErrorAction SilentlyContinue) }
-        if (Test-Path -LiteralPath $runErr) { $out += @(Get-Content -LiteralPath $runErr -ErrorAction SilentlyContinue) }
-        foreach ($ln in $out) { W ('  ' + [string]$ln) }
-
-        $lines = @($out | ForEach-Object { [string]$_ })
-        $text = $lines -join "`n"
-        $ses = if ($text -match '8B 00 SES_ACCEPT') { 'accepted' }
-               elseif ($text -match 'session open')  { 'accepted' }   # proved open via 8B 03 when ACCEPT was lost
-               elseif ($text -match 'SES_NET')       { 'net' }
-               elseif ($text -match 'SES_STALE_GEN') { 'stale-gen' }
-               elseif ($text -match 'SES_UID_BAD')   { 'uid-bad' }
-               elseif ($text -match 'SES_UID\)')     { 'uid-wanted' }   # the node asks for the 96 bits again
-               elseif ($text -match 'SES_BAD_ID')    { 'bad-id' }
-               elseif ($text -match 'NAK 10')        { 'no-session' }
-               elseif ($text -match 'no IDENT')      { 'no-node' }
-               else                                  { 'unknown' }
-        $committed = 0
-        $m = [regex]::Match($text, 'RESULT: (\d+) committed, (\d+) failed')
-        if ($m.Success) { $committed = [int]$m.Groups[1].Value }
-
-        $null = GuiRelease ($path.TrimStart('/') + ' done') 0      # hand the bus back at once
-        Send (Json @{ ok = ($exit -eq 0); exit = $exit; session = $ses; committed = $committed
-                      uid = $u; kbps = $kbps; host = $ip
-                      gui = $(if ($released) { 'released the link' } else { 'GUI not reachable - ran alone' })
-                      lines = $lines })
+        # ASYNCHRONOUS. This route answers at once; /log follows the run and finalises it (Complete-Run).
+        # That is what makes the window's log and progress bar live: the listener loop is free to answer
+        # /log polls while the sender is running.
+        $script:RunProc = $proc
+        $script:RunMeta = @{ u = $u; kbps = $kbps; ip = $ip; name = $path.TrimStart('/'); released = $released
+                             runLog = $runLog; runErr = $runErr; runningFlag = $runningFlag }
+        $script:RunDone = $null
+        $script:RunHoldAt = Get-Date
+        W ('started pid ' + $proc.Id + ' - /log polls it')
+        Send (Json @{ ok = $true; started = $true; running = $true; done = $false; pid = $proc.Id })
         continue
     }
 

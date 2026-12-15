@@ -1,0 +1,50 @@
+﻿t=   808  beacon
+t=  1747  beacon
+t=  2752  beacon
+t=  2891  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  2906  FRAME st=1 d=11 [00 00 00 00 00 00]
+t=  3757  beacon
+t=  4044  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  4045  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  4745  beacon
+t=  5255  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  5256  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  5750  beacon
+t=  6756  beacon
+t=  7759  beacon
+t=  8748  beacon
+t=  9546  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  9547  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  9754  beacon
+t= 10758  beacon
+t= 10774  FRAME st=2 d=0 [01 06 03 00 00 00]
+t= 10774  FRAME st=2 d=0 [01 06 03 00 00 00]
+t= 11747  beacon
+t= 12752  beacon
+t= 13757  beacon
+t= 14746  beacon
+t= 15751  beacon
+t= 16756  beacon
+t= 17760  beacon
+t= 18751  beacon
+t= 19754  beacon
+t= 20758  beacon
+t= 21756  beacon
+t= 22753  beacon
+t= 23758  beacon
+t= 24745  beacon
+t= 25750  beacon
+t= 26757  beacon
+t= 27752  beacon
+t= 28748  beacon
+t= 29777  beacon
+t= 30758  beacon
+t= 31747  beacon
+t= 32752  beacon
+t= 33757  beacon
+t= 34746  beacon
+t= 35751  beacon
+t= 36756  beacon
+t= 37745  beacon
+t= 38750  beacon
+t= 39754  beacon

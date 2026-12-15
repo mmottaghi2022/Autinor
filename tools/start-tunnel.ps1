@@ -32,7 +32,7 @@ param(
     [int]    $Retries    = 10,                 # cloudflared's own edge-connect retries
     [string] $TunnelName = 'cognika-dongle',
     [string] $Hostname   = 'gui.cognika.tech',
-    [string] $Dongle     = 'COM4',
+    [string] $Dongle     = '',                 # '' = the GUI finds the dongle port itself
     [string] $BoardVia   = 'dongle',
     [int]    $HttpPort   = 8088
 )
@@ -87,8 +87,9 @@ if ($listening) {
     Note '                 Close the running GUI server (its PowerShell window) and re-run this.'
     throw "port $HttpPort already in use by an unprotected server - stop it first"
 } else {
+    $dongleArg = if ($Dongle) { ' -Dongle "' + $Dongle + '"' } else { '' }
     $argline = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $tools 'icangui-web.ps1') + `
-               '" -HttpPort ' + $HttpPort + ' -Auth "' + $Auth + '"' + $ro + ' -Dongle "' + $Dongle + '" -BoardVia ' + $BoardVia
+               '" -HttpPort ' + $HttpPort + ' -Auth "' + $Auth + '"' + $ro + $dongleArg + ' -BoardVia ' + $BoardVia
     Start-Process powershell.exe -ArgumentList $argline -WindowStyle Minimized
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2

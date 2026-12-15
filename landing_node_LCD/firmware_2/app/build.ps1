@@ -55,7 +55,7 @@ if ($Clean -and (Test-Path $objDir)) { Remove-Item -LiteralPath $objDir -Recurse
 New-Item -ItemType Directory -Path $objDir -Force | Out-Null
 
 # --- what to compile ---
-$srcs = @('main','app','lcd','nand','store','font','layout','map','proto','ican','uart','usb','uio','crep','config','menu','crc32','disk','msc','uid','ota_layout_guard')
+$srcs = @('main','app','lcd','nand','store','font','layout','map','proto','ican','ican_ring','uart','usb','uio','crep','config','menu','crc32','disk','msc','uid','ota_layout_guard')
 $cmsisSrcs = @(
     # core_cm3.c is deliberately NOT built: it implements the exclusive-access intrinsics with
     # "strexb r0,r0,[r1]", which GCC rejects outright ("registers may not be the same"). Nothing in

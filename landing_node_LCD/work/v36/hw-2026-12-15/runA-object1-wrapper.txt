@@ -1,0 +1,8 @@
+﻿=== start 2026-12-15T12:15:46.5196937+03:30
+node --check exit=0
+GET http://127.0.0.1:8088/api/can/status -> 200  {"kbps":100,"seq":0,"busyReason":"","slcanAlive":true,"slcan":"S3","ok":true,"frames":0,"busy":false,"link":"wifi","error":"","port":8090,"rxBytes":15,"connected":true,"maint":false,"ip":"192.168.1.52"}
+GET http://127.0.0.1:8088/api/can/close?hold=240 -> 200  {"ok":true,"holdFor":240,"wasOpen":true}
+node run: D:\Projects\Autinor\landing_node_LCD\tools\lcd-can-v36-upload.js D:\Projects\Autinor\landing_node_LCD\tools\out\v36-upload-pack.bin --uid 92B947543138350141323433 --sid 1 --kbps 500 --host 192.168.1.52 --port 8090 --only-index 1 --tries 1 --settle 0 --raw
+node exited=True exitcode= after 10 s
+capture exited=False
+=== end 2026-12-15T12:16:40.5231988+03:30

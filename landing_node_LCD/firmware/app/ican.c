@@ -28,6 +28,43 @@ typedef struct {
 static CanFrame s_q[QLEN];
 static volatile uint8_t s_qHead, s_qTail;
 
+/* V2.46: the CAN cell only enters or leaves initialisation mode once it has seen 11 recessive bits on RX.
+   With the pair unplugged, the transceiver unpowered, RX shorted dominant or the wrong pins, INAK never
+   changes - and every `while (... INAK ...)` below used to spin for ever. That is exactly the "boot does
+   not finish: no heartbeat, console stops, and the node cannot take a pack" seen on a board converted from
+   vendor firmware whose CAN side was not wired: stages 1..5 printed, DISK_Init printed "disk: ok", then
+   silence inside ICAN_Init() - so the node never reached its protocol loop and no pack could be loaded.
+   Bounded waits turn that into a console verdict and let the boot continue: a node with a dead CAN is still
+   reachable over the PROGRAM lead, which is the only way to load the very pack that gets it going. */
+#ifndef ICAN_INAK_MS
+#define ICAN_INAK_MS    20
+#endif
+#ifndef ICAN_NOINAK_MS
+#define ICAN_NOINAK_MS  200
+#endif
+
+static uint8_t ican_wait_inak(uint16_t ms)
+{
+    uint32_t t0 = msTimer;
+    while (!(CAN1->MSR & CAN_MSR_INAK))
+    {
+        if ((uint16_t)(msTimer - t0) > ms)
+            return 0;
+    }
+    return 1;
+}
+
+static uint8_t ican_wait_noinak(uint16_t ms)
+{
+    uint32_t t0 = msTimer;
+    while (CAN1->MSR & CAN_MSR_INAK)
+    {
+        if ((uint16_t)(msTimer - t0) > ms)
+            return 0;
+    }
+    return 1;
+}
+
 void ICAN_Init(void)
 {
     /* PB8 = CAN_RX (input pull-up), PB9 = CAN_TX (AF push-pull 50 MHz), CAN1 remapped */
@@ -47,7 +84,7 @@ void ICAN_Init(void)
     AFIO->MAPR = (AFIO->MAPR & ~0x00006000UL) | 0x00004000UL;
 
     CAN1->MCR |= CAN_MCR_INRQ;
-    while (!(CAN1->MSR & CAN_MSR_INAK)) { }
+    (void)ican_wait_inak(ICAN_INAK_MS);
 
     /* STAY IN INIT MODE here: BTR and the filter registers are only writable while
        INRQ = 1. v2.4 (and the old code) cleared INRQ at this point, so the BTR write
@@ -75,7 +112,17 @@ void ICAN_Init(void)
     NVIC_SetPriority(USB_LP_CAN1_RX0_IRQn, 1);
 
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    if (!ican_wait_noinak(ICAN_NOINAK_MS))
+    {
+        /* The cell could not leave initialisation: it never saw 11 recessive bits, i.e. RX is held
+           dominant. The boot continues on purpose - the display, the pack channel on the PROGRAM lead and
+           everything else still work, and a node that stops here could never be given the pack that makes
+           it useful (this is exactly the board converted from vendor firmware whose CAN side was not
+           wired: stages 1..5 ok, "disk: ok", then silence for ever). */
+        UART_Debug("can: still in init mode after ");
+        UART_DebugNum(ICAN_NOINAK_MS);
+        UART_Debug(" ms - RX stuck dominant (pair shorted, transceiver unpowered or absent)\r\n");
+    }
 
     /* v2.6: NO autobaud here. The vendor firmware runs a fixed 100 kbit/s and that
        is proven on this board; an autobaud probe inside init is one moving part too
@@ -127,10 +174,31 @@ void USB_LP_CAN1_RX0_IRQHandler(void)
 
         {
             uint8_t next = (uint8_t)((s_qHead + 1) % QLEN);
-            if (next != s_qTail)             /* drop when full: the display comes first */
+            if (next != s_qTail)
             {
                 s_q[s_qHead] = f;
                 s_qHead = next;
+            }
+            else
+            {
+                /* V2.44: the queue is full.
+                   The old rule dropped the frame that had just arrived ("the display comes first"). That is
+                   what made the CAN doctor answer once in ten seconds: while a 24-bit background paints the
+                   main loop does not drain, ~50 controller frames/s fill the 32 slots, and every 0x7E0
+                   request was one of the discarded frames - it answered only when a gap happened to appear.
+                   Overwriting the NEWEST slot instead keeps the oldest queued frames in order (so nothing the
+                   display still needs is lost), touches neither head nor tail (only this ISR writes the head,
+                   so there is no race with ICAN_Pop), and guarantees that the frame that just arrived - a
+                   doctor request, a call release, a 0x02C lamp echo - is the one that survives.
+
+                   V2.53: ... but NOT for the upload stream. Replacing a queued 0x2A0 DATA frame punches a hole
+                   in the middle of the byte sequence, and the uploader can only discover that at END (CRC 5):
+                   "the object never commits", however carefully the host paces. So a DATA frame that arrives
+                   when the queue is full is DROPPED instead: the hole is then always at the tail of the
+                   window, and go-back-N (lcd-upload.js) resends from exactly there. Measured: with the old
+                   rule the node resent 80 of 120 frames and objects ended in NAK 5. */
+                if (f.id != 0x2A0)                   /* upload DATA keeps the stream contiguous */
+                    s_q[s_qHead] = f;
             }
         }
         CAN1->RF0R |= CAN_RF0R_RFOM0;
@@ -202,7 +270,7 @@ uint8_t ICAN_TestAck(uint8_t *tecBefore, uint8_t *tecAfter, uint32_t *tsrOut)
 
     /* normal mode: the loopback test above leaves the cell in normal mode, but be explicit */
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    (void)ican_wait_noinak(ICAN_NOINAK_MS);
 
     /* make sure mailbox 0 is free before loading it */
     if (CAN1->TSR & 0x00000001UL)          /* RQCP0 still set from an earlier request */
@@ -244,13 +312,13 @@ void ICAN_SetBitrate(uint8_t prescaler)
     if (!prescaler)
         prescaler = 1;
     CAN1->MCR |= CAN_MCR_INRQ;
-    while (!(CAN1->MSR & CAN_MSR_INAK)) { }
+    (void)ican_wait_inak(ICAN_INAK_MS);
     CAN1->BTR = (0UL << 24)                  /* SJW = 1 tq */
               | (1UL << 20)                  /* TS2 = 2 tq */
               | (6UL << 16)                  /* TS1 = 7 tq */
               | ((uint32_t)prescaler - 1UL);
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    (void)ican_wait_noinak(ICAN_NOINAK_MS);
 }
 
 // ---------------------------------------------------------------- diagnostics ---
@@ -285,10 +353,10 @@ uint8_t ICAN_LoopbackTest(uint16_t id, const uint8_t data[8], uint16_t *rxId, ui
     /* internal loopback: SILM (bit 31) + LBKM (bit 30). Silent mode means the TX pin is not driven and the
        RX pin is ignored, so nothing reaches the transceiver and no ACK is needed. */
     CAN1->MCR |= CAN_MCR_INRQ;
-    while (!(CAN1->MSR & CAN_MSR_INAK)) { }
+    (void)ican_wait_inak(ICAN_INAK_MS);
     CAN1->BTR = btr | 0x80000000UL | 0x40000000UL;
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    (void)ican_wait_noinak(ICAN_NOINAK_MS);
 
     CAN1->sTxMailBox[0].TIR  = ((uint32_t)id << 21);
     CAN1->sTxMailBox[0].TDTR = 8;
@@ -317,10 +385,10 @@ uint8_t ICAN_LoopbackTest(uint16_t id, const uint8_t data[8], uint16_t *rxId, ui
 
     /* back to normal mode, and drain anything the loopback left behind */
     CAN1->MCR |= CAN_MCR_INRQ;
-    while (!(CAN1->MSR & CAN_MSR_INAK)) { }
+    (void)ican_wait_inak(ICAN_INAK_MS);
     CAN1->BTR = btr;
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    (void)ican_wait_noinak(ICAN_NOINAK_MS);
     while (ICAN_Pop(&rid, rdata, &rdlc))
         ;
 
@@ -359,13 +427,13 @@ static void ic24_set_btr(const CanRate *r)
 static void ic24_init_mode(void)
 {
     CAN1->MCR |= CAN_MCR_INRQ;
-    while (!(CAN1->MSR & CAN_MSR_INAK)) { }
+    (void)ican_wait_inak(ICAN_INAK_MS);
 }
 
 static void ic24_normal_mode(void)
 {
     CAN1->MCR &= ~CAN_MCR_INRQ;
-    while (CAN1->MSR & CAN_MSR_INAK) { }
+    (void)ican_wait_noinak(ICAN_NOINAK_MS);
 }
 
 uint16_t ICAN_AutoBaud(void)
@@ -441,8 +509,11 @@ void ICAN_SetRate(uint16_t kbps)
 uint16_t ICAN_Rate(void)       { return s_rates[s_rateIdx].kbps; }
 uint8_t  ICAN_IsAutoBaud(void) { return s_autobaud; }
 
-/* 0x7E0, 8 bytes, data[2] bit0 = bench "NODE ALIVE" request */
+/* 0x7E0, 8 bytes, data[2] bit0 = bench "NODE ALIVE" request.
+   V2.43: the answer travels on 0x7E0 as well and starts with d0 = 'N', so a request is "0x7E0 that is
+   not an answer". Without that test a node would treat another node's answer as a request (d2 of an
+   answer is the version major, and its bit0 can be set) and two nodes on one bench would echo forever. */
 uint8_t ICAN_IsAliveFrame(uint16_t id, uint8_t dlc, const uint8_t d[8])
 {
-    return (uint8_t)(id == 0x7E0 && dlc >= 8 && (d[2] & 0x01));
+    return (uint8_t)(id == 0x7E0 && dlc >= 8 && d[0] != 0x4E && (d[2] & 0x01));
 }

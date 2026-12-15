@@ -1,0 +1,47 @@
+﻿t=  1019  beacon
+t=  1974  beacon
+t=  2963  beacon
+t=  3484  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  3499  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  3969  beacon
+t=  4701  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  4702  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  4972  beacon
+t=  5898  FRAME st=1 d=1 [00 00 00 00 00 00]
+t=  5913  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  5961  beacon
+t=  6966  beacon
+t=  7126  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7127  FRAME st=1 d=1 [00 00 00 00 00 00]
+t=  7749  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7751  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  7971  beacon
+t=  8290  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8290  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  8977  beacon
+t=  9966  beacon
+t= 10970  beacon
+t= 11975  beacon
+t= 12999  beacon
+t= 13970  beacon
+t= 14972  beacon
+t= 15961  beacon
+t= 16969  beacon
+t= 17971  beacon
+t= 18975  beacon
+t= 19967  beacon
+t= 20969  beacon
+t= 21974  beacon
+t= 22965  beacon
+t= 23969  beacon
+t= 24973  beacon
+t= 25962  beacon
+t= 26968  beacon
+t= 27973  beacon
+t= 28975  beacon
+t= 29973  beacon
+t= 30969  beacon
+t= 31974  beacon
+t= 32963  beacon
+t= 33968  beacon
+t= 34972  beacon

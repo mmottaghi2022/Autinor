@@ -27,6 +27,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"      /* V3.3-dongle FIX: xSemaphoreCreateMutex / Take / Give (s_outLock) */
 #include "driver/twai.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -69,6 +70,24 @@ static char  *s_remOut = NULL;
 static size_t s_remLen = 0;
 static size_t s_remMax = 0;
 
+/* V3.3-dongle FIX: the USB task (slcan_task) and the TCP task (slcan_net_client) BOTH call
+   pump_rx(), and both use the output state above. Without serialisation one task can append to
+   the TCP buffer after the other has already taken its length: the record in that buffer is sent
+   a second time and the record appended behind it is thrown away when s_remLen is reset. That is
+   the "same frame twice, then the next one missing, every counter still zero" signature - nothing
+   overflows, so no counter can show it. Every producer of output takes this lock; out_ch() and
+   out_flush() assume it is held. */
+static SemaphoreHandle_t s_outLock = NULL;
+
+/* V3.3-dongle: TEMPORARY diagnostic counters, reported by the 'D' command. They are what proves
+   on the wire that one received frame produces exactly one record and one send, and they make any
+   future silent drop countable instead of invisible. Remove with 'D' once verified. */
+static uint32_t s_diagRxFrame  = 0;   /* twai_receive() successes                        */
+static uint32_t s_diagRecord   = 0;   /* emit_frame() calls = SLCAN records formatted     */
+static uint32_t s_diagUsbFlush = 0;   /* out_flush() calls that actually wrote to USB     */
+static uint32_t s_diagTcpSend  = 0;   /* TCP send() calls that actually carried bytes     */
+static uint32_t s_diagDrop     = 0;   /* characters discarded (remote buffer full)        */
+
 static const char HEXD[] = "0123456789ABCDEF";
 
 // ---------------------------------------------------------------------------
@@ -80,6 +99,7 @@ static void out_flush(void)
     if (s_outLen) {
         usb_serial_jtag_write_bytes((const uint8_t *)s_out, s_outLen, pdMS_TO_TICKS(20));
         s_outLen = 0;
+        ++s_diagUsbFlush;
     }
 }
 
@@ -87,6 +107,7 @@ static void out_ch(char c)
 {
     if (s_remOut) {                       /* a TCP client owns the replies */
         if (s_remLen + 1 < s_remMax) { s_remOut[s_remLen++] = c; s_remOut[s_remLen] = '\0'; }
+        else ++s_diagDrop;                /* the silent loss the counters now expose */
         return;
     }
     if (s_outLen >= sizeof(s_out)) out_flush();
@@ -181,6 +202,7 @@ static void emit_frame(const twai_message_t *m)
         for (uint8_t i = 0; i < dlc; ++i) out_hex8(m->data[i]);
     }
     out_ch('\r');
+    ++s_diagRecord;
 }
 
 static void pump_rx(void)
@@ -200,6 +222,7 @@ static void pump_rx(void)
     twai_message_t msg;
     for (int i = 0; i < 32; ++i) {
         if (twai_receive(&msg, 0) != ESP_OK) break;
+        ++s_diagRxFrame;
         emit_frame(&msg);
         ++s_frames;
         if (s_outLen > sizeof(s_out) - 32) out_flush();
@@ -715,6 +738,20 @@ static void handle_command(void)
             transmit_from_command(s_cmd[0]);
             break;
 
+        /* D - TEMPORARY diagnostic counters (V3.3 dongle review):
+           D<twaiFrames>,<records>,<usbFlushes>,<tcpSends>,<drops>[CR]
+           records == twaiFrames proves one record per received frame; usbFlushes/tcpSends show
+           which transport carried them; drops must stay 0. */
+        case 'D': {
+            char line[96];
+            snprintf(line, sizeof(line), "D%lu,%lu,%lu,%lu,%lu\r",
+                     (unsigned long)s_diagRxFrame, (unsigned long)s_diagRecord,
+                     (unsigned long)s_diagUsbFlush, (unsigned long)s_diagTcpSend,
+                     (unsigned long)s_diagDrop);
+            out_str(line);
+            break;
+        }
+
         default:
             out_bel();
             break;
@@ -774,12 +811,13 @@ static void slcan_task(void *arg)
     for (;;) {
         if (s_bridge) {
             pump_bridge();
-        } else {
+        } else if (xSemaphoreTake(s_outLock, portMAX_DELAY) == pdTRUE) {
             pump_commands();
             pump_rx();
             maybe_banner();
+            out_flush();
+            xSemaphoreGive(s_outLock);
         }
-        out_flush();
     }
 }
 
@@ -814,16 +852,20 @@ static void slcan_net_client(int cl)
                 char c = (char)buf[i];
                 if (c == '\r' || c == '\n') {
                     if (lineLen > 0) {
+                        size_t outLen = 0;
                         memcpy(s_cmd, line, (size_t)lineLen);
                         s_cmd[lineLen] = '\0';
                         s_cmdLen = (size_t)lineLen;
-                        s_remOut = s_netOut; s_remLen = 0;
-                        s_remMax = sizeof(s_netOut); s_netOut[0] = '\0';
-                        handle_command();
-                        size_t outLen = s_remLen;
-                        s_remOut = NULL;
-                        s_cmdLen = 0;
-                        if (outLen) send(cl, s_netOut, outLen, 0);
+                        if (xSemaphoreTake(s_outLock, portMAX_DELAY) == pdTRUE) {
+                            s_remOut = s_netOut; s_remLen = 0;
+                            s_remMax = sizeof(s_netOut); s_netOut[0] = '\0';
+                            handle_command();
+                            outLen = s_remLen;
+                            s_remOut = NULL;
+                            s_cmdLen = 0;
+                            xSemaphoreGive(s_outLock);
+                        }
+                        if (outLen) { send(cl, s_netOut, outLen, 0); ++s_diagTcpSend; }
                         lineLen = 0;
                     }
                 } else if (lineLen < (int)sizeof(line) - 1) {
@@ -833,11 +875,15 @@ static void slcan_net_client(int cl)
         }
 
         if (s_open) {                                /* stream what the bus delivered */
-            s_remOut = s_netOut; s_remLen = 0; s_remMax = sizeof(s_netOut); s_netOut[0] = '\0';
-            pump_rx();
-            size_t outLen = s_remLen;
-            s_remOut = NULL;
-            if (outLen) send(cl, s_netOut, outLen, 0);
+            size_t outLen = 0;
+            if (xSemaphoreTake(s_outLock, portMAX_DELAY) == pdTRUE) {
+                s_remOut = s_netOut; s_remLen = 0; s_remMax = sizeof(s_netOut); s_netOut[0] = '\0';
+                pump_rx();
+                outLen = s_remLen;
+                s_remOut = NULL;
+                xSemaphoreGive(s_outLock);
+            }
+            if (outLen) { send(cl, s_netOut, outLen, 0); ++s_diagTcpSend; }
         }
     }
 }
@@ -873,6 +919,15 @@ static void slcan_net_task(void *arg)
 
 void slcan_start(void)
 {
+    /* V3.3-dongle FIX: the output lock must exist before either task can produce output. If it
+       cannot be created NOTHING is started: two unsynchronised producers are worse than a silent
+       dongle, because they corrupt the byte stream without any counter showing it. */
+    s_outLock = xSemaphoreCreateMutex();
+    if (s_outLock == NULL) {
+        ESP_LOGE(TAG, "output mutex allocation failed - SLCAN tasks NOT started");
+        return;
+    }
+
     xTaskCreate(slcan_task, "slcan", DONGLE_TASK_STACK, NULL, DONGLE_TASK_PRIO, NULL);
     // WiFi transport: loads stored credentials and, if there are any, joins the network and
     // serves the same byte stream on TCP 8089 (see wifi_bridge.h)

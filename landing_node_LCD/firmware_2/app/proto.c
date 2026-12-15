@@ -29,6 +29,27 @@
 static uint8_t  s_crep;
 /* V2.52: set by OP_END, consumed by main.c when the bus is quiet (see PROTO_TakeReload) */
 static uint8_t  s_reloadPending;
+
+/* ---- V3.2 DIAGNOSTIC INSTRUMENTATION (compiled out unless -Define DIAG_TRACE=1) -------------------
+   The point of these lines is narrow: make every SILENT decision audible. The UID handlers below return
+   without printing anything in two places (wrong state / wrong session id, and an expired deadline), so on
+   a bench a lost frame and a rejected frame look identical. Everything here is inside #ifdef. */
+#if defined(DIAG_TRACE)
+static void diag_pid(uint16_t id)
+{
+    UART_DebugHex((uint8_t)(id >> 8));
+    UART_DebugHex((uint8_t)(id & 0xFF));
+}
+static void diag_pbytes(const uint8_t *d, uint8_t n)
+{
+    uint8_t i;
+    for (i = 0; i < n; i++)
+    {
+        UART_DebugHex(d[i]);
+        UART_Debug(" ");
+    }
+}
+#endif
 /* see app.h - counted by PROTO_OnFrame(), read by the 'B' bit-rate sweep */
 volatile uint16_t g_canFrames;
 /* V2.6: when the last CAN frame came off the bus, and whether one ever did. Kept as a *time*, not a
@@ -121,9 +142,21 @@ static uint8_t disc_slot(uint16_t seed, uint8_t round)
  * must never accept one. Frames from the UART/Mini-USB carriers are programming links whatever rate the
  * board was built for, so they are allowed. This predicate is used at EVERY point where a session can come
  * into existence - TARGET (skeleton) and the 96-bit confirm (activation) - so no path escapes it. */
+/* V3.3: EXACTLY 500 kbit/s for a CAN-originated session.
+ *
+ * V3.2 rejected only 100 kbit/s ("not the field bus"), which let 125, 200, 250 - and any rate a future
+ * board might be built for - open a session. The programming link is defined as the dedicated 500 kbit/s
+ * link, so this is a positive test, not a blacklist: anything that is not 500 is refused. A 250 kbit/s
+ * bench build is therefore a valid CAN node but NOT a programming link, which is the intended reading of
+ * "the programming network must require exactly 500 kbit/s".
+ *
+ * The UART and Mini-USB carriers are programming links at whatever rate the board runs at; they are not
+ * affected, which is also what keeps a mis-built node recoverable over the PROGRAM lead. */
+#define CAN_PROG_KBPS 500u
+
 static uint8_t session_net_ok(void)
 {
-    return (uint8_t)(!s_srcCan || ICAN_Rate() != 100);
+    return (uint8_t)(!s_srcCan || ICAN_Rate() == CAN_PROG_KBPS);
 }
 
 static uint8_t session_alive(void)
@@ -150,7 +183,57 @@ static void session_drop(void)
     s_ses.uidHave = 0;
 }
 
-static uint8_t  s_dataCount;
+/* V3.3 AUDIT: THE TRANSPORT THAT OPENS AN UPLOAD OWNS IT UNTIL END OR ABORT.
+ *
+ * s_xferCan alone was not an ownership record - it was a note used by the expiry cleanup. The first
+ * Phase 1 implementation therefore passed the session checks and still let the OTHER carrier act on the
+ * open transfer:
+ *
+ *   CAN BEGIN -> UART DATA            accepted (UART DATA had no check at all)
+ *   CAN BEGIN -> UART END (sid 0)     committed, because the serial path tolerates sid 0
+ *   CAN BEGIN -> UART ABORT           aborted somebody else's transfer
+ *   UART BEGIN -> CAN DATA/END/ARM    accepted as soon as an independent CAN session existed, so a
+ *                                     CAN host could inherit a transfer it never opened
+ *
+ * So ownership is now explicit: s_xferOn says a transfer exists, s_xferCan says which carrier opened it,
+ * and DATA/END/ABORT/ARM refuse any frame whose carrier is not the owner. BEGIN/BEGIN2 set it,
+ * successful END / ABORT / session expiry / a pre-empting TARGET clear it. Authorisation (the session)
+ * and ownership (the carrier) are separate questions and are now answered separately. */
+static uint8_t s_xferOn;                /* 1 = a transfer is open (pending or STORE open)   */
+static uint8_t s_xferCan;               /* which carrier opened it: 1 CAN, 0 UART/Mini-USB  */
+static uint8_t s_dataCount;             /* accepted frames since the last periodic ACK      */
+
+/* True when the carrier of the frame being handled may act on the open transfer. */
+static uint8_t xfer_owner_ok(void)
+{
+    return (uint8_t)(!s_xferOn || (s_srcCan == s_xferCan));
+}
+
+/* Drop an expired session AND the transfer it owned. Called from the main loop.
+ *
+ * session_alive() stays a pure predicate (it is asked from inside frame handlers, where a side effect
+ * would be both surprising and re-entrant); the transition and its cleanup live here, in the one place
+ * that runs on every pass of the loop. */
+static void session_tick(void)
+{
+    if (s_ses.state != SES_OPEN)
+        return;
+    if ((int16_t)(msTimer - s_ses.deadline) <= 0)
+        return;                                   /* still alive */
+
+    if (s_xferOn && s_xferCan)
+    {
+        STORE_Abort();                            /* no unauthenticated continuation or commit */
+        s_pendOn = 0;
+        UART_Debug("session expired - the CAN transfer it owned was aborted\r\n");
+    }
+    s_xferOn   = 0;
+    s_xferCan  = 0;
+    s_dataCount = 0;                              /* the progress counter dies with the transfer */
+    session_drop();
+}
+
+/* s_dataCount is declared with the transfer-ownership state above (session_tick resets it). */
 
 /* msTimer of the last commit; see proto.h. Zero at boot, i.e. old enough for the first paint. */
 volatile uint32_t g_lastCommitMs;
@@ -167,6 +250,15 @@ static void send_frame(uint8_t status, uint8_t detail, const uint8_t *payload)
     for (i = 0; i < 6; i++)
         f[2 + i] = payload ? payload[i] : 0;
 
+    /* V3.3: ON THE BUS FIRST. The doctor's 0x7E0 answer calls ICAN_Send() directly and always got
+       out; every 0x2A0 answer (PING/IDENT/ACK/NAK/READ) goes through here, and it used to put the
+       console write and a 50 ms USB_WriteAll() IN FRONT of the CAN send. On a board whose console TX
+       stalls - noisy lead, TX pin held, USB not enumerated - the frame never reached the bus while
+       0x7E0 was answered normally: "the node answers the doctor but not the PING". Same doctrine as
+       the V2.50 fix ("answer before any console work"), applied to the whole reply path instead of
+       just the PING handler. */
+    ICAN_Send(ID_DOWN, f);                   /* the bus answer cannot wait for a console */
+
     UART_SendByte(UART_FRAME_SYNC);          /* 0xA5 + the 8-byte frame */
     UART_Send(f, 8);
 
@@ -176,13 +268,72 @@ static void send_frame(uint8_t status, uint8_t detail, const uint8_t *payload)
     for (i = 0; i < 8; i++)
         wire[1 + i] = f[i];
     USB_WriteAll(wire, 9, 50);
-
-    ICAN_Send(ID_DOWN, f);                   /* and on the bus, for a CAN host */
 }
 
 static void ack(uint8_t status, uint8_t detail)
 {
     send_frame(status, detail, 0);
+}
+
+/* ---- V3.3: OP_READ as a bounded state machine -------------------------------------------------
+ *
+ * READ_CHUNKS reply frames per pass of the main loop. Six frames = 36 bytes of object data, which is a
+ * few hundred microseconds of NAND on this board - small enough that the CAN receive queue (31 slots)
+ * cannot overflow behind it, and small enough that the IWDG, fed once per pass by main.c, is never in
+ * danger. The alternative (a bigger budget, or feeding the watchdog inside the loop) would hide an
+ * unbounded operation instead of bounding it.
+ *
+ * The reply SEQUENCE is exactly what it was: status-3 frames, then ack(0,0). A read that fails now
+ * answers ack(1,6) - it used to break out of its loop and then answer ack(0,0), i.e. report success for
+ * an operation that never completed. Nothing about the frame layout changes. */
+#define READ_CHUNKS 6u
+
+static uint8_t  s_rdOn;
+static uint8_t  s_rdKind, s_rdIdx;
+static uint32_t s_rdOff, s_rdLeft;
+
+static void read_tick(void)
+{
+    uint8_t buf[6];
+    uint8_t sent = 0;
+
+    if (!s_rdOn)
+        return;
+
+    while (s_rdLeft && sent < READ_CHUNKS)
+    {
+        uint16_t n = 6;
+
+        if (s_rdLeft < 6u)
+            n = (uint16_t)s_rdLeft;      /* zero-pad the final reply frame */
+
+        memset(buf, 0, sizeof(buf));
+        if (STORE_ObjRead(s_rdKind, s_rdIdx, s_rdOff, buf, n) != 0)
+        {
+            s_rdOn = 0;
+            ack(1, 6);                   /* 6 = NAND error, the code the store already uses */
+            return;
+        }
+
+        send_frame(3, 0, buf);           /* status 3 = DATA reply */
+        sent++;
+
+        if (s_rdLeft > 6u)
+        {
+            s_rdOff  += 6u;
+            s_rdLeft -= 6u;
+        }
+        else
+        {
+            s_rdLeft = 0;
+        }
+    }
+
+    if (!s_rdLeft)
+    {
+        s_rdOn = 0;
+        ack(0, 0);                       /* sent only when the read really finished */
+    }
 }
 
 // ------------------------------------------------------------------ apply ---
@@ -275,9 +426,22 @@ static void handle_frame(const uint8_t *f)
         if (!session_alive())
         {
             ack(1, NAK_NO_SESSION);
+#ifdef DIAG_TRACE
+            UART_Debug("[BEGIN] REJECTED_STATE (no live session)\r\n");
+#endif
+            return;
+        }
+        /* V3.3 AUDIT: a BEGIN may replace a transfer only on its OWN carrier. From the other carrier it
+           would silently abort work in progress (OP_BEGIN calls STORE_Abort a few lines below). The only
+           documented cross-carrier pre-emption is a TARGET with a newer generation - see that note. */
+        if (s_xferOn && !xfer_owner_ok())
+        {
+            ack(1, 7);
             return;
         }
         session_touch();
+        s_xferCan   = s_srcCan;             /* V3.3: this carrier now OWNS the upload */
+        s_xferOn    = 1;
         s_pendOn    = 1;
         s_pendKind  = f[1];
         s_pendLen   = (uint32_t)f[2] | ((uint32_t)f[3] << 8);
@@ -295,6 +459,34 @@ static void handle_frame(const uint8_t *f)
         uint8_t seq = f[1];
         uint8_t payload[6];
         uint8_t rc;
+
+        /* V3.3: A CAN-ORIGINATED DATA FRAME NEEDS A LIVE SESSION.
+         *
+         * DATA used to be checked only against "a STORE object is open", which meant an expired session
+         * left the transfer continuing and committable: the stream could be finished by anyone who had
+         * seen the sequence numbers. BEGIN/BEGIN2 already required session_alive(); DATA did not, so the
+         * one opcode that writes NAND was the one that could run unauthenticated over the bus.
+         *
+         * The UART/Mini-USB carriers keep the old behaviour: a serial host that has no session concept
+         * (V2.56) must still be able to upload, and it is a physical programming link.
+         *
+         * SES_PENDING does not count: session_alive() is false until the generation is persisted, so a
+         * half-confirmed session cannot stream data either. */
+        if (s_srcCan && !session_alive())
+        {
+            ack(1, NAK_NO_SESSION);
+            return;
+        }
+
+        /* V3.3 AUDIT: ownership, not just authorisation. A frame from the carrier that did NOT open this
+           transfer is refused even when it is otherwise authorised - otherwise a CAN session could push
+           bytes into a UART-opened object (or the reverse). NAK 7 ("transfer not open") is the honest
+           answer for this carrier: from its point of view no transfer of its own exists. */
+        if (!xfer_owner_ok())
+        {
+            ack(1, 7);
+            return;
+        }
 
         memcpy(payload, &f[2], 6);
 
@@ -317,6 +509,24 @@ static void handle_frame(const uint8_t *f)
             s_pendOn = 0;
             if (rc)
             {
+                /* V3.3.2: NO TRANSFER EXISTS, SO NO CARRIER MAY OWN ONE.
+                 *
+                 * STORE_Begin just refused the object (bad kind, length, CRC or a store that is full), so
+                 * the transfer never opened. The ownership state was nevertheless left set by BEGIN, which
+                 * had two consequences: the OTHER carrier stayed locked out by the ownership guard even
+                 * though nothing was in progress, and a later TARGET could not clear it either (its
+                 * pre-emption test is s_pendOn || STORE_UploadOpen(), both now false). On the serial
+                 * carrier, which has no session to expire, that stale ownership lasted until the host
+                 * happened to send ABORT or another BEGIN.
+                 *
+                 * Only transfer state is cleared here - the session and its deadline are untouched, and
+                 * this frame can only arrive from the carrier that owns the transfer (the ownership guard
+                 * above ran first). The failure NAK and the wire format are unchanged. */
+                s_xferOn    = 0;
+                s_xferCan   = 0;
+                s_dataCount = 0;
+                s_gapGate   = 0;             /* a transfer that never opened cannot be resume-gated */
+                s_seqExpect = 0;
                 ack(1, rc);
                 return;
             }
@@ -326,63 +536,69 @@ static void handle_frame(const uint8_t *f)
             ack(1, 7);                                       /* transfer not open   */
             return;
         }
-        if (seq != s_seqExpect)
+        /* V3.3: THE STORE'S ACCEPTED COUNT IS THE ONLY AUTHORITY ON PROGRESS.
+         *
+         * Both senders number DATA frames (offset / 6) & 0xFF, so "the next sequence this node expects" is
+         * derivable from the bytes it has really accepted. That value - want - now drives the gap gate, the
+         * duplicate test and the periodic ACK alike, and s_seqExpect is only a mirror of it for the console.
+         * 8-bit wraparound is inherent: both ends reduce modulo 256, and want-1 is computed in uint8_t.
+         *
+         * V2.13 kept one lost frame from killing the object by resyncing, but the stream is a plain byte
+         * sequence with no offsets, so every frame after a loss landed 6 bytes early and no CRC could ever
+         * match. V2.56 fixed the CAN case: a frame that is not next is NOT stored, the accepted prefix stays
+         * contiguous, OP_PROGRESS reports the exact offset and the host resends from there. That gate is
+         * armed only after a sender has asked OP_PROGRESS in THIS transfer (s_gapGate), so the legacy
+         * UART/Mini-USB path keeps the resync behaviour it has no way to replace. */
         {
-            /* V2.13 kept one lost frame from killing the whole object by resyncing, but that only moved the
-               failure to OP_END (NAK 5): the stream is a plain byte sequence with no offsets, so every frame
-               after a loss lands 6 bytes early and no CRC can ever match. Measured consequence: 15/18 and
-               14/18 "committed" on every run, always the same large objects - a 1 229 770 B background is
-               204 962 frames, and one loss in that many is near-certain.
+            uint8_t want = (uint8_t)((STORE_Uploaded() / 6u) & 0xFFu);
 
-               V2.56 fixes it at the only place where it can be fixed: a frame that is not next is NOT STORED.
-               The store's own accepted count is authoritative, and both senders number DATA frames
-               (offset / 6) & 0xFF, so the expected sequence is derivable from it. Rejecting the frame leaves
-               the accepted prefix contiguous - nothing is shifted, nothing has to be un-written from NAND -
-               and OP_PROGRESS then reports that exact offset, so the host resends the lost frame and
-               continues. A loss now costs one frame, not the object.
-
-               This gate is armed only after the sender has asked OP_PROGRESS in THIS transfer (s_gapGate), so a
-               sender that cannot resume - the old UART path, for instance - still gets the V2.13 behaviour
-               instead of stalling on a resend it has no way to interpret. */
-            if (!s_gapGate)
+            if (seq != want)
             {
-                s_seqExpect = seq;
-            }
-            else
-            {
-                uint8_t want = (uint8_t)((STORE_Uploaded() / 6u) & 0xFFu);
-
-                if (seq != want)
+                if (s_gapGate)
                 {
-                    s_seqExpect = seq;
+                    /* A resumable sender: refuse, and say where to continue from. s_seqExpect is
+                       deliberately NOT moved to seq - the V3.3 inspection found that doing so left the
+                       expectation permanently offset by the number of refused frames, because the resend
+                       then matched `want` and the counter was never re-synced. */
                     ack(1, 9);                   /* 9 = gap: ask OP_PROGRESS, resend from that offset */
+                    return;
+                }
+
+                /* Legacy sender (no resume): resync and store, exactly as before - with one exception.
+                   A DUPLICATE must never be appended twice, and the frame accepted last time is want-1.
+                   The test is guarded by "something has been accepted": at offset 0 nothing can be a
+                   duplicate, so a legacy sender whose first frame is seq 255 is a resync, not a repeat -
+                   without the guard it was answered "already stored" and silently dropped (audit B). */
+                if (STORE_Uploaded() != 0 && seq == (uint8_t)(want - 1u))
+                {
+                    ack(0, want);
                     return;
                 }
             }
         }
-        /* V2.49: ACK FIRST, then store - and ack CAN every 16 frames, not 64.
-           Why: STORE_Data programs a 2 KB NAND page when its buffer fills (tPROG ~1 ms, sometimes more), and it
-           used to do that *before* the ack. At 500 kbit/s a 2 KB page is 341 frames = ~80 ms of wire, so a page
-           program inside one frame's handler overflowed the 32-deep RX queue: BEGIN was dropped, the host kept
-           streaming, and the node answered NAK 7 ("transfer not open") half an object later.
-           The bytes are checked in RAM already (store.c keeps s_upCrcRun over exactly the payload it accepted),
-           so "received" and "verified" are separate facts: this ack says received, OP_END's CRC says verified.
-           NAND is never allowed to pace CAN - the only cost of acking early is that a length overflow is then
-           reported at OP_END instead of here, and STORE_Data's overflow is deterministic from BEGIN's length. */
-        if (s_ses.state == SES_OPEN) session_touch();      /* V3.0: a running transfer keeps its session alive */
-        s_seqExpect = (uint8_t)(s_seqExpect + 1);
+        if (s_ses.state == SES_OPEN) session_touch();      /* a running transfer keeps its session alive */
+        rc = (uint8_t)STORE_Data(payload, 6);
+        if (rc)
+        {
+            /* V3.3: NO SUCCESS ACK FOR A FRAME THAT WAS NOT STORED.
+               The periodic ack used to be emitted BEFORE this call, so a full-length overflow (or a NAND
+               failure) answered 0 for a frame that then failed - and the NAK below became the second
+               answer to the same frame. Ack-after-store removes both. */
+            STORE_Abort();
+            ack(1, rc);
+            return;
+        }
+
+        /* The bytes are in the store. s_seqExpect mirrors the authoritative offset; the periodic progress
+           ack keeps its 16-frame interval (both host senders fire-and-forget DATA and never waited on it,
+           so the interval is not a host contract - see the inspection report), but it can now only report
+           what was really accepted. */
+        s_seqExpect = (uint8_t)((STORE_Uploaded() / 6u) & 0xFFu);
         s_dataCount++;
         if (s_dataCount >= 16)
         {
             s_dataCount = 0;
             ack(0, s_seqExpect);
-        }
-        rc = (uint8_t)STORE_Data(payload, 6);
-        if (rc)
-        {
-            STORE_Abort();
-            ack(1, rc);
-            return;
         }
         break;
     }
@@ -394,7 +610,15 @@ static void handle_frame(const uint8_t *f)
         ack(1, NAK_NO_SESSION);
         return;
     }
+    /* V3.3 AUDIT: see OP_BEGIN - only the owner may replace an open transfer. */
+    if (s_xferOn && !xfer_owner_ok())
+    {
+        ack(1, 7);
+        break;
+    }
     session_touch();
+        s_xferCan   = s_srcCan;             /* V3.3: see OP_BEGIN - owner of the upload */
+        s_xferOn    = 1;
         /* Same as OP_BEGIN but the length is 32-bit and the CRC-32 follows in OP_END. The object index
            still arrives in byte 4 of the first DATA frame, exactly as for OP_BEGIN. */
         s_pendOn    = 1;
@@ -412,11 +636,33 @@ static void handle_frame(const uint8_t *f)
     {
         uint8_t rc;
 
+        /* V3.3 AUDIT: only the transport that opened the upload may commit it. Without this, a CAN BEGIN
+           followed by a UART END with d6 = 0 committed the object - the serial path tolerates a zero id
+           by design. NAK 7 = "no transfer open (for this carrier)". */
+        if (!xfer_owner_ok())
+        {
+            ack(1, 7);
+            break;
+        }
+
         /* V3.1: END is one of the three frames with a spare byte, so it carries the session id (d6). A
            stale END from an earlier transfer is then REFUSED instead of committing the wrong CRC against
            the object that is open now - the one hole the 6-byte DATA payload cannot close by itself.
-           d6 = 0 means "not supplied" and is accepted, so a V2.56 sender is not broken by this. */
-        if (f[6] != 0 && f[6] != s_ses.id)
+
+           V3.3: ON THE BUS, A COMMIT IS NEVER ACCEPTED WITHOUT A LIVE SESSION AND A NON-ZERO MATCHING ID.
+           The "d6 = 0 means not supplied" exception is kept for the UART/Mini-USB carriers only - those
+           are physical programming links, and a V2.56 sender on them must keep working. Over CAN a zero
+           id is not a legacy courtesy: it is an unauthenticated commit, and it was also the way to finish
+           a transfer whose session had already expired (session_alive() is false then, so this refuses). */
+        if (s_srcCan)
+        {
+            if (!session_alive() || f[6] == 0 || f[6] != s_ses.id)
+            {
+                ack(1, NAK_BAD_SESSION);
+                break;
+            }
+        }
+        else if (f[6] != 0 && f[6] != s_ses.id)
         {
             ack(1, NAK_BAD_SESSION);
             break;
@@ -445,14 +691,29 @@ static void handle_frame(const uint8_t *f)
         /* Tell main.c that an object was just committed: it will hold the repaint back for 3 s, because
            in a pack the next object is already on the wire and a 20 s paint would swallow it. */
         g_lastCommitMs = msTimer;
+        s_xferOn    = 0;                           /* V3.3: the upload is closed and its owner released */
+        s_xferCan   = 0;
+        s_dataCount = 0;
         ack(0, 0);
         break;
     }
 
     case OP_APPLY:
         /* V3.1: d7 = session id (0 = not supplied). APPLY can reset the node or wipe the pack, so it is
-           the last frame that should be accepted on a guess. */
-        if (f[7] != 0 && f[7] != s_ses.id)
+           the last frame that should be accepted on a guess.
+
+           V3.3: over CAN it now needs a LIVE session and a NON-ZERO matching id - APPLY can wipe the pack
+           or reset the node, and "0 = not supplied" made both reachable with no session at all. The
+           exception stays for UART/Mini-USB (V2.56 hosts), which are physical programming links. */
+        if (s_srcCan)
+        {
+            if (!session_alive() || f[7] == 0 || f[7] != s_ses.id)
+            {
+                ack(1, NAK_BAD_SESSION);
+                break;
+            }
+        }
+        else if (f[7] != 0 && f[7] != s_ses.id)
         {
             ack(1, NAK_BAD_SESSION);
             break;
@@ -463,45 +724,137 @@ static void handle_frame(const uint8_t *f)
 
     case OP_READ:
     {
-        uint8_t  kind = f[1];
-        uint8_t  idx  = f[2];
-        uint32_t off  = ((uint32_t)f[3] << 16) | ((uint32_t)f[4] << 8) | (uint32_t)f[5];
-        uint32_t len  = (uint32_t)f[6] | ((uint32_t)f[7] << 8);
-        uint8_t  buf[6];
-        uint32_t done = 0;
+        /* THE READ WIRE CONTRACT IS UNCHANGED: request d1 = kind, d2 = index, d3..d5 = 24-bit offset,
+           d6..d7 = 16-bit length; the answer is zero or more status-3 frames of six data bytes followed
+           by ack(0,0). Nothing about the bytes on the wire moves here.
 
-        while (done < len)
+           V3.3 makes three changes INSIDE the node:
+             1. AUTHORISATION. Over CAN a read now needs a live programming session. Before this any node
+                on the pair could read every stored object - fonts, layouts, backgrounds - with no
+                session at all, while every write path required one. UART/Mini-USB keep unrestricted
+                access: that is the recovery path, it has no session concept, and the policy matches
+                DATA/END/APPLY/ABORT.
+             2. NO INTERLEAVING. A read is refused while an upload is open, because its status-3 replies
+                would otherwise land inside an uploader's ack stream.
+             3. BOUNDED WORK. It used to loop over the whole length in one pass - up to 10 922 frames
+                with no watchdog feed, which simply reset the node mid-read. The request now arms a
+                small state machine (read_tick) that emits at most READ_CHUNKS frames per pass, so CAN
+                reception continues and the normal loop feed keeps the IWDG happy. The IWDG is NOT fed
+                inside the read: the work per pass is bounded instead of an unbounded loop being hidden
+                behind feeds. */
+        if (s_srcCan && !session_alive())
         {
-            uint16_t n = 6;
-            if ((len - done) < 6)
-                n = (uint16_t)(len - done);                  /* zero-pad the last reply frame */
-            memset(buf, 0, sizeof(buf));
-            if (STORE_ObjRead(kind, idx, off + done, buf, n) != 0)
-                break;
-            send_frame(3, 0, buf);                           /* status 3 = DATA reply */
-            done += 6;
+            ack(1, NAK_NO_SESSION);
+            break;
         }
-        ack(0, 0);                                           /* end of the read      */
+        if (s_xferOn || s_rdOn)
+        {
+            ack(1, 7);                       /* no transfer open here, and one read at a time */
+            break;
+        }
+
+        /* V3.3.2: THE RANGE IS VALIDATED BEFORE THE READ IS ARMED.
+         *
+         * Until now the request was handed straight to STORE_ObjRead(), which clamps silently
+         * ("if (off + len > e->len) len = e->len - off") and cannot tell the caller how much it actually
+         * read - so a request that ran past the object emitted a partial burst of status-3 frames and then
+         * failed with NAK 6 on the following pass. A host could not tell an object boundary from a NAND
+         * fault, and it received data for a request that was invalid.
+         *
+         * The API's actual error semantics are used as they are: STORE_ObjLen() returns 0 both for a
+         * missing object and for a genuine zero-length one, so the two are indistinguishable here and both
+         * are refused. The store format and allocator are untouched.
+         *
+         * DEFINED BEHAVIOUR (documented, no clamping anywhere):
+         *   object length 0 (missing or empty)      -> NAK 7, nothing armed
+         *   len == 0, off <= object length           -> accepted; the reply is the terminating ack alone
+         *   off == 0, len > 0                        -> accepted (the ordinary whole-object read)
+         *   off == object length, len > 0            -> NAK 7 (there is nothing at the end to read)
+         *   off > object length                      -> NAK 7
+         *   off + len > object length (one byte too) -> NAK 7, NOT clamped, no data frames
+         *   off == 0xFFFFFF (max 24-bit), len == 0xFFFF (max 16-bit) -> simply the largest request the
+         *       frame can express; it is accepted only if the object really holds that many bytes.
+         * The sum cannot overflow: off <= 0xFFFFFF and len <= 0xFFFF, and the extent test is written as
+         * len > objLen - off with off < objLen already established. */
+        {
+            uint8_t  rkind = f[1];
+            uint8_t  ridx  = f[2];
+            uint32_t roff  = ((uint32_t)f[3] << 16) | ((uint32_t)f[4] << 8) | (uint32_t)f[5];
+            uint32_t rlen  = (uint32_t)f[6] | ((uint32_t)f[7] << 8);
+            uint32_t olen  = STORE_ObjLen(rkind, ridx);
+
+            if (olen == 0u || roff > olen || (roff == olen && rlen != 0u) ||
+                (rlen != 0u && rlen > olen - roff))
+            {
+                ack(1, 7);                   /* invalid range: nothing armed, no data frames */
+                break;
+            }
+
+            s_rdKind = rkind;
+            s_rdIdx  = ridx;
+            s_rdOff  = roff;
+            s_rdLeft = rlen;
+            s_rdOn   = 1;
+            read_tick();                     /* a short read still finishes in this same pass */
+        }
         break;
     }
 
     case OP_ABORT:
         /* V3.1: d1 = session id (0 = not supplied). A node with a live session refuses an abort that names
-           a different one, so a stray or replayed ABORT cannot kill somebody else's transfer. */
-        if (f[1] != 0 && f[1] != s_ses.id)
+           a different one, so a stray or replayed ABORT cannot kill somebody else's transfer.
+
+           V3.3: over CAN the id is mandatory and the session must be live; "0 = not supplied" stays a
+           UART/Mini-USB compatibility case only (a serial host may still abort a transfer it began). */
+        /* V3.3 AUDIT: an ABORT may only end the transfer its own carrier opened - otherwise a serial
+           ABORT (which tolerates d1 = 0) killed a CAN upload, and a CAN host with a fresh session could
+           kill a serial one. */
+        if (!xfer_owner_ok())
+        {
+            ack(1, 7);
+            break;
+        }
+
+        if (s_srcCan)
+        {
+            if (!session_alive() || f[1] == 0 || f[1] != s_ses.id)
+            {
+                ack(1, NAK_BAD_SESSION);
+                break;
+            }
+        }
+        else if (f[1] != 0 && f[1] != s_ses.id)
         {
             ack(1, NAK_BAD_SESSION);
             break;
         }
         STORE_Abort();
-        s_pendOn = 0;
+        s_pendOn   = 0;
+        s_xferOn    = 0;
+        s_xferCan   = 0;
+        s_dataCount = 0;
         ack(0, 0);
         break;
 
     case OP_ARM:
         /* V2.56: the sender says it can resume (it will ask OP_PROGRESS and resend from the answer), so from here
            a DATA frame that is not next is refused instead of shifting the stream. Senders that never send this -
-           the old UART path, any older tool - keep the V2.13 resync behaviour exactly as before. */
+           the old UART path, any older tool - keep the V2.13 resync behaviour exactly as before.
+           V3.3 AUDIT: only the owner may change the transfer's policy; a foreign ARM cannot write or
+           commit anything, but it can make the owner's stream require resends. */
+        if (!xfer_owner_ok())
+        {
+            ack(1, 7);
+            break;
+        }
+        if (!s_xferOn || !xfer_owner_ok())
+        {
+            /* V3.3 AUDIT: ARM is a statement about an OPEN transfer ("I can resume"). With no transfer
+               it used to set the gap gate anyway, so a stray ARM left the next transfer refusing frames
+               ("NAK 9") before its sender had asked for anything. */
+            ack(1, 7);
+            break;
+        }
         s_gapGate   = 1;
         s_seqExpect = 0;
         ack(0, 0);
@@ -526,7 +879,17 @@ static void handle_frame(const uint8_t *f)
         uint16_t gen = (uint16_t)f[6] | ((uint16_t)f[7] << 8);
 
         if (tag != UID_Tag())
+        {
+#ifdef DIAG_TRACE
+            /* A TARGET for another board lands here too. Under DIAG_TRACE it is reported, because a
+               mistyped tag looks exactly like a dead node otherwise. */
+            UART_Debug("[TARGET] ignored - tag 0x");
+            UART_DebugHex((uint8_t)(tag >> 24)); UART_DebugHex((uint8_t)(tag >> 16));
+            UART_DebugHex((uint8_t)(tag >> 8));  UART_DebugHex((uint8_t)tag);
+            UART_Debug(" is not mine\r\n");
+#endif
             return;                                     /* not me: no answer, no state change */
+        }
 
         /* V3.1: THE PROGRAMMING NETWORK IS NOT THE FIELD BUS.
            A session is only opened on the dedicated 500 kbit/s programming link. On the 100 kbit/s iCan
@@ -536,10 +899,18 @@ static void handle_frame(const uint8_t *f)
            separation: a field node running at 100 kbit/s cannot be talked into accepting an upload.
            It applies to frames that arrived OVER THE BUS; the UART/USB carriers are programming links too
            and keep working at whatever rate the board was built for. */
-        if (s_srcCan && ICAN_Rate() == 100)
+        /* V3.3: EXACTLY 500 kbit/s, and nothing else.
+           V3.2 refused only 100 kbit/s, so 125/200/250 - and any other rate a build might use - opened a
+           session. The predicate is now positive (== CAN_PROG_KBPS), which is what "the programming CAN
+           network must require exactly 500 kbit/s" means. A field node at 100 kbit/s and a 250 kbit/s
+           bench build are both valid CAN nodes and neither is a programming link; the refusals are still
+           visible on the bus (SES_NET) and on the console. */
+        if (s_srcCan && ICAN_Rate() != CAN_PROG_KBPS)
         {
             ack(STS_SESSION, SES_NET);
-            UART_Debug("target: refused, this is the 100k field bus\r\n");
+            UART_Debug("target: refused, this is not the 500k programming bus (");
+            UART_DebugNum(ICAN_Rate());
+            UART_Debug(" kbit/s)\r\n");
             return;
         }
 
@@ -557,6 +928,13 @@ static void handle_frame(const uint8_t *f)
         if (!GEN_Usable(gen) || !GEN_Newer(gen, s_lastGen))
         {
             ack(STS_SESSION, SES_STALE_GEN);
+#ifdef DIAG_TRACE
+            UART_Debug("[TARGET] REJECTED_GENERATION gen=");
+            UART_DebugNum(gen);
+            UART_Debug(" last=");
+            UART_DebugNum(s_lastGen);
+            UART_Debug("\r\n");
+#endif
             return;
         }
 
@@ -567,7 +945,11 @@ static void handle_frame(const uint8_t *f)
         if (s_pendOn || STORE_UploadOpen())
         {
             STORE_Abort();
-            s_pendOn = 0;
+            s_pendOn    = 0;
+            s_xferOn    = 0;               /* V3.3 AUDIT: a pre-empted transfer has NO owner left, so no
+                                              later frame from either carrier can inherit it */
+            s_xferCan   = 0;
+            s_dataCount = 0;
             UART_Debug("target: pre-empted an abandoned transfer\r\n");
         }
 
@@ -581,6 +963,17 @@ static void handle_frame(const uint8_t *f)
         ack(STS_SESSION, SES_UID);                      /* tag hit: send me my full 96-bit UID */
 
         UART_Debug("target: tag hit, uid halves wanted\r\n");
+#ifdef DIAG_TRACE
+        /* The generation is what tells two identical-looking "tag hit" lines apart: a repeat with the SAME
+           gen is one frame seen twice, a repeat with a DIFFERENT gen is two transactions. */
+        UART_Debug("[TARGET] accepted gen=");
+        UART_DebugNum(gen);
+        UART_Debug(" sid=");
+        UART_DebugHex(sid);
+        UART_Debug(" net=");
+        UART_DebugNum(s_ses.netAllow);
+        UART_Debug("\r\n");
+#endif
         break;
     }
 
@@ -589,9 +982,40 @@ static void handle_frame(const uint8_t *f)
     {
         uint8_t i;
         uint8_t base = (uint8_t)((f[0] == OP_UID_LO) ? 0 : 6);
+#ifdef DIAG_TRACE
+        UART_Debug(f[0] == OP_UID_LO ? "[UID_LO] handler entered" : "[UID_HI] handler entered");
+        UART_Debug(" sid=");
+        UART_DebugHex(f[7]);
+        UART_Debug(" want_sid=");
+        UART_DebugHex(s_ses.id);
+        UART_Debug(" st=");
+        UART_DebugNum(s_ses.state);
+        UART_Debug(" have=");
+        UART_DebugNum(s_ses.uidHave);
+        UART_Debug(" ms_left=");
+        UART_DebugNum((uint16_t)(s_ses.deadline - msTimer));
+        UART_Debug(" d=");
+        diag_pbytes(&f[1], 6);
+        UART_Debug("\r\n");
+#endif
 
-        if (s_ses.state != SES_NONE || f[7] != s_ses.id) return;  /* not this session, or already confirmed */
-        if ((int16_t)(msTimer - s_ses.deadline) > 0) return;
+        if (s_ses.state != SES_NONE || f[7] != s_ses.id)
+        {
+#ifdef DIAG_TRACE
+            UART_Debug(f[0] == OP_UID_LO ? "[UID_LO] " : "[UID_HI] ");
+            UART_Debug(s_ses.state != SES_NONE ? "REJECTED_STATE (session already pending/open)\r\n"
+                                               : "REJECTED_SESSION (sid mismatch)\r\n");
+#endif
+            return;  /* not this session, or already confirmed */
+        }
+        if ((int16_t)(msTimer - s_ses.deadline) > 0)
+        {
+#ifdef DIAG_TRACE
+            UART_Debug(f[0] == OP_UID_LO ? "[UID_LO] " : "[UID_HI] ");
+            UART_Debug("REJECTED_STATE (deadline expired before this frame)\r\n");
+#endif
+            return;
+        }
 
         for (i = 0; i < 6; i++) s_ses.uid[base + i] = f[1 + i];
         s_ses.uidHave |= (uint8_t)((f[0] == OP_UID_LO) ? 1u : 2u);
@@ -606,6 +1030,9 @@ static void handle_frame(const uint8_t *f)
                 session_drop();
                 ack(STS_SESSION, SES_NET);
                 UART_Debug("target: refused, this is the 100k field bus\r\n");
+#ifdef DIAG_TRACE
+                UART_Debug("[UID] REJECTED_NETWORK\r\n");
+#endif
             }
             else if (UID_Matches(s_ses.uid))
             {
@@ -617,6 +1044,9 @@ static void handle_frame(const uint8_t *f)
                 s_ses.state = SES_PENDING;
                 session_touch();
                 UART_Debug("target: uid confirmed, waiting for the generation to persist\r\n");
+#ifdef DIAG_TRACE
+                UART_Debug("[UID] ACCEPTED - DISPATCHED to PROTO_ServiceSession (state=SES_PENDING)\r\n");
+#endif
             }
             else
             {
@@ -625,11 +1055,18 @@ static void handle_frame(const uint8_t *f)
                 session_drop();
                 ack(STS_SESSION, SES_UID_BAD);          /* 96-bit mismatch: never accept on a tag alone */
                 UART_Debug("target: uid mismatch, session dropped\r\n");
+#ifdef DIAG_TRACE
+                UART_Debug("[UID] REJECTED_UID (96-bit mismatch)\r\n");
+#endif
             }
         }
         else
         {
             session_touch();
+#ifdef DIAG_TRACE
+            UART_Debug(f[0] == OP_UID_LO ? "[UID_LO] DISPATCHED (half stored, have=1)\r\n"
+                                         : "[UID_HI] DISPATCHED (half stored, have=2)\r\n");
+#endif
         }
         break;
     }
@@ -668,6 +1105,11 @@ static void handle_frame(const uint8_t *f)
 
     default:
         ack(1, 1);                                           /* bad opcode           */
+#ifdef DIAG_TRACE
+        UART_Debug("[DISP] REJECTED_OPCODE op=");
+        UART_DebugHex(f[0]);
+        UART_Debug(" (nak 1)\r\n");
+#endif
         break;
     }
 }
@@ -701,6 +1143,30 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
     g_canFrames++;
     s_canLastMs = (uint16_t)msTimer;
     s_canSeen   = 1;
+
+#ifdef DIAG_TRACE
+    /* Entry to the protocol layer. If the ISR trace shows a frame and this line does not, the loss is
+       inside ICAN_Pop / the queue. If this line appears and the handler's does not, the loss is in the
+       dispatch below. */
+    if ((id == ID_UP || id == ID_DISC) && dlc >= 1)
+    {
+        UART_Debug("[DISP] id=");
+        diag_pid(id);
+        UART_Debug(" dlc=");
+        UART_DebugNum(dlc);
+        UART_Debug(" op=");
+        UART_DebugHex(data[0]);
+        UART_Debug(" st=");
+        UART_DebugNum(s_ses.state);
+        UART_Debug(" sid=");
+        UART_DebugHex(s_ses.id);
+        UART_Debug(" gen=");
+        UART_DebugNum(s_ses.gen);
+        UART_Debug(" have=");
+        UART_DebugNum(s_ses.uidHave);
+        UART_Debug("\r\n");
+    }
+#endif
 
     /* V2.43: 0x7E0 is the doctor's OWN address - request and answer both travel on it, because a dedicated
        id names the function, not the direction (0x7E0 is not an iCan address, so the controller ignores
@@ -814,6 +1280,8 @@ int PROTO_OnFrame(uint16_t id, const uint8_t *data, uint8_t dlc)
             r[1] = fl;
             r[2] = (uint8_t)APP_VERSION_MAJOR;
             r[3] = (uint8_t)APP_VERSION_MINOR;
+            /* Unchanged from V2.43 on purpose: the doctor's payload is a contract with the tool, so the
+               new receive-path diagnostics (ICAN_RxIrqSeen / ICAN_RxByPollSeen) go to the console only. */
             r[4] = (uint8_t)((STORE_IsReady() ? 1 : 0) |
                              (STORE_PicMask() ? 2 : 0) |
                              (g_scene.oos ? 4 : 0) |
@@ -978,6 +1446,7 @@ void PROTO_Init(void)
     s_srcCan   = 0;
     s_discPart = 0xFF;
     s_discSeen = 0;
+    s_rdOn     = 0;                     /* V3.3: no half-finished READ survives an init */
 }
 
 static void proto_byte(uint8_t b)
@@ -1151,7 +1620,15 @@ static void proto_byte(uint8_t b)
                 uint8_t  d[8], l;
                 uint32_t t0;
 
-                ICAN_SetBitrate(presets[i]);
+                /* V3.3: the sweep must not claim a rate it never programmed. A refused transition means
+                   BTR was left alone, so this line says so and skips the listen window for that rate. */
+                if (!ICAN_SetBitrate(presets[i]))
+                {
+                    UART_Debug("can ");
+                    UART_DebugNum(kbps[i]);
+                    UART_Debug("k: transition REFUSED (no BTR write, nothing proved)\r\n");
+                    continue;
+                }
                 n0 = g_canFrames;
                 t0 = msTimer;
                 while ((uint32_t)(msTimer - t0) < 1200U)
@@ -1166,8 +1643,10 @@ static void proto_byte(uint8_t b)
                 UART_DebugNum((uint16_t)(g_canFrames - n0));
                 UART_Debug(" frame(s)\r\n");
             }
-            ICAN_SetBitrate(36);
-            UART_Debug("can sweep: back to 100 kbit/s\r\n");
+            if (!ICAN_SetBitrate(36))
+                UART_Debug("can sweep: could NOT return to 100 kbit/s\r\n");
+            else
+                UART_Debug("can sweep: back to 100 kbit/s\r\n");
         }
         else if (b == 'J')
         {
@@ -1290,7 +1769,8 @@ static void proto_byte(uint8_t b)
                which is exactly how "K says frames=0" and "the sweep decodes code=50 two seconds later" were
                both measured on the same bus. ICAN_SetBitrate() rewrites BTR (clearing SILM/LBKM) and cycles
                INRQ, and the RX interrupt is re-armed below. */
-            ICAN_SetBitrate((uint8_t)CAN_BAUD_PRESCALER);
+            if (!ICAN_SetBitrate((uint8_t)CAN_BAUD_PRESCALER))
+                UART_Debug("can: could NOT restore the timing - the cell was left as it was\r\n");
             CAN1->IER |= CAN_IER_FMPIE0;
             UART_Debug("can: receiver re-armed\r\n");
             if (ok)
@@ -1378,8 +1858,14 @@ static void proto_byte(uint8_t b)
         {
             g_grab = 8;                  /* 1/8 scale (106x60) */
         }
-        else if (b == 'N')
+        else if (b == 'V')
         {
+            /* V3.3: this was a SECOND `b == 'N'` branch in the same else-if chain as the floor-injection
+               test above, so it could never be reached - the first 'N' always won and "normal" (unfreeze
+               the test pattern and repaint the scene) was dead. The injection behaviour is the one the
+               bench and the docs use, so it keeps 'N'; the restore moves to a free letter and is now
+               genuinely reachable. Console map: the injection test keeps 'N'; this restore is 'V'
+               (V3.3 report, Phase 3 section 2). */
             LCD_TestPattern(0);          /* unfreeze; the loop repaints the scene on the next pass */
             g_scene.dirty = 1;
             UART_SendStr("normal\r\n");
@@ -1438,8 +1924,23 @@ void PROTO_PollCan(void)
     uint16_t id;
     uint8_t  data[8], dlc;
 
+#ifdef DIAG_TRACE
+    /* The RX interrupt stored records instead of printing; they become console lines here, in the main
+       loop, where a 40-character line costs nothing that matters. */
+    ICAN_DiagDump();
+#endif
+
     discovery_tick();
-    session_alive();                                /* drops a session that timed out */
+    session_tick();                                 /* V3.3: drops an expired session AND its CAN transfer */
+    read_tick();                                    /* V3.3: bounded OP_READ work, READ_CHUNKS frames/pass */
+
+    /* V3.3: THE BELT TO THE INTERRUPT'S BRACES. The receive path used to live only in the RX
+       interrupt. If that vector never runs, every frame stays in the hardware FIFO0 for ever: the cell
+       keeps acknowledging them (ACK is generated in hardware, before the filter) so the node looks
+       alive on the bus, while the firmware answers nothing at all - no IDENT, no doctor reply, not even
+       a NAK. Measured exactly that on this bench at 500 kbit/s. Draining here means the software
+       receives on the very next pass of its own loop, interrupt or not. */
+    ICAN_Service();
 
     while (ICAN_Pop(&id, data, &dlc))
         PROTO_OnFrame(id, data, dlc);
@@ -1607,6 +2108,31 @@ uint8_t PROTO_SelfTest(void)
 uint8_t PROTO_Quiet(uint16_t ms)
 {
     return (uint8_t)((uint32_t)(msTimer - s_lastByte) > (uint32_t)ms);
+}
+
+/* V3.3: quiet on EVERY carrier. Used by the repaint gate, and only by it.
+ *
+ * The serial timestamp alone answered "has the host stopped talking to me on the PROGRAM lead", which is
+ * the wrong question for a painter that blocks the loop for 0.5-20 s: a CAN upload can be streaming at
+ * full rate while s_lastByte is minutes old, so PROTO_Quiet(1500) said "quiet", the loop started a long
+ * paint, PROTO_PollCan stopped being called, the 31-slot ring overflowed and DATA frames were dropped.
+ *
+ * Both timestamps are consulted, each with an unsigned wrap-safe difference (msTimer is 32-bit and wraps
+ * after 49 days; every comparison here is subtraction, never ordering). s_canLastMs is refreshed for
+ * EVERY frame taken off the bus - including frames the application later rejects - because the painter
+ * must stay out of the way of traffic, not of accepted traffic.
+ *
+ * The serial-only PROTO_Quiet stays as it is (the once-a-second beacon uses it, and gating the beacon on
+ * CAN traffic would silence the console on a busy bus, which is exactly when it is needed). */
+uint8_t PROTO_QuietAll(uint16_t ms)
+{
+    if ((uint32_t)(msTimer - s_lastByte) <= (uint32_t)ms)
+        return 0;                                    /* the serial lead is still talking */
+
+    if (s_canSeen && (uint32_t)(msTimer - s_canLastMs) <= (uint32_t)ms)
+        return 0;                                    /* the bus is still talking */
+
+    return 1;
 }
 
 

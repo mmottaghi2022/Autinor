@@ -1,0 +1,58 @@
+{
+  // WHY THIS FILE EXISTS
+  // VS Code was at 5.5 GB and ~4.7 h of CPU in one session. Free RAM was never the issue (5.7 GB free):
+  // the file watcher, the search index and the language servers were crawling generated artefacts and 100 MB
+  // of design files. Nothing here changes the project - it stops the editor from reading things nobody edits.
+  //
+  //   5inch display ips/   344 files, 98.9 MB of .psd / .ATLAS / .PcbDoc / KiCad libraries
+  //   firmware*/out/       .o, .map (2.5 MB each), .hex (22 000+ lines) - regenerated on every build
+  //   tools/out/           2.6 MB pack binaries and run logs
+  //
+  "files.watcherExclude": {
+    "**/5inch display ips/**": true,
+    "**/firmware/out/**": true,
+    "**/firmware_2/out/**": true,
+    "**/firmware_3/out/**": true,
+    "**/firmware_4/out/**": true,
+    "**/firmware_*/app/out/**": true,
+    "**/tools/out/**": true,
+    "**/*.map": true,
+    "**/*.hex": true,
+    "**/*.bin": true,
+    "**/out/obj/**": true
+  },
+  "search.exclude": {
+    "**/5inch display ips/**": true,
+    "**/firmware/out/**": true,
+    "**/firmware_2/out/**": true,
+    "**/firmware_3/out/**": true,
+    "**/firmware_4/out/**": true,
+    "**/tools/out/**": true,
+    "**/out/obj/**": true,
+    "**/*.map": true,
+    "**/*.hex": true,
+    "**/*.bin": true,
+    "**/*.o": true
+  },
+  "files.exclude": {
+    "**/out/obj": true,
+    "**/*.o": true
+  },
+  "files.associations": {
+    "*.map": "plaintext",
+    "*.hex": "plaintext"
+  },
+  "C_Cpp.intelliSenseEngine": "disabled",
+
+  // THE BIG ONE: tools/icangui-web.ps1 is a 306 KB single script. The PowerShell extension analysed it on every
+  // open and after every edit (it was edited several times in one session) and that is what ran the CPU up.
+  // Editing still works; only the live analysis of open documents is off.
+  "powershell.scriptAnalysis.enable": false,
+  "powershell.analyzeOpenDocuments": false,
+
+  // 148 KB / 2 735 lines of HTML with one large inline <script>: let the built-in services stay light.
+  "html.validate.scripts": false,
+  "html.validate.styles": false,
+  "html.suggest.html5": false,
+  "editor.largeFileOptimizations": true
+}

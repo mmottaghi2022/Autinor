@@ -25,7 +25,7 @@
 param(
     [string] $Port    = '',
     [int]    $Baud    = 9600,
-    [string] $Dongle  = 'COM4',
+    [string] $Dongle  = '',        # '' = find the ESP32 dongle's own COM port (hardcoding COM4 broke other PCs)
     [string] $DefsCsv = '',
     [switch] $SelfTest
 )
@@ -45,6 +45,15 @@ $script:Vars     = New-Object byte[] 0x1C00
 $script:BoardSp     = $null
 $script:Identity = ''
 $script:Dongle   = $null
+
+# The dongle's USB port differs per machine (ESP32-S3 native USB-Serial/JTAG = VID_303A), so find it
+# instead of assuming COM4; the textbox below is only prefilled with what was found.
+if (-not $Dongle) {
+    foreach ($d in @(Get-PnpDevice -Class Ports -PresentOnly -ErrorAction SilentlyContinue)) {
+        if (($d.InstanceId -like 'USB\VID_303A*' -or $d.FriendlyName -match 'ESP32|USB-Serial.*JTAG') -and
+            $d.FriendlyName -match '\((COM\d+)\)') { $Dongle = $matches[1]; break }
+    }
+}
 $script:CanCount = 0
 $script:Busy     = $false
 

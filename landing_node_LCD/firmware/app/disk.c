@@ -119,6 +119,7 @@ static void meta_save(void)
     s_metaSeq++;
     s_scratch[4] = s_metaSeq;
 
+    UART_Debug("disk: meta erase\r\n");
     if (NAND_EraseBlock(target) != NAND_OK)
     {
         UART_Debug("disk: metadata erase failed\r\n");
@@ -129,6 +130,7 @@ static void meta_save(void)
     NAND_WritePage(s_boot, base + 1, 0, DISK_SECTOR);
     NAND_WritePage(s_fat, base + 2, 0, (uint16_t)(DISK_FAT_SECTORS * DISK_SECTOR));
     NAND_WritePage(s_dir, base + 3, 0, DISK_SECTOR);
+    UART_Debug("disk: meta written\r\n");
 
     s_metaBlock = target;
     s_dirty = 0;
@@ -168,12 +170,17 @@ int DISK_Init(void)
     s_spareUsed = 0;
     s_touchSb = -1;
 
+    /* V2.45: each NAND step says so. A board with vendor content on its NAND went silent inside this
+       function and "disk: no volume, formatting" never appeared, so the possibilities - read meta A, read
+       meta B, erase a metadata block, write it back - have to be told apart on the console. */
+    UART_Debug("disk: meta A\r\n");
     okA = meta_try(META_A, &seqA);
     if (okA)
     {
         s_metaBlock = META_A;
         s_metaSeq = seqA;
     }
+    UART_Debug("disk: meta B\r\n");
     okB = meta_try(META_B, &seqB);
     if (okB && (!okA || seqB >= seqA))
     {

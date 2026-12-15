@@ -1,0 +1,150 @@
+pack v36-upload-pack.bin: 42005 B, 18 object(s), PK02
+uid 92B947543138350141323433  tag 0x5447B992  sid 1  gen 33800  500 kbit/s
+  #1  id 1    1625 B  FNT1
+  #2  id 1     688 B  FNT1
+  #3  id 1   31849 B  FNT2
+  #4  id 1     546 B  FNT1
+  #5  id 1     458 B  FNT1
+  #6  id 2      98 B  LYT2
+  #7  id 6      14 B  BGD1
+  #8  id 2      80 B  LYT2
+  #9  id 6      14 B  BGD1
+  #10  id 2     105 B  LYT2
+  #11  id 6      14 B  BGD1
+  #12  id 2      43 B  LYT2
+  #13  id 6      14 B  BGD1
+  #14  id 3      22 B  MAP1
+  #15  id 4      10 B  SET1
+  #16  id 5    2110 B  ARR1
+  #17  id 5    2110 B  ARR1
+  #18  id 5    2110 B  ARR1
+bus S6 (500 kbit/s) on 192.168.1.52:8090
+    (PING: no answer, retry 2/3)
+  IDENT: model 1, version byte 0x06  (V3 line)
+    (TARGET: no answer, retry 2/4)
+  TARGET: 8B 01 SES_UID - the tag hit, the node wants its 96 bits
+  UID confirm: 8B 00 SES_ACCEPT - session open
+PROGRESS 1/18 0/41910 0 FNT1 1625
+  obj #1  id 1  1625 B  FNT1
+    1625 B committed (END ACK)
+    settle 3500 ms …
+PROGRESS 1/18 1625/41910 4 FNT1 0
+PROGRESS 2/18 1625/41910 4 FNT1 688
+  obj #2  id 1  688 B  FNT1
+    688 B committed (END ACK)
+    settle 3500 ms …
+PROGRESS 2/18 2313/41910 6 FNT1 0
+PROGRESS 3/18 2313/41910 6 FNT2 31849
+  obj #3  id 1  31849 B  FNT2
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 3/18 2313/41910 6 FNT2 0
+PROGRESS 4/18 2313/41910 6 FNT1 546
+  obj #4  id 1  546 B  FNT1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 4/18 2313/41910 6 FNT1 0
+PROGRESS 5/18 2313/41910 6 FNT1 458
+  obj #5  id 1  458 B  FNT1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 5/18 2313/41910 6 FNT1 0
+PROGRESS 6/18 2313/41910 6 LYT2 98
+  obj #6  id 2  98 B  LYT2
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 6/18 2313/41910 6 LYT2 0
+PROGRESS 7/18 2313/41910 6 BGD1 14
+  obj #7  id 6  14 B  BGD1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 7/18 2313/41910 6 BGD1 0
+PROGRESS 8/18 2313/41910 6 LYT2 80
+  obj #8  id 2  80 B  LYT2
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 8/18 2313/41910 6 LYT2 0
+PROGRESS 9/18 2313/41910 6 BGD1 14
+  obj #9  id 6  14 B  BGD1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 9/18 2313/41910 6 BGD1 0
+PROGRESS 10/18 2313/41910 6 LYT2 105
+  obj #10  id 2  105 B  LYT2
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 10/18 2313/41910 6 LYT2 0
+PROGRESS 11/18 2313/41910 6 BGD1 14
+  obj #11  id 6  14 B  BGD1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 11/18 2313/41910 6 BGD1 0
+PROGRESS 12/18 2313/41910 6 LYT2 43
+  obj #12  id 2  43 B  LYT2
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 12/18 2313/41910 6 LYT2 0
+PROGRESS 13/18 2313/41910 6 BGD1 14
+  obj #13  id 6  14 B  BGD1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 13/18 2313/41910 6 BGD1 0
+PROGRESS 14/18 2313/41910 6 MAP1 22
+  obj #14  id 3  22 B  MAP1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 14/18 2313/41910 6 MAP1 0
+PROGRESS 15/18 2313/41910 6 SET1 10
+  obj #15  id 4  10 B  SET1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 15/18 2313/41910 6 SET1 0
+PROGRESS 16/18 2313/41910 6 ARR1 2110
+  obj #16  id 5  2110 B  ARR1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 16/18 2313/41910 6 ARR1 0
+PROGRESS 17/18 2313/41910 6 ARR1 2110
+  obj #17  id 5  2110 B  ARR1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 17/18 2313/41910 6 ARR1 0
+PROGRESS 18/18 2313/41910 6 ARR1 2110
+  obj #18  id 5  2110 B  ARR1
+    BEGIN unanswered (attempt 1/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 2/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 3/4) - the node is busy, retrying
+    BEGIN unanswered (attempt 4/4) - the node is busy, retrying
+PROGRESS 18/18 2313/41910 6 ARR1 0
+APPLY: NAK_BAD_SESSION (session id does not match)
+RESULT: 2 committed, 16 failed, 18 in the pack
