@@ -17,6 +17,9 @@
     design (480x854) is scaled down to fit (270x480), never stretched. */
  #stage{width:854px;height:480px;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;line-height:0;display:flex;align-items:center;justify-content:center}
  #cv{display:block;max-width:854px;width:auto;height:480px;cursor:crosshair}
+/* V5.0: the 72x72 picture of an arrow set's mask inside the arrow panel (crisp, no smoothing) */
+canvas.thumb{width:72px;height:72px;border:1px solid #2a3441;border-radius:4px;background:#0d1117;
+  image-rendering:pixelated;vertical-align:middle}
  aside{width:330px;flex:0 0 330px}
  .card{background:var(--pnl);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
  .card h3{margin:0 0 8px;font-size:12px;color:#9fc7ff;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -51,15 +54,15 @@
   <button onclick="addEl('oosf')">+ oos - F</button>
   <span class="dim">preview CREP</span>
   <select id="pcrep" onchange="testFloorOff(); draw()"></select>
-  <select id="pa" onchange="draw()"><option value="0">stop</option><option value="1">up</option><option value="2">down</option></select>
+  <select id="pa" onchange="draw()" title="the arrow state the preview shows, as the node gets it: 0 stop, 1 up, 2 down, 3 both. At stop the node draws NO arrow - the canvas then shows the BOTH picture so the element stays visible, and the arrow panel says which set is on screen"><option value="0">stop</option><option value="1" selected>up</option><option value="2">down</option><option value="3">both</option></select>
   <label class="dim"><input type="checkbox" id="pc" onchange="draw()"> call</label>
   <span class="dim" title="V5.0 TEST FLOOR: type any text and the floor box shows it in the preview - the CREP map, the pack and the node are NOT touched. Empty = the label of the CREP row above. Picking another CREP clears this box.">test floor</span>
   <input id="ptest" type="text" size="7" placeholder="10 / GF" oninput="draw()">
   <span class="dim" id="ptestinfo"></span>
-  <span class="dim" title="V5.0: the canvas simulates the node's glyph render. The proposal = per-glyph advance (FNT3), arrow mask trimmed to its ink. V4.6 = one cell per glyph (what the firmware on the bench does right now). NOTE: the floor element is no longer centre-anchored in EITHER view - x is the LEFT edge of the run (pack align = 0) - so a project opened now draws its number half a run further right until it is dragged back. Nothing in the firmware has changed yet.">render</span>
+  <span class="dim" title="V5.0: the canvas simulates the node's glyph render. V5 = per-glyph advance (FNT3), arrow mask trimmed to its ink - firmware_5 draws this. V4.6 = one cell per glyph - firmware_4 draws this. NOTE: the floor element is no longer centre-anchored in EITHER view - x is the LEFT edge of the run (pack align = 0) - so a project opened now draws its number half a run further right until it is dragged back.">render</span>
   <select id="pmode" onchange="setRenderMode()">
-    <option value="v5">V5 proposal - per-glyph advance (NOT in the firmware yet)</option>
-    <option value="v46">V4.6 today - one cell per glyph</option>
+    <option value="v5">V5 - per-glyph advance (firmware_5)</option>
+    <option value="v46">V4.6 - one cell per glyph (firmware_4)</option>
   </select>
   <span id="msg"></span>
 </header>
@@ -540,8 +543,8 @@ function previewMode() {
 function setRenderMode() {
   draw(); drawProps();
   msg(previewMode() === V5_VIEW
-    ? 'preview = V5 PROPOSAL (per-glyph advance): the node still draws V4.6 until the firmware is updated'
-    : 'preview = V4.6: one cell per glyph - exactly what the node on the bench draws today');
+    ? 'preview = V5 (per-glyph advance, trimmed arrow): what firmware_5 draws - a V4.6 node ignores FNT3/LYT3'
+    : 'preview = V4.6: one cell per glyph - exactly what firmware_4 draws');
 }
 // The advance the typeface itself gives a glyph at this raster size: the pen distance to the next glyph,
 // measured with the very font string glyphBits()/drawEl() draw with (0.92 x the height the element asks
@@ -1303,6 +1306,7 @@ function drawProps(numberOnly) {
       msg('arrow mask ' + arrowSize().w + ' x ' + arrowSize().h + ' px');
     };
   }
+  if (e.type === 'arrow') paintArrowThumbs();      /* V5.0: the 72x72 mask pictures of the three sets */
 }
 
 // Drop the uploaded picture for one arrow set; the node falls back to the built-in triangle.
@@ -1346,21 +1350,74 @@ function fontPanel(e) {
 // the frame, so there are exactly three ARR1 sets and every arrow element shows the same three. The upload
 // control used to sit inside fontPanel(), which is only drawn for TEXT elements, so an arrow element never
 // showed it and the PNG could not be attached at all (the node always fell back to the built-in triangle).
+// The arrow pictures belong to the PROJECT, not to one element: the node picks up / down / both from the
+// frame, so there are three ARR1 sets and every arrow element shows the same three.
+// V5.0: the canvas can only show ONE of the three at a time - the one the toolbar's arrow selector asks for
+// (0 stop -> the canvas shows BOTH so the element stays visible, 1 up, 2 down, 3 both). An operator who
+// uploads the "up" picture and leaves the selector on "stop" therefore sees the built-in BOTH glyphs and
+// concludes the upload did nothing. Say which set is on screen, draw a 72x72 picture of every mask in the
+// panel (paintArrowThumbs), and give each row a `show` button that moves the selector to that set.
 function arrowPanel() {
-  const sz = arrowSize();
-  let h = '<div class="row"><label>arrows</label><span class="dim">the node chooses up / down / both from the frame</span></div>';
+  const sz = arrowSize(), selEl = document.getElementById('pa');
+  const v = parseInt((selEl && selEl.value) || '0', 10);
+  const shown = (v === 1) ? 0 : (v === 2 ? 1 : 2);                 /* same mapping as drawEl()/textOf() */
+  const vName = (v === 1) ? 'up' : (v === 2 ? 'down' : (v === 3 ? 'both' : 'stop'));
+  let h = '<div class="row"><label>arrows</label><span class="dim">the node chooses up / down / both from the frame</span></div>' +
+          '<div class="row"><label>canvas</label><span class="dim">shows the <b>' + ARROW_SETS[shown] +
+          '</b> picture &mdash; the arrow selector says ' + vName +
+          (v === 0 ? ' (at stop the node draws no arrow)' : '') + '</span></div>';
   for (let i = 0; i < 3; i++) {
+    const has = !!arrowImages[i];
+    const mk = has ? arrowMaskCanvas(i, '#e8f0ff') : null;
     h += '<div class="row"><label>' + ARROW_SETS[i] + '</label>' +
          '<input id="parrowpng' + i + '" type="file" accept="image/png,image/*">' +
-         (arrowPng[i] ? '<button onclick="clearArrowPng(' + i + ')">remove</button>' : '') +
-         '</div>' +
-         '<div class="dim">' +
-         (arrowPng[i] ? ('picture stored &rarr; ' + sz.w + ' x ' + sz.h + ' px mask')
-                      : 'no picture - the built-in triangle is drawn') + '</div>';
+         (has ? '<button onclick="clearArrowPng(' + i + ')">remove</button>' : '') +
+         '<button title="set the arrow selector so the canvas shows this set, as the node would" ' +
+         'onclick="showArrowSet(' + i + ')">show</button></div>' +
+         '<div class="row"><canvas id="parrowthumb' + i + '" class="thumb" width="72" height="72"></canvas>' +
+         '<span class="dim" style="width:auto">' +
+         (has ? (mk ? ('picture stored &rarr; ' + mk.width + ' x ' + mk.height + ' px mask')
+                    : '<b style="color:#ffb4a2">picture stored, but the threshold finds NO ink</b>' +
+                      ' &rarr; the built-in triangle is drawn')
+              : 'no picture - the built-in triangle is drawn') + '</span></div>';
   }
   h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="16" max="256" value="' + sz.w + '">' +
        '<span class="dim">px raster; the element w/h sets the drawn size</span></div>';
   return h;
+}
+
+// V5.0: fill the three 72x72 thumbnails with the mask that goes into the pack for that set (the trimmed
+// one in the V5 view, the whole rectangle in the V4.6 view). It is the answer to "did my upload work?" -
+// independent of which set the canvas is currently showing.
+function paintArrowThumbs() {
+  for (let i = 0; i < 3; i++) {
+    const cv = document.getElementById('parrowthumb' + i);
+    if (!cv || typeof cv.getContext !== 'function') continue;
+    const g = cv.getContext('2d');
+    if (!g) continue;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#0d1117'; g.fillRect(0, 0, cv.width, cv.height);
+    const mk = arrowImages[i] ? arrowMaskCanvas(i, '#e8f0ff') : null;
+    if (!mk) {
+      g.fillStyle = '#5b6672'; g.font = '11px monospace'; g.textBaseline = 'middle';
+      g.fillText(arrowImages[i] ? 'no ink' : 'none', 6, cv.height / 2);
+      continue;
+    }
+    const s = Math.min(cv.width / mk.width, cv.height / mk.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(mk, 0, 0, mk.width, mk.height,
+                (cv.width - mk.width * s) / 2, (cv.height - mk.height * s) / 2,
+                mk.width * s, mk.height * s);
+  }
+}
+
+// V5.0: the `show` button of an arrow row. Set i (0 up, 1 down, 2 both) is the node's arrow state i + 1.
+function showArrowSet(i) {
+  const n = document.getElementById('pa');
+  if (!n) return;
+  n.value = String(i + 1);
+  draw(); drawProps();
+  msg('arrow selector = ' + ARROW_SETS[i] + ' - the canvas now shows that picture, as the node will');
 }
 
 // What the node will do with that font: which slot it lands in, and the raster x scale that produces the

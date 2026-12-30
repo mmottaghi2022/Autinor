@@ -348,6 +348,58 @@ check(cntBits(mE, 8, 8) === 36, 'V5 threshold: a fat arrow on a transparent canv
       cntBits(mE, 8, 8) + ' px)');
 pxCtl.fill = null;
 
+/* 11. "I uploaded the arrow and it still shows the default arrows". The canvas draws the picture of the set
+       the arrow SELECTOR asks for (0 stop -> the canvas shows BOTH so the element stays visible, 1 up,
+       2 down, 3 both) - the node's own rule (layout.c:525-527: arrows 0 = nothing, 1 up, 2 down, 3 both).
+       So a picture uploaded for "up" is on screen only while the selector says up. The designer now names
+       the set on screen, paints a 72x72 picture of every mask in the panel and gives each row a `show`
+       button that moves the selector. */
+pxCtl.fill = function (w, h) {          /* a 4x4 white block at (6,6): a clean 16x16 mask, trimmed to 4x4 */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 6; y <= 9; y++) for (let x = 6; x <= 9; x++) {
+    const i = (y * w + x) * 4; d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
+  }
+  return d;
+};
+page("(function(){" +
+  "arrowMaskPx = 16;" +
+  "var fi = -1, ei = -1;" +
+  "formats.forEach(function (f, n) { if (f && f.els) f.els.forEach(function (x, k) {" +
+  "  if (x.type === 'arrow' && fi < 0) { fi = n; ei = k; } }); });" +
+  "cur = fi; sel = ei; arrowImages[0] = new Image();" +
+  "document.getElementById('pmode').value = 'v5'; document.getElementById('pa').value = '1';})()");
+log.length = 0;
+page('draw()');
+const upImgs = log.filter(function (d) {
+  return d.k === 'image' && d.img && d.img.width === 4 && d.img.height === 4;
+}).length;
+check(upImgs >= 1, 'selector = up: the canvas draws the uploaded 4x4 trimmed mask (' + upImgs + ' image)');
+page("document.getElementById('pa').value = '0'");
+log.length = 0;
+page('draw()');
+const stopImgs = log.filter(function (d) { return d.k === 'image'; }).length;
+const stopTxt = log.filter(function (d) { return d.k === 'text'; }).map(function (d) { return d.t; }).join('');
+check(stopImgs === 0 && stopTxt.indexOf('\u25B2\u25BC') >= 0,
+      'selector = stop: the canvas shows the built-in BOTH glyphs, not the "up" picture - the trap the ' +
+      'panel now explains: ' + JSON.stringify(stopTxt));
+
+const panelUp = page("(function(){document.getElementById('pa').value='1'; return arrowPanel();})()");
+check(/shows the <b>up<\/b> picture/.test(panelUp), 'the arrow panel names the set the canvas shows (up)');
+check(/parrowthumb0/.test(panelUp) && /showArrowSet\(0\)/.test(panelUp) &&
+      /picture stored &rarr; 4 x 4 px mask/.test(panelUp),
+      'each arrow row carries a thumbnail canvas, a `show` button and the trimmed mask size');
+const panelStop = page("(function(){document.getElementById('pa').value='0'; return arrowPanel();})()");
+check(/shows the <b>both<\/b> picture/.test(panelStop) && /arrow selector says stop/.test(panelStop),
+      'at stop the panel says it is showing BOTH and that the node draws no arrow there');
+const shownSet = page("(function(){showArrowSet(0); return document.getElementById('pa').value;})()");
+check(shownSet === '1', 'the `show` button moves the selector to that set (' + shownSet + ')');
+
+pxCtl.fill = function (w, h) { return new Uint8ClampedArray(w * h * 4); };   /* a picture with no ink at all */
+page("arrowImages[1] = new Image()");
+const panelEmpty = page("arrowPanel()");
+check(/NO ink/.test(panelEmpty), 'a picture whose threshold finds no ink is called out in the panel');
+pxCtl.fill = null;
+
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

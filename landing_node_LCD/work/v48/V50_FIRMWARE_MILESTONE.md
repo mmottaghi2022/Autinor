@@ -149,6 +149,13 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
   lit — is inverted *inside the opaque area*, so a dark arrow on white/photographic comes out as the ink
   and transparent margins stay background. *(An earlier draft used `alpha < 250` for ink plus a majority
   flip; it emptied every ordinary opaque arrow PNG — `D:\arrow up.png` — see `preview_render_check` §10.)*
+* **Designer preview feedback (as shipped)**: the canvas shows the picture of the set the toolbar's
+  arrow selector asks for — the node's own rule (`layout.c:525-527`: 0 stop, 1 up, 2 down, 3 both), with
+  stop showing the BOTH set so the element stays visible. An "up" upload therefore only appears while the
+  selector says up, which read as "the upload did nothing". The arrow panel now names the set on screen,
+  paints a 72×72 picture of each set's mask (`paintArrowThumbs`), flags a picture whose threshold finds
+  **no ink**, and gives each row a `show` button that moves the selector (`showArrowSet`); the selector
+  gained a `both` option and now opens on `up`. See `preview_render_check` §11.
 * **Firmware**: no change required. (An optional hardening — ignore a mask whose edge pixels are lit
   — is *not* in this milestone; the trim is the fix.)
 
