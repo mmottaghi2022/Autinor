@@ -161,6 +161,17 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
   **no ink**, and gives each row a `show` button that moves the selector (`showArrowSet`); the selector
   gained a `both` option and now opens on `up`. See `preview_render_check` §11.
 * **Firmware**: `draw_arrow()` (V5.1) — fit + centre instead of stretch (see the first bullet).
+* **Quality ceiling + aspect lock (V5.2, designer only)**: `ARR1` is **1 bit per panel pixel**, so the edge of
+  an arrow is a 1-px staircase at best — the mask must be *the same size* as what is drawn. Three things
+  broke that: the mask budget was capped at 256 px (an arrow box bigger than that was upscaled → double
+  stairs), the mask field always showed a number, so touching it pinned a small raster, and the downscale
+  used the default bilinear filter. Now: cap 512 px (= `s_ar[64]`: a 512 px row is 64 B, the node's own
+  limit; `arrowSize()`, `readJson()` and the panel's max all agree), `imageSmoothingQuality = 'high'` for
+  the rasterisation, and the `mask` field is **auto** (empty) unless the operator pins a number.
+  `arrowInkAspect()` feeds the new **aspect lock**: a `lock w/h` tick box on the arrow element (typing w
+  sets h and vice versa, `e.arLock` travels with the project) and a `box = picture` button
+  (`fitArrowBox()`: h = w / aspect, lock on), so the box can be wrapped around the picture exactly — the
+  arrow then fills its box and the mask is 1:1. See `preview_render_check` §12.
 
 ### 1.5 Designer font slot rule (keeps the old packs sane)
 

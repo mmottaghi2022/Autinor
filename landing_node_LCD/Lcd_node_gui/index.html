@@ -1208,6 +1208,16 @@ function drawProps(numberOnly) {
       /* V2.19: typing a coordinate is a user action, so the run is kept on THIS design's panel - the
          automatic clamp moved out of normalise() (it was rewriting the other designs' elements too). */
       if (isTextType(e.type) && (p[1] === 'x' || p[1] === 'y')) fitCurrent(e);
+      // V5.2: the arrow aspect lock - w and h follow the picture's own ratio, like a drawing program.
+      if (e.type === 'arrow' && e.arLock && (p[1] === 'w' || p[1] === 'h')) {
+        const a = arrowInkAspect();
+        if (a > 0) {
+          if (p[1] === 'w') e.h = Math.max(1, Math.min(PANEL_H, Math.round(e.w / a)));
+          else e.w = Math.max(1, Math.min(PANEL_W, Math.round(e.h * a)));
+          const other = document.getElementById(p[1] === 'w' ? 'ph' : 'pw');
+          if (other) other.value = (p[1] === 'w') ? e.h : e.w;
+        }
+      }
       draw();
     };
   });
@@ -1312,11 +1322,20 @@ function drawProps(numberOnly) {
   const pm = document.getElementById('pmask');
   if (pm) {
     pm.onchange = function () {
-      arrowMaskPx = Math.max(16, Math.min(256, parseInt(this.value || '0', 10) || 0));
+      const v = parseInt(this.value || '0', 10) || 0;
+      // V5.2: 0 / empty = AUTO (follow the largest arrow box); otherwise a pinned budget, 512 max.
+      arrowMaskPx = v > 0 ? Math.max(16, Math.min(512, v)) : 0;
       draw(); drawProps();
-      msg('arrow mask ' + arrowSize().w + ' x ' + arrowSize().h + ' px');
+      msg(arrowMaskPx ? ('arrow mask pinned to ' + arrowMaskPx + ' px')
+                      : ('arrow mask auto: ' + arrowSize().w + ' x ' + arrowSize().h + ' px (largest arrow box)'));
     };
   }
+  const al = document.getElementById('parlock');
+  if (al) al.onchange = function () {
+    e.arLock = this.checked;
+    msg(e.arLock ? 'arrow w/h locked to the picture aspect' : 'arrow w/h free');
+    draw();
+  };
   if (e.type === 'arrow') paintArrowThumbs();      /* V5.0: the 72x72 mask pictures of the three sets */
 }
 
@@ -1392,10 +1411,37 @@ function arrowPanel() {
                       ' &rarr; the built-in triangle is drawn')
               : 'no picture - the built-in triangle is drawn') + '</span></div>';
   }
-  h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="16" max="256" value="' + sz.w + '"' +
-       ' title="V5.1: the resolution budget. The picture\'s ink is fitted into the arrow box at this size, one mask pixel = one panel pixel, and the node draws it 1:1 and centred. Empty/0 = follow the largest arrow box.">' +
-       '<span class="dim">px budget; the ink is rasterised to fill the arrow box 1:1</span></div>';
+  // V5.2: the aspect lock and the mask budget. The mask field is AUTO (empty) by default and shows the raster
+  // it would use; typing a number pins it. A pinned mask smaller than the arrow box is what turns a 500 px
+  // picture into a staircase, so the box is the only thing an operator normally needs to touch.
+  const asp = arrowInkAspect();
+  const e0 = (typeof sel === 'number' && sel >= 0 && formats[cur] && formats[cur].els[sel]) ? formats[cur].els[sel] : null;
+  const locked = !!(e0 && e0.arLock);
+  h += '<div class="row"><label>aspect</label>' +
+       '<label class="dim" style="width:auto" title="V5.2: keep the arrow box on the picture\'s own aspect ratio - typing w sets h and the other way round, so the arrow fills the box and the mask is 1:1 with the panel">' +
+       '<input type="checkbox" id="parlock"' + (locked ? ' checked' : '') + '> lock w/h</label>' +
+       '<button title="set the arrow box to the picture\'s aspect: h = w / aspect, and turn the lock on" ' +
+       'onclick="fitArrowBox()">box = picture</button>' +
+       '<span class="dim" style="width:auto">' + (asp > 0 ? ('picture aspect ' + asp.toFixed(3)) : 'no picture') +
+       '</span></div>';
+  h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="0" max="512" value="' +
+       (arrowMaskPx ? arrowMaskPx : '') + '" placeholder="' + sz.w + '"' +
+       ' title="V5.2: resolution budget in px, 512 max (the node streams a mask row into a 64-byte buffer, so 512 is the widest it takes). EMPTY = auto: the picture\'s ink is rasterised to fill the largest arrow box, one mask pixel = one panel pixel, and the node draws it 1:1 and centred. A pinned value SMALLER than the box is upscaled by the node - jagged edges.">' +
+       '<span class="dim">px budget, empty = auto' + (arrowMaskPx ? '' : ' (' + sz.w + ')') + '</span></div>';
   return h;
+}
+
+// V5.2: `box = picture` - set the element's height from its width and the picture's aspect, and turn the lock
+// on, so the arrow fills its box exactly (mask 1:1 with the panel, no letterbox waste).
+function fitArrowBox() {
+  const e = (typeof sel === 'number' && sel >= 0 && formats[cur] && formats[cur].els[sel]) ? formats[cur].els[sel] : null;
+  if (!e || e.type !== 'arrow') return;
+  const a = arrowInkAspect();
+  if (!(a > 0)) { msg('no arrow picture to take the aspect from - upload one first'); return; }
+  e.arLock = true;
+  e.h = Math.max(1, Math.min(PANEL_H, Math.round(e.w / a)));
+  draw(); drawProps();
+  msg('arrow box ' + e.w + ' x ' + e.h + ' px = the picture aspect ' + a.toFixed(3) + ' (w/h locked)');
 }
 
 // V5.0: fill the three 72x72 thumbnails with the mask that goes into the pack for that set (the trimmed
@@ -1709,7 +1755,7 @@ function readJson(inp) {
     try {
       const p = JSON.parse(r.result);
       MAP = p.map || MAP;
-      arrowMaskPx = Math.max(0, Math.min(256, p.arrowMask | 0));   // V2.17: the arrow mask size travels too
+      arrowMaskPx = Math.max(0, Math.min(512, p.arrowMask | 0));   // V2.17/V5.2: 0 = auto, 512 = the node's limit
       const info = migrateProject(p);
       formats = p.formats; cur = p.active || 0;
       bgCache.length = 0;            /* V2.24: the loaded project brings its own pictures, drop the old ones */
@@ -2345,7 +2391,10 @@ function arrowSize() {
   // serve every design, so take the largest arrow box among all four (the node scales the bitmap into the
   // element's box anyway). The mask is what sets the picture's resolution - the element's w/h is the drawn
   // size, and a 400 px arrow box wants more than a 64 px mask.
-  if (arrowMaskPx) return { w: arrowMaskPx, h: arrowMaskPx };
+  if (arrowMaskPx) {
+    const p = Math.max(16, Math.min(512, arrowMaskPx));      /* V5.2: pinned budget, 512 = the node's limit */
+    return { w: p, h: p };
+  }
   let w = 64, h = 64;
   formats.forEach(function (f) {
     if (!f || !f.els) return;
@@ -2356,9 +2405,10 @@ function arrowSize() {
       }
     });
   });
-  // 256 px, not 128: the node streams the mask a row at a time now (a 512 px row is 64 B), so a larger arrow
-  // keeps its detail instead of being upscaled from a 128 px bitmap.
-  return { w: Math.max(16, Math.min(256, w)), h: Math.max(16, Math.min(256, h)) };
+  // V5.2: 512 px, the node's own limit - draw_arrow() streams the mask a row at a time into a 64-byte buffer
+  // (layout.c: a 512 px row is 64 B), so 512 is the widest mask that can be sent. The old cap of 256 meant an
+  // arrow box bigger than that was UPSCALED by nearest neighbour - hard, jagged edges ("the quality is low").
+  return { w: Math.max(16, Math.min(512, w)), h: Math.max(16, Math.min(512, h)) };
 }
 
 // PNG arrows: the operator can drop an image for each arrow set (up / down / both). It is thresholded to the
@@ -2393,8 +2443,11 @@ function arrowRaster(img, sx, sy, sw, sh, W, H, mode) {
   const g = c.getContext('2d');
   g.clearRect(0, 0, W, H);
   // V5.1: the picture is normally DOWNscaled (500 px -> 90 px). Smoothing gives honest edges here; the node
-  // then draws the mask 1:1 (draw_arrow), so this IS the edge the operator sees.
+  // then draws the mask 1:1 (draw_arrow), so this IS the edge the operator sees. V5.2: ask for the BEST
+  // filter (Chromium/Win uses a Lanczos-class one for 'high'; 'low' is bilinear, which at a 5:1 ratio picks
+  // single source pixels and stair-steps the outline before the threshold even runs).
   g.imageSmoothingEnabled = true;
+  try { g.imageSmoothingQuality = 'high'; } catch (e) { }
   g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
   let data;
   try { data = g.getImageData(0, 0, W, H).data; } catch (e) { return null; }
@@ -2433,26 +2486,46 @@ function arrowBitmapFromImage(img, W, H, mode) {
   return arrowRaster(img, 0, 0, s.w || W, s.h || H, W, H, mode);
 }
 
-// V5.1: the picture's INK BOX, measured in a working raster (long side <= 256 px, the picture's own aspect),
+// V5.1: the picture's INK BOX, measured in a working raster (long side <= 512 px, the picture's own aspect),
 // returned as a rectangle in working pixels. null = the threshold finds no ink at all.
+// V5.2: the working raster follows the 512 px mask limit (the bbox is a fraction of the picture, so it only
+// has to be fine enough to measure 1 px of a 512 px mask), and the result is cached on the image object -
+// the aspect lock asks for it on every keystroke.
 function arrowInkBox(img) {
   const s = arrowSrcSize(img);
   if (!s.w || !s.h) return null;
-  const k = Math.min(1, 256 / Math.max(s.w, s.h));
+  const tag = s.w + 'x' + s.h;
+  if (img && img._inkBox && img._inkTag === tag) return img._inkBox;
+  const k = Math.min(1, 512 / Math.max(s.w, s.h));
   const ww = Math.max(1, Math.round(s.w * k)), wh = Math.max(1, Math.round(s.h * k));
   const rows = arrowRaster(img, 0, 0, s.w, s.h, ww, wh, 2);
-  if (!rows) return null;
-  let x0 = ww, x1 = -1, y0 = wh, y1 = -1;
-  for (let y = 0; y < wh; y++)
-    for (let x = 0; x < ww; x++)
-      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-  if (x1 < 0) return null;
-  return { x0: x0, y0: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, W: ww, H: wh };
+  let res = null;
+  if (rows) {
+    let x0 = ww, x1 = -1, y0 = wh, y1 = -1;
+    for (let y = 0; y < wh; y++)
+      for (let x = 0; x < ww; x++)
+        if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 >= 0) res = { x0: x0, y0: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, W: ww, H: wh };
+  }
+  if (img) { try { img._inkBox = res; img._inkTag = tag; } catch (e) { } }
+  return res;
+}
+
+// V5.2: the aspect ratio (w / h) of the arrow picture's ink - the shape the arrow really is. 0 = no picture
+// (or no ink). The props panel's aspect lock and its `box = picture` button are driven by this.
+function arrowInkAspect() {
+  for (let i = 0; i < 3; i++) {
+    const im = arrowImages[i];
+    if (!im) continue;
+    const b = arrowInkBox(im);
+    if (b) return b.w / b.h;
+  }
+  return 0;
 }
 
 // V5.1: THE MASK THE NODE DRAWS, 1:1. Two defects the operator saw in the V5.0 pack ("the quality is low and

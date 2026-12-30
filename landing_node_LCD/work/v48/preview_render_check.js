@@ -421,6 +421,59 @@ const panelEmpty = page("arrowPanel()");
 check(/NO ink/.test(panelEmpty), 'a picture whose threshold finds no ink is called out in the panel');
 pxCtl.fill = null;
 
+/* 12. V5.2: "the quality is low" + "the w/h boxes do not work". The mask must follow the arrow BOX (up to the
+       node's own 512 px limit), the canvas must draw it 1:1, and the box must resize: plus the aspect lock. */
+function centreBand(w, h) {                 /* middle 50 % wide, 25 % tall -> aspect ratio 2:1 */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = Math.floor(h * 3 / 8); y < Math.ceil(h * 5 / 8); y++)
+    for (let x = Math.floor(w / 4); x < Math.ceil(w * 3 / 4); x++) {
+      const i = (y * w + x) * 4; d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
+    }
+  return d;
+}
+pxCtl.fill = centreBlock;
+const big = page("(function(){" +
+  "var fi=-1, ei=-1; formats.forEach(function(f,n){ if(f&&f.els) f.els.forEach(function(x,k){ if(x.type==='arrow'&&fi<0){fi=n;ei=k;} }); });" +
+  "cur=fi; sel=ei; arrowMaskPx=0;" +
+  "formats.forEach(function(f){ if(f&&f.els) f.els.forEach(function(e){ if(e.type==='arrow'){ e.w=400; e.h=400; } }); });" +
+  "var img=new Image(); img.naturalWidth=500; img.naturalHeight=500; img.width=500; img.height=500; arrowImages[0]=img;" +
+  "document.getElementById('pmode').value='v5'; document.getElementById('pa').value='1';" +
+  "var m=arrowMaskV5(img), sz=arrowSize(); return {mw:m?m.w:0, mh:m?m.h:0, szw:sz.w, szh:sz.h};})()");
+console.log('  a 400x400 arrow box: arrowSize ' + big.szw + 'x' + big.szh + ', mask ' + big.mw + 'x' + big.mh + ' px');
+check(big.mw === 400 && big.mh === 400 && big.szw === 400,
+      'a 400x400 arrow box gets a 400x400 mask - 1:1, no longer capped at 256 and upscaled');
+log.length = 0;
+page('draw()');
+const bigDraw = log.filter(function (d) { return d.k === 'image' && d.dw === 400 && d.dh === 400; }).length;
+check(bigDraw >= 1, 'the canvas draws it 400x400 (one mask pixel = one panel pixel)');
+const capMask = page("(function(){ arrowMaskPx=1024; var s=arrowSize(); arrowMaskPx=0; return s; })()");
+check(capMask.w === 512 && capMask.h === 512, 'the mask budget is capped at 512 px, the node\u2019s own limit (' +
+      capMask.w + ')');
+
+pxCtl.fill = centreBand;                   /* a 2:1 arrow - a NEW Image object, the ink box is cached per image */
+page("(function(){ var img=new Image(); img.naturalWidth=500; img.naturalHeight=500; img.width=500; img.height=500;" +
+     "arrowImages[0]=img; })()");
+page("drawProps()");
+page("(function(){ var e=formats[cur].els[sel]; e.arLock=true; e.w=200; e.h=200; })()");
+page("(function(){ var n=document.getElementById('pw'); n.value='300'; n.oninput.call(n); })()");
+const lk = page("(function(){ var e=formats[cur].els[sel]; return {w:e.w, h:e.h, a:arrowInkAspect()}; })()");
+check(Math.abs(lk.a - 2) < 0.05 && lk.w === 300 && Math.abs(lk.h - 150) <= 2,
+      'the aspect lock turns w=300 into h~150 for a 2:1 picture (' + lk.w + 'x' + lk.h + ', aspect ' +
+      lk.a.toFixed(3) + ')');
+page("(function(){ var n=document.getElementById('ph'); n.value='100'; n.oninput.call(n); })()");
+const lk2 = page("(function(){ var e=formats[cur].els[sel]; return {w:e.w, h:e.h}; })()");
+check(lk2.h === 100 && Math.abs(lk2.w - 200) <= 2, 'and h=100 back into w~200 (' + lk2.w + 'x' + lk2.h + ')');
+const fit = page("(function(){ var e=formats[cur].els[sel]; e.arLock=false; e.w=260; e.h=260; fitArrowBox();" +
+                 "return {w:e.w, h:e.h, lock:e.arLock}; })()");
+check(Math.abs(fit.h - 130) <= 2 && fit.lock === true,
+      'the `box = picture` button sets h from w and turns the lock on (' + fit.w + 'x' + fit.h + ')');
+const panelAsp = page("(function(){ return arrowPanel(); })()");
+check(/id="parlock"/.test(panelAsp) && /box = picture/.test(panelAsp) && /picture aspect 1\.9/.test(panelAsp),
+      'the arrow panel carries the lock tick box, the box = picture button and the picture aspect');
+check(/id="pmask"[^>]*value=""/.test(panelAsp),
+      'the mask field is AUTO (empty) by default, so a stray number cannot shrink the raster');
+pxCtl.fill = null;
+
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

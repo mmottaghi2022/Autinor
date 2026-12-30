@@ -17,7 +17,12 @@ will be drawn — the ink fits `arrowSize()` keeping its aspect, **one mask pixe
 500x500 PNG whose arrow is 45x44 px yields a ~90x88 mask for a 90x110 box, drawn 1:1 and centred. The
 mask no longer needs a trim pass (it IS the ink box). The preview (`arrowMaskCanvas()` + `drawEl()`) fits
 the same way; the V4.6 preview view keeps the old stretch, mirroring firmware_4. `ARR1` header w/h are
-the mask's own (unchanged format).
+the mask's own (unchanged format). **Designer V5.2 (no firmware change):** the raster budget is now 512 px —
+the node's own limit, `s_ar[64]` in `draw_arrow()` (a 512 px row is 64 B) — instead of 256, the downscale
+asks for `imageSmoothingQuality = 'high'`, the `mask` field is auto unless pinned, and the arrow element
+carries an aspect lock (`lock w/h`, `e.arLock`) plus a `box = picture` button. A mask no larger than the
+box was upscaled by the node (nearest neighbour) → 2-px stairs; with the box locked to the picture's aspect
+the mask is 1:1 with the panel.
 
 **Compatibility:** a V4.6 node stretches the same mask (it ignores nothing new), so a V5.1 pack still
 draws on firmware_4 — only the aspect differs. Nothing in LYT3/FNT3/the 16-bit DATA ACK changed.

@@ -78,6 +78,11 @@ floor `10` → **V4.6 262 px (2 cells of 131)**, **V5 173 px (advance 63 + 110)*
    the arrow keeps its shape and its edges. The V5.0 draft trimmed the mask and let the node stretch it,
    which squashed a square PNG in a 90x110 box and blew up ink that was smaller than the box (the
    "aspect ratio / quality" report).
+   **V5.2 (designer)**: the raster budget is 512 px (the node's `s_ar[64]` row limit) instead of 256, the
+   downscale asks for `imageSmoothingQuality = 'high'`, the `mask` field is auto unless pinned, and the
+   arrow element has an **aspect lock** + `box = picture` button. `ARR1` is 1 bit per pixel, so a sharp
+   edge is only possible when the mask is the size of the drawn figure; an anti-aliased arrow would need
+   a new object type (not in this milestone).
 4. No ARR1 in the pack → the built-in triangle, unchanged (`layout.c:458-490`).
 
 ### 2.3 Unchanged
