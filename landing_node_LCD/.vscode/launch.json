@@ -1,0 +1,48 @@
+{
+  // STORE-HARNESS DEBUGGING ON QEMU (Cortex-M3, mps2-an385) -- 2026-12-15
+  //
+  // The LCD node has no SWD (PA13/PA14 unused, SWJ disabled in firmware), so the firmware
+  // can only be debugged on the emulated platform: work\v36\sim links the REAL
+  // firmware_4\app\store.c + crc32.c with two stubs and harness.c, QEMU runs it frozen at
+  // reset (-S) with a gdbstub, and arm-none-eabi-gdb from tools\gcc-arm attaches.
+  //
+  //   qemu-system-arm -M mps2-an385 -nographic -S -gdb tcp::1234 -kernel out\store_harness_qemu.elf
+  //
+  // The task "qemu: harness (mps2-an385, gdb :1234)" (tasks.json) starts QEMU; these
+  // configurations attach with cpptools (type cppdbg, MIMode gdb) - debugger, breakpoints
+  // in store.c, step, watch, memory all work. Evidence: work\v36\hw-2026-12-15\
+  // qemu-debug-gdb-demo.txt + work\v36\sim\out\qemu-run-20261215-135159\summary.txt.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "QEMU harness (starts QEMU, gdb :1234)",
+      "type": "cppdbg",
+      "request": "attach",
+      "program": "${workspaceFolder}/work/v36/sim/out/store_harness_qemu.elf",
+      "miDebuggerPath": "${workspaceFolder}/../tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe",
+      "miDebuggerServerAddress": "localhost:1234",
+      "MIMode": "gdb",
+      "cwd": "${workspaceFolder}/work/v36/sim",
+      "setupCommands": [
+        { "text": "set pagination off", "description": "no paging", "ignoreFailures": true },
+        { "text": "set confirm off", "description": "no prompt", "ignoreFailures": true },
+        { "text": "break harness.c:112", "description": "stop at the loop after sim_done = 1 (harness finished)", "ignoreFailures": true }
+      ],
+      "preLaunchTask": "qemu: harness (mps2-an385, gdb :1234)"
+    },
+    {
+      "name": "QEMU harness (QEMU already running, gdb :1234)",
+      "type": "cppdbg",
+      "request": "attach",
+      "program": "${workspaceFolder}/work/v36/sim/out/store_harness_qemu.elf",
+      "miDebuggerPath": "${workspaceFolder}/../tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe",
+      "miDebuggerServerAddress": "localhost:1234",
+      "MIMode": "gdb",
+      "cwd": "${workspaceFolder}/work/v36/sim",
+      "setupCommands": [
+        { "text": "set pagination off", "description": "no paging", "ignoreFailures": true },
+        { "text": "set confirm off", "description": "no prompt", "ignoreFailures": true }
+      ]
+    }
+  ]
+}

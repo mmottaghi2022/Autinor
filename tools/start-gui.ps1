@@ -22,6 +22,15 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 
+# V4.7: the window is the session. It carries one name (Cognika iCAN GUI), it takes down whatever a
+# previous session left behind, and everything it starts stops when it stops - including the upload
+# server on 8092, which is started HERE (with -OwnerPid) and watches that pid.
+$sessionName = 'Cognika iCAN GUI'
+try { $Host.UI.RawUI.WindowTitle = $sessionName } catch { }
+$uploadSrv  = Join-Path $PSScriptRoot '..\landing_node_LCD\tools\lcd-v36-upload-server.ps1'
+$uploadStop = Join-Path $PSScriptRoot '..\landing_node_LCD\tools\stop-v36-upload.ps1'
+$uploadPidF = Join-Path $env:TEMP 'v36-upload.pid'
+
 # --- no addresses here on purpose -------------------------------------------------------------
 #  This launcher used to pass "-Dongle COM4 -BoardVia dongle", which is one machine's port. The GUI
 #  now finds the ESP32 dongle's USB port itself (VID_303A) and discovers its WiFi address through
@@ -32,6 +41,13 @@ $old = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
 foreach ($p in $old) {
     Write-Host ("stopping previous server pid " + $p.ProcessId)
     try { Stop-Process -Id $p.ProcessId -Force } catch { }
+}
+# the upload server of that session and any node sender it had started (found by command line: an
+# HttpListener's port owner is HTTP.sys/pid 4, so a pid file is not enough - and after an X-close
+# there is no pid file at all)
+if (Test-Path -LiteralPath $uploadStop) {
+    try { & powershell -NoProfile -ExecutionPolicy Bypass -File $uploadStop -Quiet | Out-Null } catch { }
+    Remove-Item -LiteralPath $uploadPidF -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 2
 
@@ -46,7 +62,7 @@ Write-Host ('  (the dongle''s SLCAN server is its own port 8090 - it is not part
 
 $cli = @('-NoProfile', '-ExecutionPolicy', 'Bypass',
          '-File', (Join-Path $PSScriptRoot 'icangui-web.ps1'),
-         '-HttpPort', $HttpPort)
+         '-HttpPort', $HttpPort, '-OwnerPid', $PID)
 # One port for every page. A second port is only opened when -PanelPort is passed on purpose, and it
 # then serves the same routes as an alias (nothing links to it).
 if ($PanelPort -gt 0) { $cli += @('-PanelPort', $PanelPort) }
@@ -61,4 +77,37 @@ elseif (-not $NoBoard) {
 }
 if ($NoBoard) { $cli += '-NoDongle' }
 if (-not $NoOpen) { $cli += @('-Open', '-OpenPanel', '-OpenLcd', '-OpenFlash', '-OpenCanlab', '-OpenDoctor') }
-& powershell.exe @cli
+
+# --- the V3.6 CAN upload server (port 8092) ------------------------------------------------------
+# Deliberately a separate server (landing_node_LCD\tools\lcd-v36-upload-server.ps1): the V3.6 pack
+# upload needs a UID session the V2 route in the GUI does not speak.  It is started HERE now, with
+# -OwnerPid = this PowerShell's pid: the server checks that pid once a second and, when it is gone
+# (this window was closed, Ctrl+C, crash), stops its senders and exits by itself.  Started with
+# Start-Process, not `start`: a child that inherits this console's handles makes anything that pipes
+# start-gui.ps1 wait for ever.
+if (Test-Path -LiteralPath $uploadSrv) {
+    $busy = $false
+    try { $busy = [bool](Get-NetTCPConnection -LocalPort 8092 -State Listen -ErrorAction SilentlyContinue) } catch { $busy = $false }
+    if ($busy) {
+        Write-Host 'upload server 8092 already running (stopped first by the session guard above)'
+    } else {
+        # -NoGuiRelease: the GUI server holds the dongle itself and hands it over inside its own proxy
+        # (Invoke-UploadProxy) - the backend's call-back /api/can/close could not be served while the
+        # GUI is blocked waiting for this backend's answer.
+        $up = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Minimized -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $uploadSrv, '-OwnerPid', $PID, '-NoGuiRelease')
+        Set-Content -LiteralPath $uploadPidF -Value $up.Id -Encoding ascii
+        Write-Host ('upload server 8092 started (pid ' + $up.Id + ', stops with this window)')
+    }
+}
+
+try {
+    & powershell.exe @cli
+} finally {
+    # the GUI server is gone: take the upload server (and any sender it started) down with it
+    if (Test-Path -LiteralPath $uploadStop) {
+        try { & powershell -NoProfile -ExecutionPolicy Bypass -File $uploadStop -Quiet | Out-Null } catch { }
+    }
+    Remove-Item -LiteralPath $uploadPidF -Force -ErrorAction SilentlyContinue
+    try { $Host.UI.RawUI.WindowTitle = $sessionName + ' - stopped' } catch { }
+}

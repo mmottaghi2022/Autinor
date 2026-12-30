@@ -52,21 +52,29 @@ for (let i = 0; i < count; i++) {
       codes.map(function (c) { return (c >= 32 && c < 127) ? String.fromCharCode(c) : ('#' + c); }).join(''));
     console.log(`    payload ${len} B, expected ${need} B  ${need === len ? 'ok' : '<-- MISMATCH'}`);
     if (need !== len) problems++;
-  } else if (magic === 'LYT1') {
+  } else if (magic === 'LYT1' || magic === 'LYT2' || magic === 'LYT3') {
+    /* V5.0: LYT2 = 18-byte records (spacing + 16-bit height), LYT3 = 24-byte records - six more bytes carry
+       the element's full colour (fg R,G,B at p[18..20], bg R,G,B at p[21..23]); the palette bytes p[12]/p[13]
+       are still there (a V4.6 node reads them, and p[13] == 255 still means "no fill"). */
+    const v   = (magic === 'LYT3') ? 3 : (magic === 'LYT2' ? 2 : 1);
+    const rec = (v === 3) ? 24 : (v === 2 ? 18 : 16);
     const idx = u8(start + 4), bg = u8(start + 5), n = u8(start + 6);
-    console.log(`    layout ${idx}  background ${PAL[bg] || bg}  ${n} element(s)`);
+    const hex2 = function (c) { return ('0' + c.toString(16)).slice(-2); };
+    console.log(`    layout ${idx} (${magic})  background ${PAL[bg] || bg}  ${n} element(s)`);
     let q = start + 7;
-    let need = 7 + n * 16;
     for (let e = 0; e < n; e++) {
       const t = u8(q), x = u16(q + 1), y = u16(q + 3), w = u16(q + 5), h = u16(q + 7);
       const font = u8(q + 9), al = u8(q + 10), va = u8(q + 11), fg = u8(q + 12), bgc = u8(q + 13);
-      const size = u8(q + 14), arrow = u8(q + 15);
+      const arrow = u8(q + 15);
+      const size = (v >= 2) ? (u8(q + 14) | (u8(q + 17) << 8)) : u8(q + 14);
+      const fgTxt = (v === 3) ? ('#' + hex2(u8(q + 18)) + hex2(u8(q + 19)) + hex2(u8(q + 20))) : (PAL[fg] || fg);
+      const bgTxt = (v === 3 && bgc !== 255) ? (' fill #' + hex2(u8(q + 21)) + hex2(u8(q + 22)) + hex2(u8(q + 23))) : '';
       console.log(`      ${(TYPE[t] || ('type' + t)).padEnd(6)} x${String(x).padStart(4)} y${String(y).padStart(4)} ` +
         `${String(w).padStart(4)}x${String(h).padStart(3)}  font${font} ${ALIGN[al]}/${VALIGN[va]} ` +
-        `${PAL[fg] || fg}  size ${size || 'slot'}${t === 3 ? ('  arrow set ' + arrow) : ''}`);
-      q += 16;
+        `${fgTxt}${bgTxt}  size ${size || 'slot'}${t === 3 ? ('  arrow set ' + arrow) : ''}`);
+      q += rec;
     }
-    q = start + 7 + n * 16;
+    q = start + 7 + n * rec;
     let sCount = 0;
     while (q < end) {
       let l = 0; while (q + l < end && b[q + l] !== 0) l++;

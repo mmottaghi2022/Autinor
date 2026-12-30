@@ -184,7 +184,6 @@ static void design_read(uint8_t index, Design *d)
             e->spacing = (int8_t)p[16];                 /* signed: negative tightens the run */
             e->size    = (uint16_t)(e->size | ((uint16_t)p[17] << 8));
         }
-
         d->strOff[i] = 0;
         off = (uint16_t)(off + (ver2 ? 18 : 16));
         if (e->type == ET_TEXT || e->type == ET_NAME || e->type == ET_OOS || e->type == ET_OOSF)
@@ -1050,8 +1049,11 @@ void LAYOUT_Background(uint8_t index)
        (raw 24-bit) is painted straight out of the FAT. Same model as the vendor's image_table ->
        ShowBitmap: drop a file on the drive with Explorer and it is on the glass at the next repaint.
        Such a picture cannot be restored by region (a FAT file has no seekable pixel rows), so it also
-       switches the partial repaint off. */
+       switches the partial repaint off.
+       V4.0: the volume only exists when the Mini-USB Mass Storage is built (disk.c carries it), so the
+       whole source is compiled out with ENABLE_MINI_USB=0 and the stored BGD1 object is the only path. */
     s_bgFromDisk = 0;
+#if ENABLE_MINI_USB
     if (DISK_PaintBackground(index))
     {
         s_bgFromDisk = 1;
@@ -1065,6 +1067,7 @@ void LAYOUT_Background(uint8_t index)
         s_bgFromDisk = 1;
         return;
     }
+#endif
 
     if (!d || !d->valid)
     {

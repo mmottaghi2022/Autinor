@@ -1,0 +1,273 @@
+'use strict';
+/*
+ * V5.0 - smoke test of the render PREVIEW in Lcd_node_gui/index.html, without a browser.
+ *
+ * Why: the page's canvas is the only place the operator can see the proposal before the firmware is
+ * changed, so the preview itself has to be verified: it must run in BOTH modes ("v5" = the proposal,
+ * "v46" = what the node draws today) and the two must differ exactly where the milestone says they do.
+ *
+ * How: the first <script> block of index.html is run in a Node `vm` context with a stub DOM and a stub
+ * 2D context whose measureText() reports a synthetic PROPORTIONAL face (tabular digits, a wide 'G').
+ * The stub records every fillText()/fillRect()/drawImage() call, so the pen positions can be read back.
+ *
+ *   node work\v48\preview_render_check.js
+ *
+ * Exit code 0 = every check passed.
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const PAGE = path.join(__dirname, '..', '..', 'Lcd_node_gui', 'index.html');
+const html = fs.readFileSync(PAGE, 'utf8');
+const m = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!m) { console.error('no <script> block in ' + PAGE); process.exit(2); }
+const src = m[1];
+
+let pass = 0, fail = 0;
+function check(ok, what) {
+  if (ok) pass++; else fail++;
+  console.log((ok ? '  ok   ' : '  FAIL ') + what);
+}
+
+/* ---------------------------------------------------------------- stub DOM ------------------------- */
+const log = [];                     /* every draw call: { k: 'text'|'rect'|'image', ... } */
+
+function fontPx(fontStr) {
+  const mm = /(\d+)px/.exec(String(fontStr || ''));
+  return mm ? parseInt(mm[1], 10) : 16;
+}
+/* synthetic face: 0.60 em per glyph, 'G' 0.72, '1'/'i' 0.34, 'F' 0.56 - i.e. PROPORTIONAL */
+function advanceOf(ch, px) {
+  const k = (ch === 'G') ? 0.72 : (ch === '1' || ch === 'i') ? 0.34 : (ch === 'F') ? 0.56 :
+            (ch === ' ') ? 0.28 : 0.60;
+  return px * k;
+}
+
+function stubCtx(canvas) {
+  const c = {
+    canvas: canvas,
+    font: '', fillStyle: '', strokeStyle: '', textBaseline: '', letterSpacing: '',
+    imageSmoothingEnabled: true,
+    save() { }, restore() { }, beginPath() { }, arc() { }, fill() { }, stroke() { },
+    moveTo() { }, lineTo() { }, clearRect() { }, setTransform() { }, translate() { }, scale() { },
+    fillRect(x, y, w, h) { log.push({ k: 'rect', x: x, y: y, w: w, h: h, c: c.fillStyle }); },
+    drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh) {
+      log.push({ k: 'image', img: img, sx: sx, sy: sy, sw: sw, sh: sh, dx: dx, dy: dy, dw: dw, dh: dh });
+    },
+    fillText(t, x, y) { log.push({ k: 'text', t: String(t), x: x, y: y, font: c.font }); },
+    measureText(t) {
+      const px = fontPx(c.font);
+      const s = String(t);
+      const w = advanceOf(s[0] || ' ', px);
+      return {
+        width: advanceOf(s, px) * s.length,
+        actualBoundingBoxLeft: -0.06 * px,
+        actualBoundingBoxRight: w + 0.04 * px,
+        actualBoundingBoxAscent: 0.72 * px,
+        actualBoundingBoxDescent: 0.20 * px
+      };
+    },
+    getImageData() { return { data: new Uint8ClampedArray(4) }; }
+  };
+  return c;
+}
+
+const els = {};
+let seq = 0;
+function fakeEl(id) {
+  if (els[id]) return els[id];
+  const e = {
+    id: id || '', value: '', checked: false, textContent: '', innerHTML: '', className: '',
+    style: {}, options: [], children: [], width: 854, height: 480, selectedIndex: 0, files: null,
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() { }, removeEventListener() { }, click() { }, focus() { }, blur() { },
+    setAttribute() { }, getAttribute() { return null; }, remove() { },
+    querySelector() { return fakeEl('__q' + (seq++)); }, querySelectorAll() { return []; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 854, height: 480 }; },
+    getContext() { if (!this._ctx) this._ctx = stubCtx(this); return this._ctx; },
+    classList: { add() { }, remove() { }, toggle() { }, contains() { return false; } }
+  };
+  els[id] = e;
+  return e;
+}
+
+const document = {
+  getElementById: function (id) { return fakeEl(id); },
+  createElement: function (t) { return fakeEl('__' + t + (seq++)); },
+  querySelector: function () { return fakeEl('__q' + (seq++)); },
+  querySelectorAll: function () { return []; },
+  addEventListener: function () { },
+  body: fakeEl('body')
+};
+
+const sandbox = {
+  document: document,
+  console: console,
+  window: { addEventListener: function () { }, innerWidth: 1400, innerHeight: 900, location: { href: '' } },
+  Image: function () { return { src: '', width: 0, height: 0, complete: false, naturalWidth: 0 }; },
+  FileReader: function () { return { readAsDataURL: function () { } }; },
+  Blob: function () { },
+  URL: { createObjectURL: function () { return ''; }, revokeObjectURL: function () { } },
+  localStorage: { getItem: function () { return null; }, setItem: function () { }, removeItem: function () { } },
+  fetch: function () { return Promise.reject(new Error('no network in this test')); },
+  setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearInterval,
+  alert: function () { }, prompt: function () { return null; }, confirm: function () { return false; }
+};
+sandbox.self = sandbox.window;
+sandbox.globalThis = sandbox;
+
+const ctxObj = vm.createContext(sandbox);
+try {
+  vm.runInContext(src, ctxObj, { filename: 'index.html<script>' });
+} catch (e) {
+  console.error('the page script threw while loading: ' + e.message);
+  console.error(e.stack);
+  process.exit(2);
+}
+
+/* A second script in the SAME context sees the page's top-level let/const, so the probe runs inside the
+   page's own scope. */
+function page(code) { return vm.runInContext(code, ctxObj, { filename: 'probe' }); }
+
+console.log('V5 render preview - ' + path.basename(PAGE));
+
+/* 1. both modes must draw the built-in presets without throwing */
+page("document.getElementById('pmode').value = 'v5'");
+log.length = 0;
+let okV5 = true, okV46 = true;
+try { page('draw()'); } catch (e) { okV5 = false; console.error('  v5 draw() threw: ' + e.message); }
+const nV5 = log.length;
+page("document.getElementById('pmode').value = 'v46'");
+log.length = 0;
+try { page('draw()'); } catch (e) { okV46 = false; console.error('  v46 draw() threw: ' + e.message); }
+const nV46 = log.length;
+check(okV5 && nV5 > 0, 'draw() runs in the V5 proposal mode (' + nV5 + ' draw calls)');
+check(okV46 && nV46 > 0, 'draw() runs in the V4.6 mode (' + nV46 + ' draw calls)');
+
+/* 2. the floor element: the run follows the glyph advances in v5, the single cell in v46 */
+const fw = page("(function(){" +
+  "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+  "var sp=fontSpec(e), rr=slotRaster(e), em=rr.em||sp.px;" +
+  "document.getElementById('pmode').value='v5'; var a=runWidth5(e,'10');" +
+  "document.getElementById('pmode').value='v46'; var b=runWidth(e,2), c=cellAdvance(e);" +
+  "return {v5:a, v46:b, cell:c, adv1:glyphAdvance('1',sp.family,sp.bold,em), adv0:glyphAdvance('0',sp.family,sp.bold,em)};})()");
+console.log('  floor "10": v46 run = ' + fw.v46 + ' px (2 cells of ' + fw.cell + '), v5 run = ' + fw.v5 +
+            ' px (advance 1 = ' + fw.adv1 + ', 0 = ' + fw.adv0 + ')');
+check(fw.v5 === fw.adv1 + fw.adv0, 'v5 run width = sum of the glyph advances');
+check(fw.v5 < fw.v46, 'the proposal is tighter than two cells for "10"');
+
+/* 3. the pen: v5 steps by the advance; v46 by the cell PLUS the change of the ink centring (that is the
+      defect: the drawn origins move by cw + (inkOffset(next) - inkOffset(this))). */
+function pens(mode, text) {
+  log.length = 0;
+  page("(function(){" +
+    "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+    "document.getElementById('pmode').value='" + mode + "';" +
+    "e.x=200;" +
+    "var keepTextOf=textOf; textOf=function(){return '" + text + "';};" +
+    "var keepState=state; state=function(){return {crep:1,label:'" + text + "',fmt:cur,oos:0,arrow:0,call:false};};" +
+    "drawEl(e, state(), false); textOf=keepTextOf; state=keepState;})()");
+  return log.filter(function (d) { return d.k === 'text'; });
+}
+const p5 = pens('v5', '10'), p46 = pens('v46', '10');
+check(p5.length === 2 && p46.length === 2, 'one fillText per glyph in both modes (' + p5.length + '/' + p46.length + ')');
+if (p5.length === 2 && p46.length === 2) {
+  const s5 = Math.round(p5[1].x - p5[0].x), s46 = Math.round(p46[1].x - p46[0].x);
+  const dxi = page("(function(){var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+    "var sp=fontSpec(e), rr=slotRaster(e), em=rr.em||sp.px;" +
+    "return {i:inkOffset('1',sp.family,sp.bold,em,rr.cellW), z:inkOffset('0',sp.family,sp.bold,em,rr.cellW)};})()");
+  console.log('  pen step for "10": v5 = ' + s5 + ' px, v46 = ' + s46 + ' px (cell ' + fw.cell +
+              ' + inkOffset 0->1 = ' + Math.round(dxi.z - dxi.i) + ')');
+  check(s5 === Math.round(fw.adv1), 'v5 steps by the advance of the first glyph');
+  check(s46 === Math.round(fw.cell + dxi.z - dxi.i), 'v46 steps by the cell + the change of the ink centring');
+  check(s5 < s46, 'the proposal packs the digits closer');
+}
+
+/* 4. arrow mask: a mask with a 3x3 ink square must be TRIMMED in v5 and stay the whole rectangle in v46 */
+page("(function(){var img=new Image(); arrowImages[0]=img;})()");
+const mk = page("(function(){" +
+  "var W=8,H=8;" +
+  "var orig=arrowBitmapFromImage;" +
+  "arrowBitmapFromImage=function(){var g=[];for(var y=0;y<H;y++){var r=new Uint8Array(1);" +
+  "if(y>=3&&y<=5) r[0]|=((0x80>>2)|(0x80>>3)|(0x80>>4)); g.push(r);}return g;};" +
+  "arrowMaskPx=8;" +
+  "document.getElementById('pmode').value='v5'; var a=arrowMaskCanvas(0,'#fff');" +
+  "document.getElementById('pmode').value='v46'; var b=arrowMaskCanvas(0,'#fff');" +
+  "arrowBitmapFromImage=orig; return {w5:a?a.width:0,h5:a?a.height:0,w46:b?b.width:0,h46:b?b.height:0};})()");
+console.log('  arrow mask canvas: v46 ' + mk.w46 + 'x' + mk.h46 + ' px, v5 ' + mk.w5 + 'x' + mk.h5 + ' px');
+check(mk.w5 === 3 && mk.h5 === 3, 'v5 trims the mask to its ink bounding box (3x3)');
+check(mk.w46 === 8 && mk.h46 === 8, 'v46 keeps the whole mask rectangle (the frame on the glass)');
+
+/* 5. the TEST FLOOR box: the typed string reaches the floor label, the CREP map is untouched, and the
+      hint reports the two run widths / any glyph the slot does not carry */
+const tf = page("(function(){" +
+  "var before=MAP.map(function(m){return m.label;}).join('|');" +
+  "document.getElementById('ptest').value='10';" +
+  "var st=state();" +
+  "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+  "var shown=textOf(e, st);" +
+  "draw(); var hint=document.getElementById('ptestinfo').textContent;" +
+  "document.getElementById('ptest').value='';" +
+  "var after=MAP.map(function(m){return m.label;}).join('|');" +
+  "return {shown:shown, hint:hint, same:(before===after), off:state().label};})()");
+check(tf.shown === '10', 'the test string becomes the floor text (' + JSON.stringify(tf.shown) + ')');
+check(tf.same, 'the CREP map is untouched by the test string');
+check(/V5 \d+ px, V4\.6 \d+ px/.test(tf.hint), 'the hint reports the run width in both modes: ' + JSON.stringify(tf.hint));
+check(tf.off !== '10', 'an empty test box goes back to the CREP label (' + JSON.stringify(tf.off) + ')');
+
+const miss = page("(function(){document.getElementById('ptest').value='Z';" +
+  "draw(); var h=document.getElementById('ptestinfo').textContent;" +
+  "document.getElementById('ptest').value=''; draw(); return h;})()");
+check(/not in the slot: Z/.test(miss), 'a character the slot does not carry is named: ' + JSON.stringify(miss));
+
+/* 6. V5.0 removed the floor's centre anchor: x is the left edge, so it can be dragged to the panel edge,
+      and the pack must write align = 0 (the node draws a box-less text from x when align == 0) */
+const ed = page("(function(){" +
+  "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+  "document.getElementById('ptest').value='1';" +
+  "document.getElementById('pmode').value='v5'; var a=edgeInfo(e);" +
+  "document.getElementById('pmode').value='v46'; var b=edgeInfo(e);" +
+  "e.x=0; fitCurrent(e); var xmin=e.x, w=e.w;" +
+  "var els=formats[cur].els, i=-1; for(var k=0;k<els.length;k++) if(els[k].type==='floor'){i=k;break;}" +
+  "var o=layoutObject(cur, fontTable()); var align=o[7+i*18+10];" +
+  "var f=slotRaster(e); var null_anchor=centreAnchor(e);" +
+  "document.getElementById('ptest').value=''; draw();" +
+  "return {v5:a, v46:b, xmin:xmin, w:w, align:align, anchored:null_anchor};})()");
+check(ed.anchored === false, 'the floor is no longer centre-anchored');
+check(ed.xmin === 0, 'the floor can be dragged to the panel edge (x = ' + ed.xmin + ', box ' + ed.w + ')');
+check(ed.align === 0, 'the pack writes align = 0 for the floor (left edge of the run): ' + ed.align);
+check(/edge stop 0 px left/.test(ed.v5), 'the edge readout: ' + JSON.stringify(ed.v5));
+check(ed.v5 !== ed.v46, 'the two modes still differ on the right-hand stop: ' + JSON.stringify(ed.v46));
+
+/* 7. V5.0 colour picker: the Windows dialog's RGB is snapped to the node palette (app.c PAL_Color) */
+const col = page("(function(){return {amber: nearestPal('#ffb000'), white: nearestPal('#f8f8f8')," +
+  " blue: nearestPal('#1e90ff'), black: nearestPal('#101010'), red: nearestPal('#d03030')};})()");
+check(col.amber === 2, 'an exact palette colour is left alone (#ffb000 -> amber, index ' + col.amber + ')');
+check(col.white === 1, '#f8f8f8 snaps to white (index ' + col.white + ')');
+check(col.blue === 5, '#1e90ff (dodger blue) snaps to the node blue (index ' + col.blue + ')');
+check(col.black === 0, '#101010 snaps to black (index ' + col.black + ')');
+check(col.red === 4, '#d03030 snaps to red (index ' + col.red + ')');
+
+/* 8. V5.0 full colour: a colour that is not a palette entry switches the layout record to LYT3 (+6 bytes) */
+const lyt = page("(function(){" +
+  "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+  "var a=layoutObject(cur, fontTable());" +                         /* palette colours only -> LYT2 */
+  "e.fgHex='#1e90ff'; e.fg=nearestPal('#1e90ff'); var b=layoutObject(cur, fontTable());" +   /* picked colour -> LYT3 */
+  "var out={a:String.fromCharCode(a[0],a[1],a[2],a[3]), b:String.fromCharCode(b[0],b[1],b[2],b[3])," +
+  "  la:a.length, lb:b.length, n:b[6]};" +
+  "var i0=formats[cur].els.indexOf(e), rec=7+i0*24;" +
+  "out.fg=[b[rec+18],b[rec+19],b[rec+20]]; out.bg=[b[rec+21],b[rec+22],b[rec+23]]; out.idx=b[rec+12];" +
+  "delete e.fgHex;" +
+  "return out;})()");
+check(lyt.a === 'LYT2', 'an all-palette design still ships LYT2 (a V4.6 node reads it): ' + lyt.a);
+check(lyt.b === 'LYT3', 'a picked element colour switches that design to LYT3: ' + lyt.b);
+check(lyt.fg[0] === 0x1e && lyt.fg[1] === 0x90 && lyt.fg[2] === 0xff,
+      'the record carries the RGB that was picked: ' + lyt.fg.join(','));
+check(lyt.lb === lyt.la + 6 * lyt.n, 'LYT3 adds exactly 6 bytes per element (' + lyt.la + ' -> ' + lyt.lb +
+      ', ' + lyt.n + ' elements)');
+check(lyt.idx === 5, 'the palette byte of the record still names the nearest entry (blue = 5): ' + lyt.idx);
+
+console.log('');
+console.log(pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

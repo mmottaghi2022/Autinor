@@ -5,8 +5,13 @@
 #include "ican.h"
 #include "ican_ring.h"
 #include "config.h"
-#include "usb.h"
+#if ENABLE_MINI_USB
+#include "usb.h"                                 /* USB_IrqHandler: the shared vector, V4.0 switch */
+#endif
 #include "uart.h"
+#ifdef DIAG_TRACE
+#include "proto.h"                                 /* V4.1 diag only: PROTO_IsBusy() for the hold-off gate */
+#endif
 
 /* ---- V3.2 DIAGNOSTIC CAPTURE (absent from a normal build) ------------------------------------------
  *
@@ -51,6 +56,20 @@ static volatile uint16_t s_txWaitMax;
 #define DIAG_QLEN       16              /* 16 x 12 B = 192 B of RAM */
 #define DIAG_REC_RX     1
 #define DIAG_REC_QFULL  2
+/* V4.1 diag records (see work\v36\V41_FIFO0_MULTI_FRAME_HARDWARE_TEST_PLAN.md 7.3):
+     DIAG_REC_DRN  one per fifo_drain() entry, INCLUDING zero-copy entries
+     DIAG_REC_ARM  one per hold-off arm attempt (success, refusal or timeout)
+     DIAG_REC_REL  DX-B only (CAN_DIAG_RFOM_WAIT): one per RFOM0 release, with the read-back   */
+#define DIAG_REC_DRN    3
+#define DIAG_REC_ARM    4
+#if defined(CAN_DIAG_RFOM_WAIT)
+#define DIAG_REC_REL    5
+/* DX-B observation guard: the number of RF0R reads after a release before the event is recorded as a
+   timeout (to=1). A measurement guard, not a hardware bound - see the test plan 5.2. */
+#ifndef CAN_DIAG_RFOM_ITERS
+#define CAN_DIAG_RFOM_ITERS  64
+#endif
+#endif
 
 typedef struct {
     uint16_t id;
@@ -63,6 +82,43 @@ static volatile DiagRec  s_drec[DIAG_QLEN];
 static volatile uint8_t  s_dHead, s_dTail, s_dLost;
 static volatile uint16_t s_rxFrames, s_qDrops, s_txOk, s_txFail;
 static volatile uint8_t  s_qHigh;
+
+/* V4.0 bench diag (DIAG_TRACE only): WHERE a frame leaves FIFO0 and by WHOM.
+      drni     fifo_drain() entries from the RX interrupt (USB_LP_CAN1_RX0_IRQHandler)
+      drnl     fifo_drain() entries from the main loop (ICAN_Service)
+      fmpi     FMP0 read at the last interrupt entry (1..3 = that many messages were pending)
+      fmpl     FMP0 read at the last loop entry
+      drmax    most frames one fifo_drain() call took out of FIFO0
+      drmulti  drain calls that took 2 or more frames
+   One physical frame must be one drain, one record. If drni+drnl is far above rx=, or drmulti climbs,
+   the drain is being entered (or looping) more often than there are frames. */
+static volatile uint16_t s_drnIrq, s_drnLoop, s_drnMax, s_drnMulti;
+static volatile uint8_t  s_fmpIrq, s_fmpLoop;
+
+/* V4.1 diag (DX-A/DX-B): the caller of the fifo_drain() currently running. Set by the two callers just
+   before they call it: 1 = RX interrupt (USB_LP_CAN1_RX0_IRQHandler), 0 = ICAN_Service() poll. It only
+   feeds the [DRN] record; fifo_drain() itself is untouched outside the DIAG_TRACE blocks. */
+static volatile uint8_t  s_diagCtx;
+#if defined(CAN_DIAG_RFOM_WAIT)
+/* DX-B only: releases whose RFOM0 read-back did not clear inside the observation guard, and the
+   per-drain release index. Never compiled into DX-A (CAN_DIAG_RFOM_WAIT is not defined there) and
+   never into production (DIAG_TRACE is not defined there). */
+static volatile uint16_t s_diagRfomTo;
+static volatile uint8_t  s_diagRelIx;
+#endif
+
+/* V4.1 diag: DWT cycle counter, addressed directly - this CMSIS copy defines no DWT struct, the same
+   pattern lcd.c uses for its bus benchmarks (lcd.c, "this CMSIS copy does not define DWT"). Used for
+   the hold-off guard (msTimer is frozen while PRIMASK is set) and, in DX-B, for the [REL] dt field. */
+#define DIAG_DEMCR      (*(volatile uint32_t *)0xE000EDFCUL)
+#define DIAG_DWT_CTRL   (*(volatile uint32_t *)0xE0001000UL)
+#define DIAG_DWT_CYCCNT (*(volatile uint32_t *)0xE0001004UL)
+
+static void diag_dwt_enable(void)
+{
+    DIAG_DEMCR     |= (1UL << 24);          /* TRCENA: enable the debug/cycle-counter block */
+    DIAG_DWT_CTRL  |= 1UL;                  /* CYCCNTENA: the cycle counter counts           */
+}
 
 /* ISR context only. Bounded by construction: a full ring loses the record and counts it. */
 static void diag_push(uint8_t kind, uint16_t id, uint8_t dlc, const uint8_t d[8])
@@ -116,6 +172,65 @@ void ICAN_DiagDump(void)
             UART_DebugHex(d[0]);
             UART_Debug("\r\n");
         }
+        else if (kind == DIAG_REC_DRN)
+        {
+            /* V4.1 diag: one per fifo_drain() entry, zero-copy entries included.
+               d[0]=snapshot k, d[1]=copies n, d[2]=ctx (1=I, 0=P), d[3]=FOVR0 at entry,
+               d[4]=FULL0 at entry, d[5]=FMP0 after the loop. */
+            UART_Debug("[DRN] k=");
+            UART_DebugNum(d[0]);
+            UART_Debug(" n=");
+            UART_DebugNum(d[1]);
+            UART_Debug(" ctx=");
+            UART_Debug(d[2] ? "I" : "P");
+            UART_Debug(" fovr=");
+            UART_DebugNum(d[3]);
+            UART_Debug(" full=");
+            UART_DebugNum(d[4]);
+            UART_Debug(" fmp_end=");
+            UART_DebugNum(d[5]);
+            UART_Debug("\r\n");
+        }
+        else if (kind == DIAG_REC_ARM)
+        {
+            /* V4.1 diag: one per hold-off arm attempt (st: 0 ok, 1 timeout, 2..6 refusal - see ican.c).
+               d[0]=k, d[1]=st, d[2]=FMP0 observed, d[3]=saved PRIMASK, d[4]=FMPIE0, d[5..7]=iterations. */
+            UART_Debug("[ARM] k=");
+            UART_DebugNum(d[0]);
+            UART_Debug(" st=");
+            UART_DebugNum(d[1]);
+            UART_Debug(" fmp=");
+            UART_DebugNum(d[2]);
+            UART_Debug(" pm=");
+            UART_DebugNum(d[3]);
+            UART_Debug(" ie=");
+            UART_DebugNum(d[4]);
+            UART_Debug(" it=");
+            UART_DebugNum((uint32_t)d[5] | ((uint32_t)d[6] << 8) | ((uint32_t)d[7] << 16));
+            UART_Debug("\r\n");
+        }
+#if defined(CAN_DIAG_RFOM_WAIT)
+        else if (kind == DIAG_REC_REL)
+        {
+            /* DX-B only: one per RFOM0 release. d[0]=index in this drain, d[1]=FMP0 before the store,
+               d[2] bit0=RFOM0 before, bit1=RFOM0 after, bit2=timeout, d[3]=polls, d[4..7]=dt cycles. */
+            UART_Debug("[REL] i=");
+            UART_DebugNum(d[0]);
+            UART_Debug(" fmp_pre=");
+            UART_DebugNum(d[1]);
+            UART_Debug(" rfom_pre=");
+            UART_DebugNum(d[2] & 1);
+            UART_Debug(" rfom_post=");
+            UART_DebugNum((d[2] >> 1) & 1);
+            UART_Debug(" polls=");
+            UART_DebugNum(d[3]);
+            UART_Debug(" dt=");
+            UART_DebugNum((uint32_t)d[4] | ((uint32_t)d[5] << 8) | ((uint32_t)d[6] << 16) | ((uint32_t)d[7] << 24));
+            UART_Debug(" to=");
+            UART_DebugNum((d[2] >> 2) & 1);
+            UART_Debug("\r\n");
+        }
+#endif
         else
         {
             UART_Debug("[RX] id=");
@@ -172,6 +287,24 @@ void ICAN_DiagDump(void)
             UART_Debug(" txnom=");
             UART_DebugNum(tn);
         }
+        /* V4.0 bench diag: drain entries by caller, FMP0 at entry, frames per drain. */
+        UART_Debug(" drni=");
+        UART_DebugNum(s_drnIrq);
+        UART_Debug(" drnl=");
+        UART_DebugNum(s_drnLoop);
+        UART_Debug(" fmpi=");
+        UART_DebugNum(s_fmpIrq);
+        UART_Debug(" fmpl=");
+        UART_DebugNum(s_fmpLoop);
+        UART_Debug(" drmax=");
+        UART_DebugNum(s_drnMax);
+        UART_Debug(" drmulti=");
+        UART_DebugNum(s_drnMulti);
+#if defined(CAN_DIAG_RFOM_WAIT)
+        /* DX-B only: releases whose RFOM0 read-back stayed set past the observation guard. */
+        UART_Debug(" rfomto=");
+        UART_DebugNum(s_diagRfomTo);
+#endif
         UART_Debug("\r\n");
     }
 }
@@ -456,6 +589,26 @@ uint8_t ICAN_Init(void)
  * FIFO), and only the ISR writes the head, so there is no race with ICAN_Pop. */
 static void fifo_drain(void)
 {
+#ifdef DIAG_TRACE
+    uint8_t drn = 0;                    /* frames this call takes out of FIFO0 (V4.0 bench diag) */
+    uint8_t drnSnap, drnCtx, drnFlags;  /* V4.1 diag: snapshot k, caller, FOVR0/FULL0 at entry   */
+#endif
+    uint8_t fmpLeft;                    /* V4.1: the ONE FMP0 snapshot this call works from */
+
+#ifdef DIAG_TRACE
+    /* V4.1 diag: state seen at drain entry, READ-ONLY, before the FOVR0 clear below.
+       drnFlags bit0 = FOVR0 was set at entry, bit1 = FULL0 (three messages stored) at entry. */
+    {
+        uint32_t r = CAN1->RF0R;
+        drnFlags = (uint8_t)(((r & CAN_RF0R_FOVR0) ? 1u : 0u) | ((r & CAN_RF0R_FULL0) ? 2u : 0u));
+        drnCtx   = s_diagCtx;
+    }
+#if defined(CAN_DIAG_RFOM_WAIT)
+    s_diagRelIx = 0;                    /* DX-B only: release index restarts per drain            */
+    diag_dwt_enable();                  /* DX-B only: cycle counter for the [REL] dt field        */
+#endif
+#endif
+
     /* V3.4: FOVR0 FIRST. A hardware overrun means a frame was already lost before we got here - the cell
        does not retry and nothing else in the tree could ever report it. Clear-and-count, then drain. */
     if (CAN1->RF0R & CAN_RF0R_FOVR0)
@@ -465,8 +618,32 @@ static void fifo_drain(void)
         CAN1->RF0R |= CAN_RF0R_FOVR0;           /* write 1 to clear */
     }
 
-    while (CAN1->RF0R & CAN_RF0R_FMP0)
+    /* V4.1: ONE FMP0 SNAPSHOT, AND THE SNAPSHOT IS THE LOOP BOUND.
+     *
+     * What this replaces: the loop used to re-test `CAN1->RF0R & CAN_RF0R_FMP0` after every release. That
+     * re-read is taken while the RFOM0 release is still in flight, so it can return the pre-release count
+     * (measured on this bench 2026-12-16: diag4 drni=835, drmulti=418, rx=836 = 2 x 418 with FMP0=1 at
+     * entry) and the loop then read the SAME output mailbox a second time - one pending message, two ring
+     * records. The release bit RFOM0 is documented as "cleared by hardware when the output mailbox has
+     * been released", i.e. the hardware handshake is asynchronous, so the drain must not depend on the
+     * count still being accurate a few cycles after the write.
+     *
+     * The rule here: capture the pending count ONCE at entry and take at most that many messages; for
+     * each one copy the output mailbox, push the frame into the ring, then release that mailbox exactly
+     * once. FMP0 is never read again in this call. A frame that arrives while the drain runs is not part
+     * of the snapshot: it leaves FMP0 non-zero, which keeps the level interrupt (FMPIE0) asserted - or is
+     * picked up by the next ICAN_Service() pass - and is taken there, exactly once.
+     *
+     * The one-snapshot form was bench-verified as the diag6 image (rx == drni 1:1, drmax=1, drulti=0 over
+     * a 1.2 MB upload) before it was promoted here; see work/v36/FIFO0_SNAPSHOT_DRAIN_FIX_REPORT.md. */
+    fmpLeft = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+#ifdef DIAG_TRACE
+    drnSnap = fmpLeft;                  /* V4.1 diag: the snapshot the loop bound uses ([DRN] k=) */
+#endif
+
+    while (fmpLeft)
     {
+        fmpLeft--;
         CanFrame f;
         uint32_t rir  = CAN1->sFIFOMailBox[0].RIR;
         uint32_t rdtr = CAN1->sFIFOMailBox[0].RDTR;
@@ -488,6 +665,7 @@ static void fifo_drain(void)
 
 #ifdef DIAG_TRACE
         /* NOTHING IS PRINTED HERE. A counter and a bounded record copy - no UART, no formatting, no wait. */
+        drn++;
         if (s_rxFrames != 0xFFFF)
             s_rxFrames++;
         if (f.id == 0x2A0 || f.id == 0x7E0)
@@ -521,8 +699,81 @@ static void fifo_drain(void)
             (void)res;
 #endif
         }
-        CAN1->RF0R |= CAN_RF0R_RFOM0;
+#if defined(DIAG_TRACE) && defined(CAN_DIAG_RFOM_WAIT)
+        /* DX-B ONLY: FMP0 + RFOM0 immediately before the release store (read-only). */
+        uint8_t relPre = (uint8_t)(CAN1->RF0R & (CAN_RF0R_FMP0 | CAN_RF0R_RFOM0));
+#endif
+        CAN1->RF0R |= CAN_RF0R_RFOM0;           /* V4.1 production release: position unchanged */
+#if defined(DIAG_TRACE) && defined(CAN_DIAG_RFOM_WAIT)
+        {
+            /* DX-B ONLY (CAN_DIAG_RFOM_WAIT): observe the documented RFOM0 completion flag after the
+               release request. This sits BETWEEN the store and the next mailbox read by design, so a
+               DX-B build can never answer the DX-A release-to-next-read question (test plan 5). The
+               observation is bounded by CAN_DIAG_RFOM_ITERS RF0R reads; on timeout the drain stops
+               WITHOUT reading the mailbox. Not compiled into DX-A, never into production. */
+            uint32_t dt0 = DIAG_DWT_CYCCNT;
+            uint8_t  rfomPost = (uint8_t)((CAN1->RF0R & CAN_RF0R_RFOM0) ? 1u : 0u);
+            uint8_t  polls = 0, to = 0;
+            uint8_t  q[8];
+            uint32_t dt;
+
+            while ((CAN1->RF0R & CAN_RF0R_RFOM0) != 0)
+            {
+                if (polls >= (uint8_t)CAN_DIAG_RFOM_ITERS)
+                {
+                    to = 1;
+                    break;
+                }
+                polls++;
+            }
+            dt = DIAG_DWT_CYCCNT - dt0;
+            q[0] = s_diagRelIx;
+            q[1] = (uint8_t)(relPre & CAN_RF0R_FMP0);
+            q[2] = (uint8_t)(((relPre & CAN_RF0R_RFOM0) ? 1u : 0u) | (rfomPost << 1) | (to << 2));
+            q[3] = polls;
+            q[4] = (uint8_t)(dt & 0xFFu);
+            q[5] = (uint8_t)((dt >> 8) & 0xFFu);
+            q[6] = (uint8_t)((dt >> 16) & 0xFFu);
+            q[7] = (uint8_t)((dt >> 24) & 0xFFu);
+            diag_push(DIAG_REC_REL, 0, 0, q);
+            if (s_diagRelIx != 0xFF)
+                s_diagRelIx++;
+            if (to)
+            {
+                if (s_diagRfomTo != 0xFFFFu)
+                    s_diagRfomTo++;
+                break;                          /* release not observed: do not read the mailbox */
+            }
+        }
+#endif
     }
+
+#ifdef DIAG_TRACE
+    /* V4.0 bench diag: 0 = entered with nothing pending, 1 = the normal single frame, >1 = a batch. */
+    if (drn != 0)
+    {
+        if (drn > 1 && s_drnMulti != 0xFFFF)
+            s_drnMulti++;
+        if (drn > s_drnMax)
+            s_drnMax = drn;
+    }
+    /* V4.1 diag: ONE [DRN] record per fifo_drain() entry, zero-copy entries INCLUDED (a zero-copy ISR
+       entry is evidence, see the test plan). Pushed AFTER the loop: no mailbox read follows it, and
+       nothing was inserted after the RFOM0 store inside the loop, so DX-A keeps the production
+       store -> next-mailbox-read sequence (verified by disassembly in the implementation report). */
+    {
+        uint8_t q[8];
+        q[0] = drnSnap;                                  /* k: the snapshot the loop bound used   */
+        q[1] = drn;                                      /* n: mailbox copies taken               */
+        q[2] = drnCtx;                                   /* ctx: 1 = RX interrupt, 0 = poll       */
+        q[3] = (uint8_t)(drnFlags & 1u);                 /* FOVR0 seen at drain entry             */
+        q[4] = (uint8_t)((drnFlags >> 1) & 1u);          /* FULL0 seen at drain entry             */
+        q[5] = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);    /* FMP0 after the loop (read-only)       */
+        q[6] = 0;
+        q[7] = 0;
+        diag_push(DIAG_REC_DRN, 0, 0, q);
+    }
+#endif
 }
 
 /* ================== FIFO0 OWNERSHIP (V3.3) ======================================================
@@ -560,11 +811,22 @@ static volatile uint16_t s_pollDrained;
 
 /* V2.1: on this part CAN1 RX0 and the USB low-priority events are THE SAME VECTOR (20). USB
    goes first because it is time-critical for the host, and USB_IrqHandler() returns at once when
-   the USB peripheral is not running (no crystal) or has nothing pending. */
+   the USB peripheral is not running (no crystal) or has nothing pending.
+
+   V4.0 ENABLE_MINI_USB: the vector NAME must stay (it is the name the Cortex-M vector table carries
+   for IRQ 20); with the Mini-USB compiled out the handler is this one statement plus fifo_drain() -
+   the USB peripheral is never clocked, so nothing else can raise this interrupt. */
 void USB_LP_CAN1_RX0_IRQHandler(void)
 {
     s_irqCount++;
+#if ENABLE_MINI_USB
     USB_IrqHandler();
+#endif
+#ifdef DIAG_TRACE
+    s_drnIrq++;
+    s_diagCtx = 1;                      /* V4.1 diag: this drain is the RX interrupt (ctx=I) */
+    s_fmpIrq = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+#endif
     fifo_drain();                       /* the FIFO0 consumer that cannot be pre-empted */
 }
 
@@ -595,6 +857,185 @@ static void ican_irq_restore(uint32_t primask)
     __asm volatile ("msr primask, %0" :: "r" (primask) : "memory");
 }
 
+#if defined(DIAG_TRACE)
+/* ================== V4.1 DIAGNOSTIC-ONLY FIFO0 HOLD-OFF (console W / X / Y = k 1 / 2 / 3) =========
+ *
+ * WHY. The RX interrupt drains FIFO0 within a few microseconds while 500 kbit/s frames are >= 94 us
+ * apart, so ordinary bus traffic cannot put 2 or 3 frames into the FIFO before the drain starts (the
+ * diag6 upload measured drmax=1, drmulti=0 over ~205 000 frames). This routine creates the controlled
+ * FIFO0 entry condition for the hardware question "after RFOM0, does the next mailbox read see the
+ * next message?" - see work/v36/V41_FIFO0_MULTI_FRAME_HARDWARE_TEST_PLAN.md and
+ * work/v36/V41_HOLD_OFF_MECHANISM_SAFETY_REVIEW.md (constraints C1-C16).
+ *
+ * WHAT IT DOES. Prints "[ARM] k=<k>" with the polled UART (the host must see it before the mask),
+ * then masks interrupts with the same PRIMASK helpers ICAN_Service() uses, waits (read-only) for
+ * FMP0 >= k, records the outcome in the DIAG ring, and restores the saved PRIMASK. The pending RX0
+ * interrupt then runs the UNCHANGED production fifo_drain() with FMP0 = k at its snapshot read.
+ *
+ * SAFETY (C1-C16).
+ *   - READ-ONLY: this routine never writes RF0R (no FOVR clear, no release), never touches FMPIE0,
+ *     CAN_MCR/BTR or the filters, and never calls fifo_drain() itself.
+ *   - Preconditions are checked BEFORE masking: interrupts enabled (PRIMASK 0), FMPIE0 set,
+ *     FMP0 == 0, PROTO_IsBusy() false. Any failure -> "[ARM] refused ..." text + [ARM] record, no
+ *     mask, no wait. The same two CAN checks are repeated under the mask (a frame could have landed
+ *     between the check and the mask).
+ *   - The wait is bounded by the DWT cycle counter to DIAG_HOLDOFF_MS (250 ms = half the worst-case
+ *     IWDG period of 0.667 s; f_LSI max 60 kHz, DS5319 Rev 20 Table 25). msTimer cannot be used: its
+ *     TIM4 interrupt is masked. The IWDG is reloaded inside the loop and is NOT the timeout: it can
+ *     only reset a node whose guard has already failed.
+ *   - EVERY exit path restores the saved PRIMASK (the project helper, never "cpsie i" blindly).
+ *   - On timeout the interrupt is still restored: FMP0 >= 1 keeps the RX0 request asserted, so the
+ *     pending drain takes whatever arrived (FMP0 < k) and the [ARM] record shows st=1 (timeout).
+ *   - The [ARM] record is pushed while PRIMASK = 1: the DIAG ring is single-producer under exclusion.
+ *
+ * Returns 1 when armed and FMP0 reached k, 0 otherwise (refusal, timeout or bad argument).
+ */
+#define DIAG_HOLDOFF_MS      250UL      /* guard: <= half the worst-case IWDG period (0.667 s)     */
+#define DIAG_HOLDOFF_MAXITER 4000000UL  /* net only should the cycle counter not be advancing      */
+
+/* [ARM] record status codes (st=): */
+#define DIAG_ARM_OK          0          /* FMP0 reached k before the guard expired                 */
+#define DIAG_ARM_TIMEOUT     1          /* guard expired with FMP0 < k                             */
+#define DIAG_ARM_REF_FMP     2          /* refused: FMP0 != 0                                      */
+#define DIAG_ARM_REF_FMPIE0  3          /* refused: FMPIE0 not enabled                             */
+#define DIAG_ARM_REF_PM      4          /* refused: interrupts already masked (saved PRIMASK != 0) */
+#define DIAG_ARM_REF_BUSY    5          /* refused: PROTO_IsBusy()                                 */
+#define DIAG_ARM_REF_NOCOUNT 6          /* refused: the DWT cycle counter does not advance         */
+
+/* Read PRIMASK WITHOUT changing it (ican_irq_save() also does the mrs, then masks). */
+static uint32_t diag_primask_read(void)
+{
+    uint32_t primask;
+
+    __asm volatile ("mrs %0, primask" : "=r" (primask));
+    return primask;
+}
+
+uint8_t ICAN_DiagHoldOff(uint8_t k)
+{
+    uint32_t pm0, primask, t0, limit, it;
+    uint8_t  ier, fmp, busy, st;
+
+    if (k < 1u || k > 3u)
+        return 0;                       /* only k = 1, 2, 3 exist (console W / X / Y) */
+
+    /* ---- preconditions, checked BEFORE masking (C4/C5) ----------------------------------------- */
+    pm0  = diag_primask_read();
+    ier  = (uint8_t)((CAN1->IER & CAN_IER_FMPIE0) ? 1u : 0u);
+    fmp  = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+    busy = (uint8_t)(PROTO_IsBusy() ? 1u : 0u);
+
+    if (busy)            st = DIAG_ARM_REF_BUSY;
+    else if (pm0 != 0)   st = DIAG_ARM_REF_PM;
+    else if (!ier)       st = DIAG_ARM_REF_FMPIE0;
+    else if (fmp != 0)   st = DIAG_ARM_REF_FMP;
+    else                 st = 0xFFu;    /* all clear: arm */
+
+    if (st != 0xFFu)
+    {
+        uint8_t q[8];
+        /* Refusal: visible as text AND in the record. No mask, no wait, nothing drained. */
+        UART_Debug("[ARM] refused k=");
+        UART_DebugNum(k);
+        UART_Debug(" reason=");
+        UART_DebugNum(st);
+        UART_Debug(" fmp=");
+        UART_DebugNum(fmp);
+        UART_Debug(" pm=");
+        UART_DebugNum(pm0 ? 1u : 0u);
+        UART_Debug(" ie=");
+        UART_DebugNum(ier);
+        UART_Debug(" busy=");
+        UART_DebugNum(busy);
+        UART_Debug("\r\n");
+        q[0] = k;
+        q[1] = st;
+        q[2] = fmp;
+        q[3] = (uint8_t)(pm0 ? 1u : 0u);
+        q[4] = ier;
+        q[5] = 0;
+        q[6] = 0;
+        q[7] = 0;
+        /* the DIAG ring is single-producer under exclusion: mask around this refusal record too */
+        primask = ican_irq_save();
+        diag_push(DIAG_REC_ARM, 0, 0, q);
+        ican_irq_restore(primask);
+        return 0;
+    }
+
+    /* ---- the "go" indication, BEFORE masking: blocking polled UART (C4) ------------------------ */
+    UART_Debug("[ARM] k=");
+    UART_DebugNum(k);
+    UART_Debug("\r\n");
+
+    /* ---- enter the critical section through the project's own helpers -------------------------- */
+    primask = ican_irq_save();          /* the saved value is 0 here (checked above)                */
+
+    /* ---- re-check under the mask (nothing can move the CAN state now) -------------------------- */
+    ier  = (uint8_t)((CAN1->IER & CAN_IER_FMPIE0) ? 1u : 0u);
+    fmp  = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+    it   = 0;
+    st   = DIAG_ARM_OK;
+
+    if (!ier)            st = DIAG_ARM_REF_FMPIE0;
+    else if (fmp != 0)   st = DIAG_ARM_REF_FMP;
+
+    if (st == DIAG_ARM_OK)
+    {
+        diag_dwt_enable();
+        t0 = DIAG_DWT_CYCCNT;
+        {
+            volatile uint32_t spin = 0;         /* the counter must advance: a frozen one would     */
+            while (spin < 8u)                   /* remove the time bound from the wait              */
+                spin++;
+        }
+        if (DIAG_DWT_CYCCNT == t0)
+        {
+            st = DIAG_ARM_REF_NOCOUNT;
+        }
+        else
+        {
+            limit = (g_core_hz / 1000UL) * DIAG_HOLDOFF_MS;    /* cycles for 250 ms (72 MHz: 18e6) */
+            t0    = DIAG_DWT_CYCCNT;
+            /* READ-ONLY poll of FMP0. No RF0R write anywhere in this loop. */
+            while ((uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0) < k)
+            {
+                it++;
+                if (((uint32_t)(DIAG_DWT_CYCCNT - t0) >= limit) || (it >= DIAG_HOLDOFF_MAXITER))
+                {
+                    st = DIAG_ARM_TIMEOUT;
+                    break;
+                }
+                IWDG->KR = 0xAAAA;          /* reload only - the guard above is the timeout, NOT this */
+            }
+            fmp = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+            if ((st == DIAG_ARM_OK) && (fmp < k))
+                st = DIAG_ARM_TIMEOUT;
+        }
+    }
+
+    /* ---- record while still masked (single-producer rule of the DIAG ring) --------------------- */
+    {
+        uint8_t q[8];
+        q[0] = k;
+        q[1] = st;
+        q[2] = fmp;
+        q[3] = (uint8_t)(pm0 ? 1u : 0u);
+        q[4] = ier;
+        q[5] = (uint8_t)(it & 0xFFu);
+        q[6] = (uint8_t)((it >> 8) & 0xFFu);
+        q[7] = (uint8_t)((it >> 16) & 0xFFu);
+        diag_push(DIAG_REC_ARM, 0, 0, q);
+    }
+
+    ican_irq_restore(primask);          /* EVERY exit path: restore the saved mask                  */
+
+    return (uint8_t)((st == DIAG_ARM_OK) ? 1u : 0u);
+}
+#endif /* DIAG_TRACE */
+
+
+
 /* V3.3: called from PROTO_PollCan() every pass of the main loop. Two jobs:
      1. drain FIFO0 inside a PRIMASK critical section - the fallback for a receive interrupt that never
         fires (see the long note above fifo_drain), serialised against the interrupt by masking;
@@ -618,11 +1059,26 @@ void ICAN_Service(void)
     if (!(CAN1->RF0R & CAN_RF0R_FMP0))
         return;
 
+#ifdef DIAG_TRACE
+    s_drnLoop++;
+    s_fmpLoop = (uint8_t)(CAN1->RF0R & CAN_RF0R_FMP0);
+#if defined(CAN_DIAG_IRQ_ONLY)
+    /* BENCH EXPERIMENT (diag5 image only): the RX interrupt alone owns FIFO0. The loop still counts what
+       it would have drained (drnl / fmpl) and returns without touching the FIFO. If the 0/2 (half the
+       frames lost, the rest doubled) disappears here, the two drain callers colliding is the cause; if
+       it stays, the fault is inside the drain itself. NOT a release configuration. */
+    return;
+#endif
+#endif
+
     primask = ican_irq_save();
 
     if (CAN1->RF0R & CAN_RF0R_FMP0)      /* re-check: the interrupt cannot change it now */
         s_pollDrained++;                 /* the loop, not the vector, is carrying the traffic */
 
+#ifdef DIAG_TRACE
+    s_diagCtx = 0;                       /* V4.1 diag: this drain is the polling pass (ctx=P) */
+#endif
     fifo_drain();
 
     ican_irq_restore(primask);           /* restore the saved mask, never "enable" blindly */
@@ -1024,15 +1480,26 @@ uint8_t ICAN_LoopbackTest(uint16_t id, const uint8_t data[8], uint16_t *rxId, ui
  * and never sees a frame. v2.4 probes the three rates that matter here and keeps the
  * one that actually delivers a frame.
  *
- *   100k : prescaler 36, TS1 7 (8 tq), TS2 1 (2 tq)  = 10 tq
- *   250k : prescaler 12, TS1 8 (9 tq), TS2 1 (2 tq)  = 12 tq
- *   500k : prescaler  6, TS1 8 (9 tq), TS2 1 (2 tq)  = 12 tq
+ *   100k : prescaler 36, TS1 6 (7 tq), TS2 1 (2 tq)  = 1+7+2 = 10 tq -> 36/36 = 1 MHz / 10 = 100 kbit/s
+ *   250k : prescaler 12, TS1 8 (9 tq), TS2 1 (2 tq)  = 1+9+2 = 12 tq -> 36/12 = 3 MHz / 12 = 250 kbit/s
+ *   500k : prescaler  6, TS1 8 (9 tq), TS2 1 (2 tq)  = 1+9+2 = 12 tq -> 36/6  = 6 MHz / 12 = 500 kbit/s
+ *
+ * V4.6c (2026-12-22): THE 100 kbit/s ROW WAS ONE tq TOO LONG - { 36, 7, 1, 100 } is 1+8+2 = 11 tq, i.e.
+ * 90.909 kbit/s, 9 % off.  The boot path (ICAN_Init, :501-504) writes TS1 = 6 by hand and is exact, so the
+ * node worked after every power cycle - and then went deaf the moment it "returned to the field rate":
+ * back_to_field_rate() -> request_rate(100) -> ICAN_SetRate(100) programmed 90.9 kbit/s and the 100 kbit/s
+ * dongle could no longer reach it.  Measured 2026-12-22: after every V4.6 batch the node answered nothing
+ * at 100 kbit/s (nor at 500: it was no longer AT 500), REC climbed to 135 / error-passive, the console 'B'
+ * sweep ended with ICAN_SetBitrate(36) = TS1 6 and the node answered again at once.  This is also the real
+ * cause of the V4.6b bench note "after a V4.4 upload the node no longer answered the 'S' trio nor a
+ * targeted PING at 100 kbit/s": the switch did not FAIL (the retry could never fix it) - it succeeded with
+ * the wrong timing.
  * ============================================================================= */
 
 typedef struct { uint16_t prescaler; uint8_t ts1; uint8_t ts2; uint16_t kbps; } CanRate;
 
 static const CanRate s_rates[] = {
-    { 36, 7, 1, 100 },
+    { 36, 6, 1, 100 },
     { 12, 8, 1, 250 },
     {  6, 8, 1, 500 },
 };

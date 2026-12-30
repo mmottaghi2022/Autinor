@@ -275,7 +275,13 @@ Frame (hex, uppercase only):
 02 38 30 AH AL DH CS 03        38 = '8', 30 = '0' (mode digit, must be '0')
 ```
 
-* **Checksum = `(addr + data) & 0xFF`** — a plain 8-bit sum, no complement.
+* **Checksum = `(addrHi + addrLo + data) & 0xFF`** — a plain 8-bit sum, no complement.
+  The two address bytes are added **separately**: `((addr16 >> 8) + (addr16 & 0xFF) + data) & 0xFF`
+  (the 4.23 handler at `0x14F00`-ish does `local_28 + (local_28 >> 8) + data`, line 1894 of
+  `tools\out\ghidra\iCan.readable.c`).  For addresses below `0x100` the high byte is 0, which is
+  why `(addr + data) & 0xFF` looked right for `LCDContrast` (`0x000E1`); above `0x0FF` the high
+  byte must be included or the frame is dropped **silently** - measured 2026-12-29:
+  `8003E04121` (hi missing) was ignored, `8003E04124` was accepted.
 * A bad checksum, a bad hex digit or an address outside `0x000–0x7FF` produces **no reply at all**.
   Inside the parameter area the byte is written and the 0x100-byte page is marked dirty
   (`param_page_dirty` → bitmap at `0x200011DA+4`), which is what schedules the EEPROM commit
@@ -284,6 +290,19 @@ Frame (hex, uppercase only):
   bad checksum, or the write-enable bit at `0x200008E8` set). There is no negative ack.
 * Proven on the board (`tmp\writecand.ps1`): `8000E15A3B` sets `LCDContrast` (`0x000E1`) to
   `0x5A`; the doc's old 11-character layout `83000E15A3B` is dropped silently.
+* **Spare area can be used to store a serial** (measured 2026-12-29 09:37): `0x3E0..0x3E7` read
+  all zeros and accepted `41 42 43 44 45 46 47 48` with `8003E04124` … `8003E74832`; the block then
+  read back `4142434445464748` and identify / other reads kept working.  Zero (unused) zones in the
+  parameter page: `0x250–0x2FF`, `0x380–0x3CF`, `0x3E0–0x3EF`, `0x0F0–0x0FF`.  Do **not** treat the
+  gaps of `iCan.vpc` as free: `0x110–0x1FF` is a 64-entry level table and `0x300–0x377` the fault
+  history.  Addresses `>= 0x3F0` take a separate branch in the handler, keep clear of them.
+  The GUI exposes the block as **`/api/serial`** (`GET` reads it, `?v=123456` writes up to 8
+  characters, zero padded); writing `123456` reads back hex `3132333435360000`.  A single write can
+  be lost if it is the first frame on a freshly opened socket (measured: byte 0 kept the old value
+  once) - write, read back, repeat if needed.
+  **Survives a power cycle (verified 2026-12-29 10:00):** after the board was powered off and on,
+  `/api/serial` still read `hex 3132333435360000` / `serial 123456`, so the page really went to
+  EEPROM through `param_change_hook`.
 
 ### 14.1b A parameter change is invisible on CAN
 

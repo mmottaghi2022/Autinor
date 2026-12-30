@@ -1,0 +1,34 @@
+﻿=== start 2026-12-15T13:23:50.3198312+03:30
+cap started 13:23:51.892
+PING 1 sent at 13:23:52.106 ok=True  (+0.04s)
+   ring seq=9 at=13:23:52.093 dir=tx 2A0 [8] 0100000000000000
+PING 2 sent at 13:23:53.720 ok=True  (+1.66s)
+   ring seq=10 at=13:23:53.705 dir=tx 2A0 [8] 0100000000000000
+   ring seq=11 at=13:23:53.950 dir=rx 2A1 [8] 0200010603000000
+   ring seq=12 at=13:23:53.950 dir=rx 2A1 [8] 0200010603000000
+PING 3 sent at 13:23:55.418 ok=True  (+3.35s)
+   ring seq=13 at=13:23:55.402 dir=tx 2A0 [8] 0100000000000000
+PING 4 sent at 13:23:57.058 ok=True  (+4.99s)
+   ring seq=14 at=13:23:57.043 dir=tx 2A0 [8] 0100000000000000
+   ring seq=15 at=13:23:57.679 dir=rx 2A1 [8] 0200010603000000
+   ring seq=16 at=13:23:57.679 dir=rx 2A1 [8] 0200010603000000
+=== capture (C:\Temp\v36_com5_ping3_cap.txt)
+t=   681  beacon
+t=  1656  beacon
+t=  2659  beacon
+t=  3146  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  3167  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  3664  beacon
+t=  4655  beacon
+t=  5658  beacon
+t=  6407  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  6407  FRAME st=2 d=0 [01 06 03 00 00 00]
+t=  6663  beacon
+t=  7652  beacon
+t=  8659  beacon
+t=  9663  beacon
+t= 10668  beacon
+t= 11657  beacon
+t= 12662  beacon
+t= 13664  beacon
+=== end 2026-12-15T13:24:04.9484174+03:30

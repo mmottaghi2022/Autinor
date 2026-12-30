@@ -1,0 +1,9 @@
+=== ican watch 2026-12-28 13:18:57 on COM4, 45 s ===
+bridge open; now listening only (no bytes are written to the iCAN)
+t= 42372 ms  frame #763  len 41  |70000000000F800000000000000000000000000F1|
+t= 42484 ms  frame #764  len 41  |70000C00F000000000000000000000000000000F1|
+t= 44440 ms  frame #796  len 173  |0Levels               1 Top level         122 Bottom level       03 Main               04 Callback            5.Out of service      70000C07F000000000000000000000000000000F1|
+--- short frames seen (payload/len -> count in 45 s):
+      F1/2 -> 804
+--- total frames 807
+=== closed ===

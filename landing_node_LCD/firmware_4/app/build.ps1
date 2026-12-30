@@ -98,6 +98,26 @@ if ($badDefines.Count -gt 0) {
     exit 1
 }
 if ($Define.Count) { Add-Content -LiteralPath $log ('defines: ' + ($Define -join ' ')) }
+
+# --- V4.0 ENABLE_MINI_USB: the Mini-USB stack is OFF in production --------------------------------
+#  The port (app.h ENABLE_MINI_USB): 1 = usb.c (CDC console) + msc.c (Mass Storage) + disk.c (the FAT12
+#  volume in the NAND); 0 = none of it. A plain build is the PRODUCTION build, so 0 is passed here
+#  explicitly and shows up in the compiler line below; the legacy image is built with
+#  -Define ENABLE_MINI_USB=1. With 0 the three USB-only sources are not compiled at all, so a stray
+#  USB_*/MSC_*/DISK_* call in an unguarded file is a LINK ERROR, not a silently enabled port.
+$usbArg = @($Define | Where-Object { ($_ -split '=')[0] -eq 'ENABLE_MINI_USB' })
+$usbVal = '0'
+if ($usbArg.Count -gt 0) {
+    $usbVal = ($usbArg[0] -split '=')[1]
+} else {
+    $common += '-DENABLE_MINI_USB=0'
+    Add-Content -LiteralPath $log 'defines: ENABLE_MINI_USB=0 (production default - Mini-USB off)'
+}
+if ($usbVal -ne '1') {
+    $srcs = @($srcs | Where-Object { ($_ -ne 'usb') -and ($_ -ne 'msc') -and ($_ -ne 'disk') })
+}
+Add-Content -LiteralPath $log ('mini-usb: ENABLE_MINI_USB=' + $usbVal + ' -> sources ' + ($srcs -join ' '))
+
 # The real compiler command line, recorded so a define set can be verified from evidence instead of the
 # operator's intention (the V3.4 report's unanswered question Q5/Q7 came from exactly that gap).
 Add-Content -LiteralPath $log ('argv: ' + $gcc + ' ' + ($common -join ' '))
@@ -161,6 +181,34 @@ if (-not (Test-Path $elf)) { Add-Content -LiteralPath $log 'LINK FAILED'; exit 1
 & $sizeexe $elf 2>&1 | ForEach-Object { Add-Content -LiteralPath $log ('  size: ' + $_) }
 & $objcopy -O ihex $elf (Join-Path $outDir 'lcdnode.hex') 2>&1 | ForEach-Object { Add-Content -LiteralPath $log ('  ' + $_) }
 & $objcopy -O binary $elf (Join-Path $outDir 'lcdnode.bin') 2>&1 | ForEach-Object { Add-Content -LiteralPath $log ('  ' + $_) }
+
+# --- V4.0 static guard: a Mini-USB-free image must not carry any USB/MSC/DISK code ----------------
+#  Reads the linker map of the image just built and fails the build when ENABLE_MINI_USB=0 and anything
+#  of the port is in it - or when the shared CAN1 RX0 vector (named USB_LP_CAN1_RX0_IRQHandler on this
+#  part) or its fifo_drain() is NOT. Runs on every production build, so reactivating the Mini-USB by
+#  accident (an unguarded call, a source list edit) stops here instead of on the bench.
+if ($usbVal -ne '1') {
+    $mapTxt = Get-Content -LiteralPath $map -Raw
+    $leaks  = @()
+    foreach ($pat in @('\\obj\\usb\.o', '\\obj\\msc\.o', '\\obj\\disk\.o',
+                       '\bUSB_IrqHandler\b', '\bUSB_Init\b', '\bUSB_Poll\b', '\bUSB_WriteAll\b',
+                       '\bUSB_SendStr\b', '\bUSB_Available\b', '\bUSB_ReadByte\b', '\bUSB_DbgPrint\b',
+                       '\bMSC_Init\b', '\bMSC_Poll\b', '\bMSC_TxGet\b',
+                       '\bDISK_Init\b', '\bDISK_Read\b', '\bDISK_Write\b', '\bDISK_PaintBackground\b')) {
+        if ($mapTxt -match $pat) { $leaks += $pat }
+    }
+    $missing = @()
+    foreach ($need in @('USB_LP_CAN1_RX0_IRQHandler', 'fifo_drain')) {
+        if ($mapTxt -notmatch ('\b' + $need + '\b')) { $missing += $need }
+    }
+    if (($leaks.Count -gt 0) -or ($missing.Count -gt 0)) {
+        Add-Content -LiteralPath $log '--- MINI-USB GUARD FAILED (ENABLE_MINI_USB=0) ---'
+        foreach ($l in $leaks)   { Add-Content -LiteralPath $log ('  USB/MSC/DISK symbol in the image: ' + $l) }
+        foreach ($m in $missing) { Add-Content -LiteralPath $log ('  CAN symbol missing from the map: ' + $m) }
+        exit 1
+    }
+    Add-Content -LiteralPath $log '--- mini-usb guard ok: no USB/MSC/DISK symbol in the image, USB_LP_CAN1_RX0_IRQHandler + fifo_drain present ---'
+}
 
 $hexLen = if (Test-Path (Join-Path $outDir 'lcdnode.hex')) { (Get-Item (Join-Path $outDir 'lcdnode.hex')).Length } else { 0 }
 $binLen = if (Test-Path (Join-Path $outDir 'lcdnode.bin')) { (Get-Item (Join-Path $outDir 'lcdnode.bin')).Length } else { 0 }

@@ -1,0 +1,9 @@
+﻿=== 2026-12-15T13:54:22.7889797+03:30
+port 1234 listening: True
+  pid 13084 13084
+qemu: starting C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+qemu: elf      D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+qemu: gdb server listening on localhost:1234  (pid 13084)
+qemu: attach with the debugger now (VS Code: Run > Start Debugging, "QEMU harness (cppdbg, gdb :1234)")
+port 1234 listening after cleanup: False
+=== done 2026-12-15T13:54:29.7351957+03:30

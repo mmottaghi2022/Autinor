@@ -9,9 +9,136 @@
 
 #include "board.h"
 
+// --------------------------------------------------------- build options ---
+/* ENABLE_MINI_USB -- the Mini-USB port: the CDC console and the USB Mass Storage volume
+ * (usb.c + msc.c + disk.c; PA11 = D-, PA12 = D+ -- see board.h PIN_USB_DM/PIN_USB_DP and
+ * docs\hw\pinout-hardware-vs-firmware.md §2.3).
+ *
+ *      0   PRODUCTION (default): the three USB-only sources are not compiled, USB_Init()/USB_Poll()/
+ *          USB_IrqHandler() are not called, the shared USB_LP_CAN1_RX0 vector serves CAN1 RX0 only, and
+ *          proto.c / uart.c / lcd.c never reach USB. No Mass Storage, no FAT volume on the NAND.
+ *      1   the legacy build: the complete V2.1/V2.5 USB stack, exactly as before
+ *          (build.ps1 -Define ENABLE_MINI_USB=1).
+ *
+ * build.ps1 passes -DENABLE_MINI_USB=0 explicitly on every production build (the compiler line is
+ * recorded in out\build.txt) and leaves usb.c/msc.c/disk.c out of the link when it is 0, so a stray
+ * USB_* reference fails to link instead of quietly bringing the port back. The USB sources stay in
+ * the tree untouched and are rebuilt by the ENABLE_MINI_USB=1 configuration. */
+#ifndef ENABLE_MINI_USB
+#define ENABLE_MINI_USB     0
+#endif
+
 // ------------------------------------------------------------- constants ---
-#define APP_VERSION_MAJOR   3
-#define APP_VERSION_MINOR   6           /* V3.6 - CLEAN DEVELOPMENT BASELINE (no wire change):
+#define APP_VERSION_MAJOR   4
+#define APP_VERSION_MINOR   6           /* V4.6 - MULTI-NODE BATCH PROGRAMMING (see VERSION.md and
+                                         *  work\v46\V46_SHORT_ID_HANDSHAKE_MILESTONE.md):
+                                         *  1. 'S' channel on 0x7E0 (field rate only): SID_LO / SID_HI
+                                         *     carry the node's COMPLETE 96-bit UID, SID_SET assigns a
+                                         *     temporary RAM-only SID (1..64), SID_ACK returns SID + uid[0..3].
+                                         *     The SID is never persisted and is cleared by APPLY, session
+                                         *     expiry, SID_SET 0 and a boot.  The UID stays the identity.
+                                         *  2. OP_TARGET_SID 0x10: session open in ONE frame by SID.
+                                         *  3. OP_BATCH 0x11 / STS_BATCH 9: broadcast ping / progress / status.
+                                         *  4. A node with a SID answers the broadcast-triggered events
+                                         *     (periodic DATA ACK, DATA NAK, END2 result, OP_BATCH) after
+                                         *     (SID-1) x RESP_SLOT_MS - no two nodes answer ID_DOWN at once.
+                                         *  IDENT d3 = 0x06.
+                                         *
+                                         * ---- V4.5 below (unchanged) ----
+                                         * V4.5 - FIELD RATE + COMPLETE UID IN DISCOVERY (see VERSION.md):
+                                         *  1. BOOT RATE: the node boots and runs on the 100 kbit/s iCan
+                                         *     field bus (the production image is built WITHOUT
+                                         *     CAN_RATE_KBPS=500).  A graphic upload needs a session, and
+                                         *     a session is only allowed at 500 kbit/s (session_net_ok),
+                                         *     so a service request on 0x7E0 ('P' + the node's tag) makes
+                                         *     the node switch the CAN cell to 500 kbit/s; it returns to
+                                         *     100 by itself after APPLY, when the session expires, or
+                                         *     30 s after the last valid frame (PROG_IDLE_MS).
+                                         *  2. DISCOVERY: a third answer frame follows 0x81/0x82 -
+                                         *     0x83 = uid[6..11] (the complete second half, the same
+                                         *     split as UID_LO / UID_HI).  0x81 + 0x83 are the full
+                                         *     96-bit UID; 0x82 is unchanged, so old hosts still work.
+                                         *  IDENT d3 = 0x05, doctor 04 05.
+                                         *
+                                         * ---- V4.4 below (unchanged) ----
+                                         *  IDENTIFIED ATTEMPTS (S-B1):
+                                         *  BEGIN2 d6..d7 = 16-bit attempt id (0 = legacy, unchanged),
+                                         *  END2 0x0E validates the FULL id before the store is touched,
+                                         *  ABORT2 0x0F is the only client command that releases a
+                                         *  failed/abandoned identified attempt, PROGRESS answers status 6
+                                         *  (d1 id_lo, d2..d5 uploaded, d6 open, d7 id_hi) while an
+                                         *  identified attempt is open and the unchanged status 5
+                                         *  otherwise, and END2 answers status 7 (ok) / 8 (fail) with
+                                         *  d1/d2 = attempt id LE, d3 = code, d4..d7 = UID tag.  While an
+                                         *  identified attempt is locked, legacy BEGIN/BEGIN2(0)/END/
+                                         *  ABORT/APPLY are refused with NAK 14 before any STORE_* call.
+                                         *  IDENT d3 = 0x04, doctor 04 04.
+                                         *
+                                         *  V4.3 note kept verbatim: V4.3 - RESPONSE IDENTITY,
+                                         *  ADDRESSED-NODE SILENCE, TARGET HAND-OVER
+                                         *  (the first wire change since V3.3; see
+                                         *  work\v36\V43_BATCH_UPLOAD_NODE_IDENTITY_DESIGN.md):
+                                         *  (1) proto.c: every status-0 (ACK), status-1 (NAK) and 0x8B session
+                                         *      answer carries an identity block - d2 = answered opcode,
+                                         *      d3 = floor_base, d4..d7 = UID_Tag() little-endian (ack_for()).
+                                         *      Deferred READ answers name OP_READ; deferred session answers
+                                         *      name the UID half that completed the pair (0x0C / 0x0D).
+                                         *      IDENT (2), READ data (3) and PROGRESS (5) keep their payloads
+                                         *      (status 5 keeps d7 = 0).
+                                         *  (2) proto.c: S1 - on CAN a node that is not addressed stays SILENT
+                                         *      for BEGIN/BEGIN2/DATA/END/APPLY/READ/ABORT/ARM and unknown
+                                         *      opcodes when it has no live session (it used to answer NAK 10 /
+                                         *      11 / 7 / 1 from every node on the bus); serial carriers
+                                         *      unchanged.  PING / PROGRESS take a target tag in d1..d4
+                                         *      (0 = broadcast, as before); on CAN PROGRESS is answered only
+                                         *      while a session is alive.  OP_BEGIN2 now clears s_gapGate.
+                                         *  (3) proto.c: E1 - a TARGET for another node, with a valid link
+                                         *      rate, a usable sid and a newer generation, drops this node's
+                                         *      session and its CAN-owned transfer (foreign_target_drop()).
+                                         *      s_lastGen is never changed by a foreign TARGET.
+                                         *  (4) proto.c: an ID_UP frame whose DLC is not 8 is rejected before
+                                         *      any payload byte is read.
+                                         *  IDENT d3 = 0x03, doctor 04 03.
+                                         *
+                                         *  V4.2 note kept verbatim: V4.2 - UPLOAD ANSWER BURDEN AND CAN HEALTH COUNTERS (no wire change).
+                                         *  From work\v36\CAN_TX_ARBITRATION_DURING_UPLOAD_AUDIT.md (§7) and its
+                                         *  addendum §11.3 - the two firmware-side levers the audit left in the tree:
+                                         *  (1) proto.c: the periodic DATA progress ack is sent every 64 accepted frames
+                                         *      again, not every 16 (DATA_ACK_EVERY). 64 is the value both host
+                                         *      senders were written against (tools\lcd-upload-uart.ps1:300 waits for
+                                         *      one ack per 64-frame block; tools\lcd-upload.js:254), and the CAN
+                                         *      uploader never waits on a progress ack at all. For the 1.38 MB pack
+                                         *      this removes 10 781 of the node's ~33 500 answers.
+                                         *  (2) proto.c: a DATA frame refused for a PERSISTENT reason (no live session
+                                         *      / not the owner / no transfer open) is still answered at once and then
+                                         *      at most once every 64 refused frames (data_nak_due()). A dead session
+                                         *      used to be answered one NAK per frame - 12 per 12-frame burst, the
+                                         *      "NAK storm" of the audit. CAN only; the UART/Mini-USB carriers answer
+                                         *      as before.
+                                         *  (3) proto.c: console key 'I' prints ONE line of CAN health counters on
+                                         *      demand (txnom fovr ldata lctl over txwmax irq polldrn) from the
+                                         *      always-on counters and ICAN_TxWaitMax(). No per-frame printing, no new
+                                         *      RAM, no bus traffic.
+                                         *  No id, opcode, status byte, payload, rate or NAND format moved:
+                                         *  IDENT d3 = 0x02, doctor 04 02.
+                                         *
+                                         *  V4.1 note kept verbatim: V4.1 - FIFO0 RECEIVE-DRAIN CORRECTION (no wire change).
+                                         *  ican.c fifo_drain() now captures CAN_RF0R.FMP0 ONCE at entry and
+                                         *  takes at most that many messages (copy the output mailbox -> push
+                                         *  to the ring -> release that mailbox once); it no longer re-tests
+                                         *  FMP0 after RFOM0, which was measured to read the pre-release
+                                         *  count and re-read the same message (work/v36/
+                                         *  FIFO0_SNAPSHOT_DRAIN_FIX_REPORT.md). No id, opcode, status byte,
+                                         *  payload, rate or NAND format moved: IDENT d3 = 0x01, doctor 04 01.
+                                         *
+                                         *  V4.0 note kept verbatim: V4.0 - VERSION BUMP ONLY (no wire change): the tree in
+                                         *  firmware_4/ is now numbered 4.0, so the folder name and the
+                                         *  version on the bus agree. This is the only firmware change; no
+                                         *  id, opcode, status byte or payload moved. IDENT d3 = 0x00,
+                                         *  doctor 04 00; the banner and MAP_InfoLine() follow the macros.
+                                         *
+                                         *  The V3.6 note below still describes the wire, so it is kept verbatim:
+                                         *  V3.6 - CLEAN DEVELOPMENT BASELINE (no wire change):
                                          *  V3.6 is a byte-identical copy of V3.5 except for this number and the
                                          *  build script's define auditing. Behaviour, frames, ids, opcodes,
                                          *  status bytes, the 500 kbit/s programming-link rule, UID

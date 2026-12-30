@@ -1,0 +1,35 @@
+﻿=== start 2026-12-15T13:32:04.4096673+03:30
+before  V -> V1015\r
+before  Y -> Y1,0,0,0,00,00\r
+close   : {"ok":true,"holdFor":0,"wasOpen":true}
+open    : {"ok":true,"slcan":"S6","link":"wifi","error":"","kbps":500}
+rate    : {"ok":true,"slcan":"S6","link":"wifi","applied":"wifi-stream","kbps":500}
+afterO  Y -> Y1,0,0,0,00,00\r
+PING 1 send ok=True
+   seq=17 at=13:32:08.973 dir=tx 2A0 [8] 0100000000000000 src=agent
+   after PING1  Y -> Y1,1,0,0,00,00\r   P -> P000000000000000000000\r
+PING 2 send ok=True
+   seq=18 at=13:32:10.947 dir=tx 2A0 [8] 0100000000000000 src=agent
+   seq=19 at=13:32:11.187 dir=rx 2A1 [8] 0200010603000000 src=bus
+   seq=20 at=13:32:11.187 dir=rx 2A1 [8] 0200010603000000 src=bus
+   after PING2  Y -> Y1,2,0,0,00,00\r   P -> P000000000000000000000\r
+PING 3 send ok=True
+   seq=21 at=13:32:12.878 dir=tx 2A0 [8] 0100000000000000 src=agent
+   after PING3  Y -> Y1,3,0,0,00,00\r   P -> P000000000000000000000\r
+PING 4 send ok=True
+   seq=22 at=13:32:14.815 dir=tx 2A0 [8] 0100000000000000 src=agent
+   seq=23 at=13:32:15.388 dir=rx 2A1 [8] 0200010603000000 src=bus
+   seq=24 at=13:32:15.388 dir=rx 2A1 [8] 0200010603000000 src=bus
+   after PING4  Y -> Y1,4,0,0,00,00\r   P -> P000000000000000000000\r
+PING 5 send ok=True
+   seq=25 at=13:32:16.902 dir=tx 2A0 [8] 0100000000000000 src=agent
+   after PING5  Y -> Y1,5,0,0,00,00\r   P -> P000000000000000000000\r
+PING 6 send ok=True
+   seq=26 at=13:32:18.877 dir=tx 2A0 [8] 0100000000000000 src=agent
+   seq=27 at=13:32:19.572 dir=rx 2A1 [8] 0200010603000000 src=bus
+   seq=28 at=13:32:19.572 dir=rx 2A1 [8] 0200010603000000 src=bus
+   after PING6  Y -> Y1,6,0,0,00,00\r   P -> P000000000000000000000\r
+end     D -> D6,6,16,15,0\r
+end     Y -> Y1,6,0,0,00,00\r
+status end: {"kbps":500,"seq":28,"busyReason":"","slcanAlive":true,"slcan":"S6","ok":true,"frames":14,"busy":false,"link":"wifi","error":"","port":8090,"rxBytes":346,"connected":true,"maint":false,"ip":"192.168.1.52"}
+=== end 13:32:21.690

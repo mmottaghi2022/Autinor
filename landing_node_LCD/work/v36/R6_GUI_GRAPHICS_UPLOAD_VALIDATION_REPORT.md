@@ -343,6 +343,88 @@ tool's BEGIN/END acceptance tests (and its non-resumable DATA phase) cannot dete
   tests, dongle self-reports), **untracked**
 - nothing committed, nothing pushed, no rebuild, no flash
 
+---
+
+## Revision 3 - 2026-12-15 13:15..13:40  (dongle TX rewritten, flashed, measured: alternation UNCHANGED)
+
+### 0. What was preserved first
+
+The repository and **the dongle firmware that is on the dongle** were committed and pushed **before** any change:
+
+- commit `c0463b3` on `fix/v36-nand-can-flow-control`, pushed to `origin` (branch now tracks `origin/fix/v36-nand-can-flow-control`)
+- `firmware/can_dongle_stable/` - the dongle firmware confirmed by `V` = `V1013` at the time: sources copied
+  from `D:\Projects\_dongle_build_stable`, the flashed image
+  `can_dongle_flashed_2026-12-02_714E8C95.bin` (741808 B, sha256 `714E8C95...DE6EC5`) and
+  `SOURCE_MANIFEST.txt` (per-file SHA-256). Restore path if ever needed: `idf.py -p COM4 flash` from a
+  copy of that folder.
+
+### 1. Dongle firmware V1014 - synchronous single-shot TX, no legacy TX queue
+
+The legacy TWAI driver's transmit path was bypassed for the SLCAN `t` lines (`slcan.c`, `twai_tx_raw_sync()`):
+
+1. wait until the controller's **Transmit Buffer Status** (`status_reg.tbs`, SR.2) = 1;
+2. mask `RIE`+`TIE` so the legacy driver's ISR cannot see a TX-done it did not start (its
+   `twai_handle_tx_buffer_frame()` would do `tx_msg_count--` and hit `assert(tx_msg_count >= 0)`);
+3. write the 13-byte frame buffer, then `command_reg.val = 0x03` (TR+AT, single shot, a full register
+   write - no read-modify-write);
+4. spin until TBS goes 1->0 (frame on the wire) and back 0->1; `status_reg.tcs` (SR.3) then says whether
+   the frame was transmitted **and acknowledged**;
+5. clear the latched TX interrupt, restore `IER`. `'\r'` only when TCS = 1, BEL otherwise.
+
+New SLCAN command `Y`: `Y` -> `Y<raw 0|1>,<txOk>,<txFail>,<txTmo>,<cmdBefore>,<cmdAfter>`; `Y0`/`Y1` selects
+the legacy `twai_transmit()` path / the raw path (default Y1).
+
+V1015 added the `command_reg` diagnostic and writes `command_reg.val = 0` after each completed TX. Both
+reads come back **00** (`Y` -> `Y1,6,0,0,00,00`), i.e. the command register does **not** latch the TR bit -
+the "RX release (rrb read-modify-write) re-triggers a transmit" hypothesis is **disproved**.
+
+Built with ESP-IDF 6.1 (same defines: TX=GPIO10, RX=GPIO9, 100k default), flashed over COM4
+(`esptool` verified the hash). Evidence: `dongle-fw-build-v1015.txt`, `dongle-fw-flash-v1015.txt`,
+`dongle-com4-probe-v1014.txt`, `api-ping-v1014.txt`, `api-ping-v1015.txt`, `com5-v1014-ping3.txt`,
+`com5-v1015-ping4.txt`; the V1015 source + image are in `firmware/can_dongle_v1015_rawtx/`.
+
+### 2. Measurement with V1014 / V1015 - the 0,2,0,2 alternation is STILL THERE
+
+Bench, 500 kbit/s, GUI agent API (`/api/agent/can/send`, `/api/agent/can/recv`), node console on COM5
+(wall-clock timestamps from the capture itself):
+
+| PING sent | node answer (`st=2` trace on COM5) | answers |
+|---|---|---|
+| 13:35:11.588 | (none) | 0 |
+| 13:35:13.653 | 13:35:13.696 and 13:35:13.721 | **2** |
+| 13:35:15.710 | (none) | 0 |
+| 13:35:17.790 | 13:35:17.870 and 13:35:17.874 | **2** |
+| 13:35:19.878 | (none) | 0 |
+
+Exactly the same law as with V1013 (8-11 PINGs in a row: 0,2,0,2,...), and at the same time:
+
+- `Y` -> `Y1,6,0,0,00,00`: 6 lines, 6 single-shot requests, **6 confirmed with TCS** (acknowledged), 0 failed,
+  0 timed out - the dongle really put **one** frame on the wire per line and the node's bxCAN ACKed it;
+- `P` -> `P000000000000000000000`: TWAI state RUNNING, TEC 0, REC 0, arb_lost 0, bus_err 0, tx_failed 0,
+  rx_missed 0, rx_overrun 0 - no error, no retry, no lost ACK;
+- dongle receive path 1:1 (`D` -> `D6,6,16,15,0`: 6 frames received = 6 records).
+
+**Conclusion: the dongle's transmit path is NOT the cause.** Two completely different TX implementations
+(legacy queue + `twai_transmit`, and raw single-shot with TCS verification) give the identical alternating
+0/2 answer pattern, with all dongle counters clean. The fault is on the other side of the round trip: the
+node's receive/drain path (bxCAN FIFO0 -> `fifo_drain()` -> `ican_ring` -> `ICAN_Pop` -> `PROTO_OnFrame`)
+delivers a frame 0 or 2 times, alternating, with the correct average (n frames in -> n handled).
+
+### 3. Where to look next (node side, firmware_4)
+
+- `ican.c:457-526` `fifo_drain()`: publishes through `ican_ring_push()` and releases with
+  `CAN1->RF0R |= CAN_RF0R_RFOM0` (a read-modify-write of RF0R);
+- `ican.c:604-629` `ICAN_Service()` (PRIMASK-masked drain) and `ican.c:564-569`
+  `USB_LP_CAN1_RX0_IRQHandler()` (unmasked drain) - two drains of the same FIFO0;
+- **`stm32f10x.h:6269-6272`: `CAN_RF0R_FULL0` = 0x08 and `CAN_RF0R_FOVR0` = 0x10. In RM0008 FULL0 is bit 2
+  (0x04) and FOVR0 is bit 3 (0x08)** - the ST header this tree uses is shifted by one bit, so the
+  overrun check `CAN1->RF0R & CAN_RF0R_FOVR0` never fires and FOVR0 is never cleared;
+- `proto.c:1654/1661` console `Q` (self report, no blockers) and `proto.c:1729` `K` (2 s listen window +
+  internal loopback) are the ready-made node diagnostics for the next session.
+
+Everything above is untracked/uncommitted: `work/v36/hw-2026-12-15/` (9 new files from this round),
+`firmware/can_dongle_v1015_rawtx/`, and this report section.
+
 
 
 

@@ -1,0 +1,50 @@
+V4.6 bench evidence, 2026-12-22 afternoon (second agent) - all UTC+3:30 local
+=============================================================================
+
+1. tools/out/v46-journal.json (written 13:50:02) - batch 20261222T101748, state closed, ok false,
+   phase rewake, error: connect ETIMEDOUT 192.168.1.52:8090   (the wake-up note called this file "absent")
+
+2. tools/out/v46-run.log (written 13:50:02) - the same batch, 13:47:48:
+     SID trio -> 92B947543138350141323433 sid=1 (attempt 1/3)        <- answered
+     WAKE: 1 'P' request(s) at 100 kbit/s, 700 ms to switch to 500 kbit/s
+     WAKE answer: a node is at 500 kbit/s (1/1)                     <- answered
+     LINK 500 kbit/s ...  OP_BATCH PING round=1..4 (wake-check) ... PING at 500 kbit/s -> <uid>
+     LINK 100 kbit/s ...  PING at 500 kbit/s: <uid> silent -> REWAKE -> <uid> at 100 kbit/s
+     LINK error: read ECONNRESET / LINK error: connect ETIMEDOUT ... ERROR: cannot reach the CAN dongle
+
+3. GUI log the user pasted - batch 20261222T102458 (13:54:58), exit 1, NOT verified:
+     SID trio -> ... (SID ok)
+     WAKE answer: a node is at 500 kbit/s (1/1)
+     LINK 500 kbit/s -> OP_BATCH PING round=1..4 (wake-check)   all silent
+     PING at 500 kbit/s -> <uid> ... silent                      (targeted PING at 500)
+     REWAKE -> <uid> at 100 kbit/s (one 'P' of its own)
+     REWAKE answer MISSING (<uid>)                               <- not at 100 any more
+     LINK 500 kbit/s -> OP_BATCH PING round=5..8, PING silent
+     FAILED: node(s) not on the 500 kbit/s programming bus: 92B947543138350141323433
+     SID cleanup sent to 1 node(s) at 100 kbit/s
+   No BEGIN2, no DATA, no attempt allocated: tools/out/v44-attempt.txt is still last=63 state=idle.
+
+4. After that batch, fresh probes from this session:
+     node tools/lcd-can-identify.js --kbps 100 --quiet 3 --max-rounds 5   (13:58)
+       -> bus 100 kbit/s on 192.168.1.52:8090 / FOUND 0 node(s) in 3 round(s)
+          RESULT: no identity answer after 3 round(s) at 100 kbit/s
+     node tools/lcd-can-identify.js --kbps 500 --quiet 3 --max-rounds 4   (13:59)
+       -> ERROR: connect ETIMEDOUT 192.168.1.52:8090        (dongle no longer accepts TCP)
+
+5. Firmware image on disk: firmware_4/out/lcdnode-full-v4.6.bin
+     54 740 B, written 12:57:32, SHA-256 665B962364303141C942D49B9955E165C75D7BF898E23744DEDA58FFF62B6441
+     = the SHA-256 recorded in firmware_4/VERSION.md for V4.6b (the prog_rate_tick retry).
+
+6. Test suites after the change (node tools/out/... runner, 2026-12-22 ~14:10):
+     v46-core    27 passed, 0 failed   (was 25: +2 buildPing checks)
+     v46-batch   63 passed, 0 failed
+     v46-journal 17 passed, 0 failed
+     v44-attempt 44, v44-batch-plan 50, v44-core 56, v44-server-mock 35, uid-core-v44 16,
+     ident 59, dataack all, uid-core 54   -> 0 failed
+     v44-gui-model: 1 FAIL (L12 "the legacy uploader is byte-identical to the audited version"):
+       it hashes tools/lcd-can-v36-upload.js, which is modified vs git HEAD - NOT by this change.
+     v44-uploader-args: spawned the real V4.4 uploader with a valid plan (its E-block runs whenever
+       tools/out/v44-attempt.txt exists) -> the uploader dialled the (dead) dongle and the test hit
+       its 20 s timeout.  DO NOT run that test while the dongle is powered and the counter is idle:
+       with a live dongle it would start a real V4.4 upload of a 6-byte pack.
+     dry run: node tools/lcd-can-v46-upload.js --plan tools/out/v46-plan.txt --dry -> OK (no socket).

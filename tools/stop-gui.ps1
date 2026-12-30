@@ -8,6 +8,17 @@
 # "WINDOWTITLE eq *icangui-web*" finds nothing.
 param([switch] $Quiet)
 
+# V4.7: the GUI is closing - let the server write the final state of the project's LCD nodes first
+# (/api/ident/offline marks them "not available"; the rows stay in the database - append only).
+try {
+    $wr = [System.Net.WebRequest]::Create('http://127.0.0.1:8088/api/ident/offline')
+    $wr.Timeout = 6000
+    $wr.Proxy = $null
+    $resp = $wr.GetResponse()
+    $resp.Close()
+    if (-not $Quiet) { Write-Host 'identification: nodes marked not available' }
+} catch { }
+
 $k = 0
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | ForEach-Object {
     if ($_.CommandLine -and $_.CommandLine -like '*icangui-web.ps1*') {

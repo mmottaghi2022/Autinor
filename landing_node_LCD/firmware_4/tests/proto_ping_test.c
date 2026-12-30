@@ -243,6 +243,12 @@ uint16_t ICAN_Rate(void)                          { return 500; }
 uint8_t  ICAN_SetRate(uint16_t k)                 { (void)k; return 1; }
 uint8_t  ICAN_SetBitrate(uint8_t p)               { (void)p; return 1; }
 uint8_t  ICAN_Init(void)                          { return 0; }
+/* V4.2 console key 'I' (health counters) - referenced by proto.c, not reached by a PING */
+void     ICAN_RingStats(uint16_t *ld, uint16_t *lc, uint16_t *ow, uint16_t *fo, uint16_t *tn)
+                                                  { (void)ld; (void)lc; (void)ow; (void)fo; (void)tn; }
+uint16_t ICAN_TxWaitMax(void)                     { return 0; }
+uint8_t  ICAN_RxIrqSeen(void)                     { return 0; }
+uint8_t  ICAN_RxByPollSeen(void)                  { return 0; }
 
 /* ------------------------------------------------------------------------------------------------
  *  the checks
@@ -404,15 +410,16 @@ static void t_interleave(void)
     PROTO_PollCan();
     check(n_ican_send == 6, "7: three more -> exactly three more IDENTs");
 
-    /* a frame that is not a PING must not produce an IDENT */
+    /* a frame that is not a PING must not produce an IDENT.  V4.3 (S1): an unknown opcode on 0x2A0
+       also produces NO answer from a node that holds no session - and this test never opens one. */
     {
-        uint8_t other[8] = { 0x7F, 0, 0, 0, 0, 0, 0, 0 };     /* unknown opcode on 0x2A0 -> NAK 1 */
+        uint8_t other[8] = { 0x7F, 0, 0, 0, 0, 0, 0, 0 };     /* unknown opcode on 0x2A0 */
         (void)rx_push(ID_UP, other, 8);
         PROTO_PollCan();
     }
-    check(n_ident_requests == 7, "7: six IDENT records + one NAK record were written");
+    check(n_ident_requests == 6, "7: V4.3 S1 - the unknown opcode is silent (no 0xA5 record) without a session");
     check(n_status_hist[2] == 6, "7: still exactly six IDENTs");
-    check(n_status_hist[1] == 1, "7: the unknown opcode got exactly one NAK (status 1)");
+    check(n_status_hist[1] == 0, "7: V4.3 S1 - no NAK 1 from a node that holds no live session");
 }
 
 /* 8. THE BENCH PATTERN: PING, gap, PING ... with empty polls in between ------------------------ */

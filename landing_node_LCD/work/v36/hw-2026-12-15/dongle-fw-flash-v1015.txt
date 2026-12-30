@@ -1,0 +1,234 @@
+﻿=== start 2026-12-15T13:31:08.8136967+03:30
+python : Activating ESP-IDF 6.1
+At C:\esp\v6.1\esp-idf\export.ps1:17 char:16
++ $idf_exports = python "$idf_path/tools/activate.py" --export
++                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Activating ESP-IDF 6.1:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Setting IDF_PATH to 'C:\esp\v6.1\esp-idf'.
+* Checking python version ... 3.12.8
+* Checking python dependencies ... OK
+* Deactivating the current ESP-IDF environment (if any) ... OK
+* Establishing a new ESP-IDF environment ... OK
+* Identifying shell ... powershell.exe
+* Detecting outdated tools in system ... Found tools that are not used by active ESP-IDF version.
+For removing old versions of ccache, cmake, openocd-esp32, riscv32-esp-elf, xtensa-esp-elf, xtensa-esp-elf-gdb use 
+command 'python.exe C:\esp\v6.1\esp-idf\tools\idf_tools.py uninstall'
+To free up even more space, remove installation packages of those tools.
+Use option python.exe C:\esp\v6.1\esp-idf\tools\idf_tools.py uninstall --remove-archives.
+
+Done! You can now compile ESP-IDF projects.
+Go to the project directory and run:
+
+  idf.py build
+
+=== idf.py -p COM4 flash
+python.exe : Your environment is not configured to handle Unicode characters.
+At C:\Users\User\AppData\Local\Temp\esp_idf_activate_User\activate__d0iif1h.ps1:11 char:19
++ function idf.py { &python "$Env:IDF_PATH\tools\idf.py" $args }
++                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Your environmen...ode characters.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Recommended fix (persistent):
+ - Enable "Beta: Use Unicode UTF-8 for worldwide language support" in Windows language/region settings.
+
+If you still see issues or this warning persists, you can also try one of these workarounds:
+ - Run "chcp 65001" in the current console before running idf.py.
+ - Set PYTHONUTF8=1 before running idf.py (or set it globally).
+
+Note: "chcp 65001" must be run in each new console session unless your console/profile is configured to apply it 
+automatically.
+[1/4] C:\Windows\system32\cmd.exe /C "cd /D D:\Projects\_dongle_build_stable\build && C:\Users\User\.espressif\python_env\idf6.1_py3.12_env\Scripts\python.exe C:/esp/v6.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app D:/Projects/_dongle_build_stable/build/partition_table/partition-table.bin D:/Projects/_dongle_build_stable/build/can_dongle.bin"
+can_dongle.bin binary size 0xb5480 bytes. Smallest app partition is 0x177000 bytes. 0xc1b80 bytes (52%) free.
+
+[2/4] Performing build step for 'bootloader'
+[1/1] C:\Windows\system32\cmd.exe /C "cd /D D:\Projects\_dongle_build_stable\build\bootloader && C:\Users\User\.espressif\python_env\idf6.1_py3.12_env\Scripts\python.exe C:/esp/v6.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 D:/Projects/_dongle_build_stable/build/bootloader/bootloader.bin"
+
+Bootloader binary size 0x5290 bytes. 0x2d70 bytes (35%) free.
+
+
+[3/4] No install step for 'bootloader'
+[4/4] Completed 'bootloader'
+Adding "flash"'s dependency "all" to list of commands with default set of options.
+Executing action: all (aliases: build)
+Running ninja in directory D:\Projects\_dongle_build_stable\build
+Executing "ninja all"...
+Executing action: flash
+Running ninja in directory D:\Projects\_dongle_build_stable\build
+Executing "ninja flash"...
+[1/5] C:\Windows\system32\cmd.exe /C "cd /D D:\Projects\_dongle_build_stable\build && C:\Users\User\.espressif\python_env\idf6.1_py3.12_env\Scripts\python.exe C:/esp/v6.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app D:/Projects/_dongle_build_stable/build/partition_table/partition-table.bin D:/Projects/_dongle_build_stable/build/can_dongle.bin"
+
+can_dongle.bin binary size 0xb5480 bytes. Smallest app partition is 0x177000 bytes. 0xc1b80 bytes (52%) free.
+
+
+[2/5] Performing build step for 'bootloader'
+
+[1/1] C:\Windows\system32\cmd.exe /C "cd /D D:\Projects\_dongle_build_stable\build\bootloader && C:\Users\User\.espressif\python_env\idf6.1_py3.12_env\Scripts\python.exe C:/esp/v6.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 D:/Projects/_dongle_build_stable/build/bootloader/bootloader.bin"
+
+
+Bootloader binary size 0x5290 bytes. 0x2d70 bytes (35%) free.
+
+
+
+[3/5] No install step for 'bootloader'
+
+[4/5] Completed 'bootloader'
+
+[4/5] Running utility command for flash
+
+esptool --chip esp32s3 -p COM4 -b 460800 --before=default-reset --after=hard-reset write-flash --flash-mode dio --flash-freq 80m --flash-size 4MB 0x0 bootloader/bootloader.bin 0x8000 partition_table/partition-table.bin 0x10000 can_dongle.bin --diff-with bootloader/bootloader_flashed.bin partition_table/partition-table_flashed.bin can_dongle_flashed.bin
+
+esptool v5.7.0
+
+Serial port COM4:
+
+Connecting...
+
+Connected to ESP32-S3 on COM4:
+
+Chip type:          ESP32-S3 (QFN56) (revision v0.2)
+
+Features:           Wi-Fi, BT 5 (LE), Dual Core + LP Core, 240MHz
+
+Crystal frequency:  40MHz
+
+USB mode:           USB-Serial/JTAG
+
+MAC:                10:20:ba:14:da:b8
+
+
+
+Uploading stub flasher...
+
+Running stub flasher...
+
+Stub flasher running.
+
+Changing baud rate to 460800...
+
+Changed.
+
+
+
+Configuring flash size...
+
+
+
+Writing 'bootloader/bootloader.bin' at 0x00000000...
+
+SHA digest in image updated.
+
+SHA digest in image updated.
+
+No changed sectors found, verifying if data is in flash...
+
+'bootloader/bootloader.bin' at 0x00000000 verified.
+
+
+
+Writing 'partition_table/partition-table.bin' at 0x00008000...
+
+No changed sectors found, verifying if data is in flash...
+
+'partition_table/partition-table.bin' at 0x00008000 verified.
+
+
+
+Writing 'can_dongle.bin' at 0x00010000...
+
+Changed data sectors found, fast reflashing...
+
+Reflashing 1 changed sector at 0x00010000...
+
+Flash will be erased from 0x00010000 to 0x00010fff...
+
+Compressed 4096 bytes to 1971...
+
+Writing at 0x00011000 ============================== 100.0% 1.92kB/1.92kB [0s] 
+
+Wrote 4096 bytes (1971 compressed) at 0x00010000 in 0.0 seconds (3686.1 kbit/s).
+
+Reflashing 178 changed sectors at 0x00014000...
+
+Flash will be erased from 0x00014000 to 0x000c5fff...
+
+Compressed 729088 bytes to 502537...
+
+Writing at 0x0001f240 >                                3.3% 16.00kB/490.76kB [0s] 
+
+Writing at 0x000262f0 =>                               6.5% 32.00kB/490.76kB [0s] 
+
+Writing at 0x0002f832 ==>                              9.8% 48.00kB/490.76kB [0s] 
+
+Writing at 0x000353cc ===>                            13.0% 64.00kB/490.76kB [0s] 
+
+Writing at 0x0003adf8 ====>                           16.3% 80.00kB/490.76kB [0s] 
+
+Writing at 0x000405a1 =====>                          19.6% 96.00kB/490.76kB [0s] 
+
+Writing at 0x00045f3d ======>                         22.8% 112.00kB/490.76kB [0s] 
+
+Writing at 0x0004b072 =======>                        26.1% 128.00kB/490.76kB [1s] 
+
+Writing at 0x00050322 ========>                       29.3% 144.00kB/490.76kB [1s] 
+
+Writing at 0x00055712 =========>                      32.6% 160.00kB/490.76kB [1s] 
+
+Writing at 0x0005ad0b ==========>                     35.9% 176.00kB/490.76kB [1s] 
+
+Writing at 0x000603b3 ===========>                    39.1% 192.00kB/490.76kB [1s] 
+
+Writing at 0x000657c7 ============>                   42.4% 208.00kB/490.76kB [1s] 
+
+Writing at 0x0006b052 =============>                  45.6% 224.00kB/490.76kB [1s] 
+
+Writing at 0x0007050c ==============>                 48.9% 240.00kB/490.76kB [1s] 
+
+Writing at 0x00075611 ===============>                52.2% 256.00kB/490.76kB [1s] 
+
+Writing at 0x0007a719 ================>               55.4% 272.00kB/490.76kB [1s] 
+
+Writing at 0x0007ff7c =================>              58.7% 288.00kB/490.76kB [2s] 
+
+Writing at 0x00085737 ==================>             61.9% 304.00kB/490.76kB [2s] 
+
+Writing at 0x0008ac29 ===================>            65.2% 320.00kB/490.76kB [2s] 
+
+Writing at 0x0009019d ====================>           68.5% 336.00kB/490.76kB [2s] 
+
+Writing at 0x0009578d =====================>          71.7% 352.00kB/490.76kB [2s] 
+
+Writing at 0x0009b0b4 ======================          75.0% 368.00kB/490.76kB [2s] 
+
+Writing at 0x000a0366 =======================         78.2% 384.00kB/490.76kB [2s] 
+
+Writing at 0x000a546c ========================        81.5% 400.00kB/490.76kB [2s] 
+
+Writing at 0x000aa6c1 =========================       84.8% 416.00kB/490.76kB [2s] 
+
+Writing at 0x000b004c ==========================      88.0% 432.00kB/490.76kB [2s] 
+
+Writing at 0x000b5f08 ===========================     91.3% 448.00kB/490.76kB [2s] 
+
+Writing at 0x000bc201 ============================    94.5% 464.00kB/490.76kB [2s] 
+
+Writing at 0x000c1562 =============================   97.8% 480.00kB/490.76kB [2s] 
+
+Writing at 0x000c6000 ============================== 100.0% 490.76kB/490.76kB [2s] 
+
+Wrote 729088 bytes (502537 compressed) at 0x00014000 in 3.0 seconds (1952.1 kbit/s).
+
+Verifying written data...
+
+Hash of data verified.
+
+
+
+Hard resetting via RTS pin...
+
+Done
+=== idf.py flash exit=0  2026-12-15T13:31:23.4099628+03:30
+=== done

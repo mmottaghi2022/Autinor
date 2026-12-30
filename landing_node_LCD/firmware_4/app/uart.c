@@ -4,7 +4,9 @@
 //
 #include "uart.h"
 #include "proto.h"
-#include "usb.h"
+#if ENABLE_MINI_USB
+#include "usb.h"                                 /* the Mini-USB second console sink, V4.0 switch */
+#endif
 
 #ifndef DBG_UART
 #define DBG_UART 1          /* set to 0 for a silent production build */
@@ -82,10 +84,17 @@ void UART_SendStr(const char *s)
 void UART_Debug(const char *s)
 {
 #if DBG_UART
+#ifndef DIAG_TRACE
     if (PROTO_IsBusy())                      /* never talk over an upload */
         return;
+#else
+    /* DIAG build only: PROTO_IsBusy() is true for the whole transfer, which muted every
+       [RX]/[DISP]/[DIAG]/[TX] line of an upload (measured 2026-12-16).  Keep the trace on. */
+#endif
     UART_SendStr(s);
+#if ENABLE_MINI_USB
     USB_SendStr(s);                          /* V2.1: the same line on the Mini-USB console */
+#endif
 #else
     (void)s;
 #endif
@@ -96,10 +105,14 @@ void UART_DebugNum(uint32_t v)
 #if DBG_UART
     char b[11];
     int  i = 10;
-    uint32_t keep = v;                       /* the digit loop consumes v */
+#if ENABLE_MINI_USB
+    uint32_t keep = v;                       /* the digit loop consumes v; USB_SendNum() needs the copy */
+#endif
 
+#ifndef DIAG_TRACE                         /* DIAG build: see UART_Debug */
     if (PROTO_IsBusy())
         return;
+#endif
     b[i] = 0;
     if (!v)
         b[--i] = '0';
@@ -109,7 +122,9 @@ void UART_DebugNum(uint32_t v)
         v /= 10;
     }
     UART_SendStr(&b[i]);
+#if ENABLE_MINI_USB
     USB_SendNum(keep);
+#endif
 #else
     (void)v;
 #endif
@@ -121,8 +136,10 @@ void UART_DebugHex(uint32_t v)
     char b[12];
     int  i = 11;
 
+#ifndef DIAG_TRACE                         /* DIAG build: see UART_Debug */
     if (PROTO_IsBusy())
         return;
+#endif
     b[i] = 0;
     do
     {
@@ -133,7 +150,9 @@ void UART_DebugHex(uint32_t v)
     b[--i] = 'x';
     b[--i] = '0';
     UART_SendStr(&b[i]);
+#if ENABLE_MINI_USB
     USB_SendStr(&b[i]);
+#endif
 #else
     (void)v;
 #endif

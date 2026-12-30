@@ -1,0 +1,44 @@
+== --- 0. passive listen 2.5 s (no bytes written)   bytes 135  frames 0
+== --- 1. SLCAN commands   bytes 6  frames 0
+== --- 1. SLCAN commands   bytes 1  frames 0
+== --- 2. G (GPIO sense)   bytes 199  frames 0
+== --- 3. B9600  (enter USB<->UART bridge)   bytes 106  frames 13
+== --- 4. passive listen 5 s on the iCAN UART (bridge open, nothing sent)   bytes 364  frames 91
+== --- 5. identify  02 35 30 03   bytes 815  frames 7
+== --- 6. read 16 B at 0x00800  (02 33 30 30 38 30 30 03)   bytes 822  frames 5
+== --- 7. ESC b (leave the bridge)   bytes 33  frames 0
+== --- 7. ESC b (leave the bridge)   bytes 6  frames 0
+
+== FRAME CENSUS (first char | payload length) ==
+   F|2          x106
+   0|195        x8
+   I|17         x1
+   B|32         x1
+
+== SCREEN FRAMES: 8 of length(s) 195
+   payload: |0  11:57  28/12/2026  1Mode: Fault          2Level ?       0,00m/s3Safeties: 1 6 8 10   4Door: No connected   5D61 Prog levels      6                 Menu7000000000000000000000000000E0000000000F1|
+   length 195 chars after the opcode char
+
+== index map (every 10th position marked) ==
+   idx 0.........1.........2.........3.........4.........5.........6.........7.........8.........9.........0.........1.........2.........3.........4.........5.........6.........7.........8.........9....
+   txt 0  11:57  28/12/2026  1Mode: Fault          2Level ?       0,00m/s3Safeties: 1 6 8 10   4Door: No connected   5D61 Prog levels      6                 Menu7000000000000000000000000000E0000000000F1
+
+== split at the line-number digits 1..7 that start a row ==
+   [  0.. 17] len 18  |0  11:57  28/12/20|
+   [ 18.. 43] len 26  |26  1Mode: Fault          |
+   [ 44.. 65] len 22  |2Level ?       0,00m/s|
+   [ 66.. 87] len 22  |3Safeties: 1 6 8 10   |
+   [ 88..109] len 22  |4Door: No connected   |
+   [110..131] len 22  |5D61 Prog levels      |
+   [132..153] len 22  |6                 Menu|
+   [154..193] len 40  |7000000000000000000000000000E0000000000F|
+   [194..194] len 1  |1|
+
+== tail after "Menu" ==
+   tail |7000000000000000000000000000E0000000000F1|  length 41
+   the "E" at tail offset 28  ; digits before it 28 ; digits after it 12
+   groups: 7000000000000000000000000000(28) E(1) 0000000000(10) 1(1)
+
+== short frames starting with F: 106  -> F'1'
+== read replies (32 hex chars): 1  first = BD25000000001C000000000000000000
+== identify replies: 1  = ICAN-V4.29 191025

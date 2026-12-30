@@ -62,6 +62,12 @@ uint8_t ICAN_TestAck(uint8_t *tecBefore, uint8_t *tecAfter, uint32_t *tsrOut);
    normal build has neither the function nor the call. */
 #ifdef DIAG_TRACE
 void    ICAN_DiagDump(void);
+/* V4.1 diagnostic-only FIFO0 hold-off (console W / X / Y = k 1 / 2 / 3). Masks interrupts with the
+   project PRIMASK helpers, waits (read-only, DWT-bounded guard <= 250 ms) for FMP0 >= k, records
+   [ARM] in the DIAG ring, restores the saved PRIMASK; the pending RX0 interrupt then runs the
+   unchanged fifo_drain(). Returns 1 when armed, 0 on refusal or timeout. Never writes RF0R.
+   See work\v36\V41_HOLD_OFF_MECHANISM_SAFETY_REVIEW.md (C1-C16). */
+uint8_t ICAN_DiagHoldOff(uint8_t k);
 #endif
 
 #endif

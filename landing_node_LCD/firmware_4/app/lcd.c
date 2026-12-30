@@ -4,7 +4,9 @@
 //
 #include "lcd.h"
 #include "uart.h"
-#include "usb.h"
+#if ENABLE_MINI_USB
+#include "usb.h"                                 /* the Mini-USB console line, V4.0 switch (app.h) */
+#endif
 #include "config.h"
 
 /* Write-timing knob. 0 = the vendor's tight strobe (~40 ns at 72 MHz, the code that works on the
@@ -586,7 +588,9 @@ void LCD_SlowMode(uint8_t on)
     UART_Debug("x");
     UART_DebugNum(LCD_H);
     UART_Debug(" (send N to return to the scene)\r\n");
+#if ENABLE_MINI_USB
     USB_SendStr("slow-mode done\r\n");
+#endif
 }
 
 /* --------------------------------------------------------------- GRAM grab ---
@@ -706,7 +710,9 @@ void LCD_TestPattern(uint8_t id)
     UART_Debug("x");
     UART_DebugNum(h);
     UART_Debug(" (frozen - send N to return to the scene)\r\n");
+#if ENABLE_MINI_USB
     USB_SendStr("pattern ok\r\n");
+#endif
 }
 
 

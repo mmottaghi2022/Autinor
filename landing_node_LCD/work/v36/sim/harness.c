@@ -28,6 +28,11 @@ static void rec(uint32_t id, uint32_t v)
     if (sim_nresults + 2u < 64u) { sim_results[sim_nresults++] = id; sim_results[sim_nresults++] = v; }
 }
 
+/* V3.6 R6: STORE_Begin() only PLANS (validate + alloc_run); the blocks a plan owns are erased by
+   STORE_Tick(), one per call, and the firmware calls it once per pass of its loop (PROTO_PollCan(),
+   after the frame drain). This harness is that loop, so it must tick as well: without a tick the
+   upload stays in UP_PREP, STORE_Data() refuses a second page (rc 6) and STORE_End() refuses to
+   commit (rc 6). One tick per data frame models "one block erased per loop pass". */
 static int upload(uint8_t kind, uint8_t idx, const uint8_t *d, uint32_t len)
 {
     uint32_t off;
@@ -37,9 +42,12 @@ static int upload(uint8_t kind, uint8_t idx, const uint8_t *d, uint32_t len)
     for (off = 0; off < len; off += 6u)
     {
         uint16_t n = (uint16_t)((len - off > 6u) ? 6u : (len - off));
+        rc = STORE_Tick();                    /* V3.6 R6: the loop's prep step */
+        if (rc == 9) return 9;
         rc = STORE_Data(d + off, n);
         if (rc) return rc;
     }
+    while (STORE_Tick() == 1) { }             /* finish the plan, then commit */
     return STORE_End();
 }
 
@@ -71,8 +79,12 @@ void sim_main(void)
     rec(10, (uint32_t)memcmp(sim_page(128), img_a, 1625));                    /* want 0: OLD bytes untouched */
 
     /* --- 4. a failed upload changes nothing ----------------------------------------- */
+    /* V3.6 R6: STORE_Begin() only plans now, so it answers 0 here and the injected erase failure
+       surfaces in STORE_Tick() as 9 (upload abandoned, nothing committed, nothing lost). */
     sim_fail_all_erase = 1;
-    rc = STORE_Begin(STORE_BG, 0, 900, CRC32_Calc(img_a, 900)); rec(11, (uint32_t)rc);   /* want 9 */
+    rc = STORE_Begin(STORE_BG, 0, 900, CRC32_Calc(img_a, 900));
+    if (rc == 0) { do { rc = STORE_Tick(); } while (rc == 1); }               /* the erase is here */
+    rec(11, (uint32_t)rc);                                                    /* want 9 */
     sim_fail_all_erase = 0;
     rec(12, STORE_ObjLen(STORE_BG, 0));                                       /* want 0 */
     memset(rd, 0, sizeof(rd));
@@ -81,6 +93,7 @@ void sim_main(void)
 
     /* --- 5. a CRC mismatch is refused, and again nothing changes --------------------- */
     rc = STORE_Begin(STORE_MAP, 0, 300, 0xDEADBEEFu);  rec(14, (uint32_t)rc); /* want 0 */
+    while (STORE_Tick() == 1) { }                                             /* V3.6 R6: run the plan */
     for (i = 0; i < 300; i += 6) STORE_Data(img_a + i, 6);
     rec(15, (uint32_t)STORE_End());                                           /* want 5 */
     rec(16, STORE_ObjLen(STORE_MAP, 0));                                      /* want 0 */

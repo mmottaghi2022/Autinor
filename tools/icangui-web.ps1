@@ -43,7 +43,12 @@ param(
     [switch] $OpenFlash,                # also open the LCD-node flash page (/flash) on start
 [switch] $OpenCanlab,               # also open the CAN lab page (/canlab) on start
 [switch] $OpenDoctor,               # also open the LCD-node CAN doctor page (/candoctor) on start
-    [switch] $NoDongle
+    [switch] $NoDongle,
+    # V4.7: the pid of the launcher (start-gui.ps1).  The server checks it once a second and, when it
+    # is gone (window closed with X, Ctrl+C, launcher killed), closes the dongle and exits - a server
+    # that outlived its window kept 8088 for ever and the next start printed "stopping previous
+    # server pid N".  0 = watch nobody (started by hand).
+    [int]    $OwnerPid = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,6 +95,9 @@ function Find-DonglePort {
     return ''
 }
 if (-not $Dongle -and -not $NoDongle) { $Dongle = Find-DonglePort }
+# V4.7: Get-BoardLink() reads $script:Dongle (it was never assigned before - the USB dongle transport
+# only worked when $script:DongleSp had already been opened elsewhere).  Both transports must work.
+$script:Dongle = $Dongle
 
 $script:Defs      = @()
 $script:Enums     = @{}
@@ -113,6 +121,30 @@ $script:CanStream = $null          # SLCAN over WiFi (TCP 8090)
 # early return can leave it stuck.
 $script:CanBusyUntil = [datetime]::MinValue
 $script:CanClient = $null
+
+# ---- V4.7: the live LCD mirror -----------------------------------------------------------------------
+# The iCAN controller PUSHES its screen on the same 9600 8N1 UART the parameter link uses: STX (0x02)
+# ... ETX (0x03) frames whose payload is seven 22-char rows (0..6, each starting with its row number),
+# then '7' + 38 hex chars (row 7, an attribute/state field) and a 2-char 'F<n>' trailer.  Measured
+# 2026-12-28: work\v47\ICAN_MENU_PROTOCOL_2026-12-28.md.  The board only sends the rows that change
+# until it receives the '50' identify, after which it streams the whole screen.
+# Every byte that crosses the board link (the Send-Frame drain and every Read-Frame byte) is fed to
+# this decoder, so the LCD tab needs no connection of its own - one port, one dongle owner (USB or WiFi).
+$script:LcdRows   = @('', '', '', '', '', '', '')
+$script:LcdRow7   = ''
+$script:LcdTail   = ''
+$script:LcdFrames = 0
+$script:LcdF1     = 0
+$script:LcdOther  = 0
+$script:LcdPolls  = 0                               # 'B' polls sent by /api/screen
+$script:LcdRxBytes = 0                              # bytes that reached the decoder
+$script:LcdOtherLast = ''                  # last payload that was neither a screen frame nor 'F1'
+$script:LcdOtherRing = New-Object System.Collections.ArrayList
+$script:LcdLast   = [datetime]::MinValue      # last screen frame decoded
+$script:LcdFull   = [datetime]::MinValue      # last frame that carried row 0 (the whole screen)
+$script:LcdIdent  = [datetime]::MinValue      # last '50' we sent from the LCD tab
+$script:LcdLinkTry = [datetime]::MinValue     # last attempt to bring the board link up for the LCD tab
+$script:LcdCur    = New-Object System.Collections.Generic.List[byte]
 # V2.48: the bit rate the SERVER opens the dongle with. This was hard-coded "S3" (100 kbit/s) inside
 # Drain-Can, so every route that polls the bus (/canlab, /candoctor's controller strip, /api/cantrace)
 # opened it at 100 kbit/s and was deaf to a node built with -Define CAN_RATE_KBPS=500 - while the doctor's
@@ -672,9 +704,86 @@ function Set-LcdFloorCan([int]$floor) {
         error = 'APPLY_FLOOR was sent on 0x2A0 but the node did not ack on 0x2A1 within 900 ms - is this node on the bus at the rate the bus selector says?' }
 }
 
+function Set-LcdFloorV46([string]$uid, [int]$floor) {
+    # V4.6 REFUSES a session-less APPLY_FLOOR on CAN (op_needs_session -> silent), so ONE node has to be
+    # set the V4.6 way: tools\lcd-can-v46-floor.js --uid ... --floor ...
+    #   'S' trio at 100 kbit/s -> SID_ACK, broadcast wake, TARGET_SID session at 500 kbit/s,
+    #   OP_APPLY APPLY_FLOOR with the session id in d7, ACK -> floor saved, SID dropped, 100 kbit/s.
+    # The tool then waits out PROG_IDLE_MS (32 s) so the bus is clean for the next action (~45 s a node).
+    # V4.7: this is what the CAN doctor's "learn floor from the next call" uses after the legacy
+    # broadcast was refused, so the floor really lands on the node that pressed the button.
+    $r = [ordered]@{ ok = $false; via = 'can-v46'; uid = $uid; floor = $floor; exit = -1; log = ''; error = '' }
+    $js = Join-Path $script:NodeDir 'tools\lcd-can-v46-floor.js'
+    if (-not (Test-Path -LiteralPath $js)) { $r.error = 'lcd-can-v46-floor.js missing'; return [pscustomobject]$r }
+    if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+    $script:CanBusyUntil = (Get-Date).AddSeconds(75)
+    $wargs = @($js, '--uid', $uid, '--floor', "$floor")
+    if ($script:NetIp) { $wargs += @('--host', "$($script:NetIp)") }
+    $oj = Join-Path $script:OutDir 'doctor-floor.out'
+    $ej = Join-Path $script:OutDir 'doctor-floor.err'
+    try {
+        $p = Start-Process node -ArgumentList $wargs -NoNewWindow -PassThru `
+                -RedirectStandardOutput $oj -RedirectStandardError $ej
+        # Wait-Child (polling HasExited), NOT WaitForExit: with redirected stdout the .NET wait does not
+        # return in this host and ExitCode stayed 0 - a failed sequence (exit 7, "no session ACCEPT")
+        # was reported as ok:true (measured 14:34).
+        $finished = Wait-Child $p 90000
+        if (-not $finished) { try { $p.Kill() } catch { }; $r.error = 'the V4.6 floor tool did not finish within 90 s' }
+        try { $r.exit = [int]$p.ExitCode } catch { }
+        $outTxt = Get-Content -LiteralPath $oj -Raw -ErrorAction SilentlyContinue
+        $errTxt = Get-Content -LiteralPath $ej -Raw -ErrorAction SilentlyContinue
+        $lines = @()
+        if ($outTxt) { $lines = @($outTxt -split "`r?`n" | Where-Object { $_.Trim() }) }
+        $r.log = (($lines | Select-Object -Last 2) -join ' | ').Trim()
+        # ExitCode is NOT the proof here: with Start-Process -PassThru (redirected stdout, no
+        # WaitForExit()) it read 0 for a run that died with "cannot reach the CAN dongle" / "no session
+        # ACCEPT" (measured 14:34 and 14:39).  The tool prints the line below ONLY after the node
+        # acknowledged (lcd-can-v46-floor.js:286), so that marker is what `ok` is made of.
+        $done = ($outTxt -and ($outTxt -match ('DONE uid ' + [regex]::Escape($uid) + ' floor ' + $floor + '\b')))
+        if ($done) { $r.ok = $true }
+        elseif (-not $r.error) {
+            $e = ''
+            foreach ($l in @(($errTxt + "`n" + $outTxt) -split "`r?`n")) {
+                if ($l -match 'ERROR|refused|FAILED|no SID_ACK|no session') { $e = $l.Trim() }
+            }
+            if (-not $e -and $lines.Count -gt 0) { $e = [string]$lines[-1] }
+            $r.error = ('V4.6 floor write failed (exit ' + $r.exit + '): ' + $e)
+        }
+    } catch { $r.error = $_.Exception.Message }
+    return [pscustomobject]$r
+}
+
+# ---- V4.7: THE DONGLE GATEWAY -----------------------------------------------------------------
+# Every byte that reaches the board leaves through Send-Frame and every answer comes back through
+# Read-Frame - that pair IS the gateway.  Both now watch the link: the dongle's Wi-Fi bridge serves
+# ONE client, so when the ESP32 resets, Wi-Fi roams or a socket is reset, every later write fails
+# with "existing connection was forcibly closed" while the dead object stayed in $script:Board, and
+# the GUI looked dead until it was restarted (measured 2026-12-29 11:19: the link had to be restored
+# by power-cycling the dongle).  Now the first write/read error closes the link and reopens it
+# (Repair-BoardLink, at most once every 3 s) and the failed frame is sent again on the new link.
+$script:BoardLastOk  = [datetime]::MinValue      # last successful write
+$script:BoardRepairs = 0                         # how many times the gateway had to reopen the link
+$script:BoardRepairAt = [datetime]::MinValue     # last repair attempt (throttle)
+
+function Repair-BoardLink {
+    if (((Get-Date) - $script:BoardRepairAt).TotalSeconds -lt 3) { return $false }
+    $script:BoardRepairAt = Get-Date
+    $script:BoardRepairs++
+    try { Close-Board } catch { }
+    $script:BoardErr = 'link lost - reconnecting'
+    try {
+        if (Get-BoardLink) { return $true }
+    } catch { }
+    return $false
+}
+
 function Close-Board {
     if ($script:NetStream) { try { $script:NetStream.Close() } catch { } ; $script:NetStream = $null }
-    if ($script:NetClient) { try { $script:NetClient.Close() } catch { } ; $script:NetClient = $null }
+    if ($script:NetClient) {
+        # tell the dongle the client is gone (its 8089 server serves one client at a time)
+        try { $script:NetClient.Client.Shutdown([System.Net.Sockets.SocketShutdown]::Both) } catch { }
+        try { $script:NetClient.Close() } catch { } ; $script:NetClient = $null
+    }
     if ($script:CanStream) { try { $script:CanStream.Close() } catch { } ; $script:CanStream = $null }
     if ($script:CanClient) { try { $script:CanClient.Close() } catch { } ; $script:CanClient = $null }
     if ($script:BoardVia -eq 'net') { $script:Board = $null; $script:BoardName = ''; return }
@@ -696,18 +805,45 @@ function Close-Board {
 function Send-Frame([string]$payload) {
     if (-not $script:Board) { return }
     $bytes = @([byte]0x02) + [System.Text.Encoding]::ASCII.GetBytes($payload) + @([byte]0x03)
-    if ($script:NetStream) {
-        # WiFi transport: the dongle's TCP server carries exactly the same bytes.
-        # Drain anything the previous exchange left behind, otherwise the next reply is read
-        # with a stale prefix and every block check fails.
+    # V4.7 gateway: a write on a dead socket (the dongle reset / Wi-Fi dropped) used to be a silent
+    # failure for the rest of the session.  Now: on error reopen the link (Repair-BoardLink) and send
+    # the same frame once more.
+    for ($tryNo = 1; $tryNo -le 2; $tryNo++) {
         try {
-            while ($script:NetClient -and $script:NetClient.Available -gt 0) { $null = $script:NetStream.ReadByte() }
-        } catch { }
-        $script:NetStream.Write($bytes, 0, $bytes.Length)
-        $script:NetStream.Flush()
-    } else {
-        $script:Board.DiscardInBuffer()
-        $script:Board.Write($bytes, 0, $bytes.Length)
+            if ($script:NetStream) {
+                # WiFi transport: the dongle's TCP server carries exactly the same bytes.
+                # Drain anything the previous exchange left behind, otherwise the next reply is read
+                # with a stale prefix and every block check fails.  V4.7: the drained bytes are NOT
+                # thrown away - the board pushes its LCD screen on this same line, so they go to the
+                # LCD decoder.
+                try {
+                    $drained = New-Object System.Collections.Generic.List[byte]
+                    $dg = 0
+                    while ($script:NetStream.DataAvailable -and $dg -lt 4096) { $drained.Add([byte]$script:NetStream.ReadByte()); $dg++ }
+                    if ($drained.Count -gt 0) { Add-LcdBytes $drained.ToArray() }
+                } catch { }
+                $script:NetStream.Write($bytes, 0, $bytes.Length)
+                $script:NetStream.Flush()
+            } else {
+                # V4.7: DiscardInBuffer() used to swallow the pushed screen frames - read them into
+                # the LCD decoder instead (same effect on the reply: the buffer is empty before the write).
+                try {
+                    $dn = $script:Board.BytesToRead
+                    if ($dn -gt 0) {
+                        $db = New-Object byte[] $dn
+                        $dr = $script:Board.Read($db, 0, $dn)
+                        if ($dr -gt 0) { Add-LcdBytes $db[0..($dr - 1)] }
+                    }
+                } catch { }
+                $script:Board.Write($bytes, 0, $bytes.Length)
+            }
+            $script:BoardLastOk = Get-Date
+            return
+        } catch {
+            $script:BoardErr = 'send failed: ' + $_.Exception.Message
+            if ($tryNo -eq 1 -and (Repair-BoardLink)) { continue }
+            break
+        }
     }
 }
 
@@ -716,34 +852,482 @@ function Read-Frame([int]$timeoutMs = 500) {
     # over WiFi the dongle polls its UART in 50 ms slices, so give the reply more room
     if ($script:NetStream -and $timeoutMs -lt 900) { $timeoutMs = 900 }
     $sb = New-Object System.Text.StringBuilder
+    $raw = New-Object System.Collections.Generic.List[byte]      # V4.7: every byte also feeds the LCD decoder
+    $dead = $false                                               # V4.7 gateway: the socket died mid-read
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalMilliseconds -lt $timeoutMs) {
         try {
             $b = if ($script:NetStream) { $script:NetStream.ReadByte() } else { $script:Board.ReadByte() }
             if ($b -lt 0) { break }                  # socket closed
+            $raw.Add([byte]$b)
             if ($b -eq 3) { break }
-            if ($b -ge 0 -and $b -ne 2) { [void]$sb.Append([char]$b) }
-        } catch { if ($sb.Length -gt 0) { break } }
+            # V4.7: a frame that starts (0x02) after data means the previous one is complete - without
+            # this the reader kept going past the reply and swallowed whatever the UART sent next.
+            if ($b -eq 2) { if ($sb.Length -gt 0) { break } else { continue } }
+            [void]$sb.Append([char]$b)
+            # a runaway stream (a bridge that answers binary, no 0x03 in sight) must not grow for the
+            # whole timeout: 900 ms at 115200 bit/s is ~10 KB, which is what filled the console once.
+            if ($sb.Length -ge 512) { break }
+        } catch {
+            # a read timeout is normal (nothing arrived yet); anything else = the socket is dead and
+            # the gateway has to reopen the link (V4.7 - a dead socket used to stay forever)
+            $em = $_.Exception.Message
+            if ($em -notmatch '(?i)timed out|timeout') { $dead = $true }
+            if ($sb.Length -gt 0 -or $dead) { break }
+        }
     }
+    if ($dead) {
+        $script:BoardErr = 'link lost - reconnecting'
+        [void](Repair-BoardLink)
+    }
+    if ($raw.Count -gt 0) { try { Add-LcdBytes $raw.ToArray() } catch { } }   # V4.7: LCD screen frames
     return $sb.ToString()
 }
 
+# V4.7: whatever the board link answers is PRINTED ("board on ... : <identity>") and shown in the
+# page, so it must never carry raw bytes.  A bridge that answers binary (the dongle's UART also
+# carries the iCAN protocol and a reader can start mid-frame) filled the console with junk - the \r
+# bytes in it even overwrote the line that had already been printed ("strange characters in the
+# server pane").  Only printable ASCII, at most 48 characters, and it has to look like the board's
+# own answer ('ICAN...'); anything else counts as no answer.
+function Clean-Identity([string]$s) {
+    if (-not $s) { return '' }
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $s.ToCharArray()) {
+        $c = [int]$ch
+        if ($c -ge 32 -and $c -lt 127) { [void]$sb.Append($ch) }
+    }
+    $t = $sb.ToString().Trim()
+    if ($t.Length -gt 48) { $t = $t.Substring(0, 48) }
+    if ($t -notmatch 'ICAN') { return '' }
+    return $t
+}
+
+# ---- V4.7: the live LCD mirror - decoder ------------------------------------------------------------
+# (layout and evidence: work\v47\ICAN_MENU_PROTOCOL_2026-12-28.md)
+function Add-LcdPayload([byte[]]$p) {
+    if ($p.Length -eq 0) { return }
+    $t = -join ($p | ForEach-Object { if ($_ -ge 32 -and $_ -lt 127) { [char]$_ } else { '.' } })
+    if ($t -eq 'F1') { $script:LcdF1++; return }                        # heartbeat, ~18/s
+    if ($t -match '^[0-7]') {
+        # <digit><22 chars> for rows 0..6, '7' + 38 hex for row 7, then a 'F<n>' trailer.
+        # A frame may start at any row and carry only some of them (41 = row 7 only, 112 = rows 1..5,
+        # 151 = rows 1..5 + 7, 173 = rows 0..5 + 7, 195 = the whole screen).
+        $s = $t
+        $tail = ''
+        if ($s.Length -ge 3) {
+            $t2 = $s.Substring($s.Length - 2)
+            if ($t2 -match '^F[0-9A-F]$') { $tail = $t2; $s = $s.Substring(0, $s.Length - 2) }
+        }
+        $rows = @{ }; $r7 = $null; $i = 0; $ok = $true
+        while ($i -lt $s.Length) {
+            $d = $s[$i]
+            if ($d -notmatch '[0-7]') { $ok = $false; break }
+            if ($d -eq '7') {
+                if ($i + 39 -gt $s.Length) { $ok = $false; break }
+                $r7 = $s.Substring($i + 1, 38); $i += 39
+            } else {
+                if ($i + 22 -gt $s.Length) { $ok = $false; break }
+                $rows[[int]::Parse([string]$d)] = $s.Substring($i, 22); $i += 22
+            }
+        }
+        if ($ok -and ($rows.Count -gt 0 -or $null -ne $r7)) {
+            foreach ($k in $rows.Keys) { $script:LcdRows[$k] = $rows[$k] }
+            if ($null -ne $r7) { $script:LcdRow7 = $r7 }
+            if ($tail) { $script:LcdTail = $tail }
+            if ($rows.ContainsKey(0)) { $script:LcdFull = Get-Date }
+            $script:LcdFrames++; $script:LcdLast = Get-Date
+            return
+        }
+    }
+    $script:LcdOther++                                                   # identify / read replies
+    $script:LcdOtherLast = $t
+    try {
+        [void]$script:LcdOtherRing.Add(('[' + $p.Length + ']' + $t))
+        while ($script:LcdOtherRing.Count -gt 12) { $script:LcdOtherRing.RemoveAt(0) }
+    } catch { }
+}
+
+function Add-LcdBytes([byte[]]$b) {
+    if ($null -eq $b) { return }
+    foreach ($x in $b) {
+        if ($x -eq 0x02) { $script:LcdCur.Clear(); continue }            # STX
+        if ($x -eq 0x03) {                                               # ETX
+            Add-LcdPayload $script:LcdCur.ToArray()
+            $script:LcdCur.Clear(); continue
+        }
+        if ($script:LcdCur.Count -lt 600) { $script:LcdCur.Add([byte]$x) } else { $script:LcdCur.Clear() }
+    }
+}
+
+# Drain everything the link has queued right now (used after connecting: the dongle flushes the
+# buffered screen frames first, and the identify reply would otherwise be read behind them).
+function Clear-Incoming([int]$ms = 600) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalMilliseconds -lt $ms) {
+        $got = $false
+        try {
+            if ($script:NetStream) {
+                while ($script:NetStream.DataAvailable) {
+                    $buf = New-Object byte[] 4096
+                    $r = $script:NetStream.Read($buf, 0, 4096)
+                    if ($r -gt 0) { Add-LcdBytes $buf[0..($r - 1)]; $got = $true } else { break }
+                }
+            } elseif ($script:Board -and -not $script:NetStream) {
+                $n = $script:Board.BytesToRead
+                if ($n -gt 0) {
+                    $buf = New-Object byte[] $n
+                    $r = $script:Board.Read($buf, 0, $n)
+                    if ($r -gt 0) { Add-LcdBytes $buf[0..($r - 1)]; $got = $true }
+                }
+            }
+        } catch { }
+        if (-not $got) { Start-Sleep -Milliseconds 30 }
+    }
+}
+
+# Drain what the board has already sent into the decoder (the LCD tab polls this).
+function Update-LcdFromBoard {
+    if (-not $script:Board) { return }
+    try {
+        if ($script:NetStream) {
+            # NetworkStream.DataAvailable, NOT NetClient.Available: on this link $script:NetClient was
+            # not always the live socket object and the read never happened (measured 15:19: 134 'B'
+            # polls sent, rx = 0 bytes).
+            $guard = 0
+            while ($script:NetStream.DataAvailable -and $guard -lt 16) {
+                $guard++
+                $buf = New-Object byte[] 4096
+                $r = $script:NetStream.Read($buf, 0, 4096)
+                if ($r -gt 0) { $script:LcdRxBytes += $r; Add-LcdBytes $buf[0..($r - 1)] } else { break }
+            }
+        } else {
+            $n = $script:Board.BytesToRead
+            if ($n -gt 0) {
+                $buf = New-Object byte[] $n
+                $r = $script:Board.Read($buf, 0, $n)
+                if ($r -gt 0) { $script:LcdRxBytes += $r; Add-LcdBytes $buf[0..($r - 1)] }
+            }
+        }
+    } catch { }
+}
+
 function Get-Identity {
-    Send-Frame '50'
-    return (Read-Frame 700).Trim()
+    # V4.7: the board pushes screen rows on the same line, so a single read often returns a row
+    # instead of the answer.  Ask again until the 'ICAN...' answer shows up (max 6 tries).
+    for ($gi = 0; $gi -lt 6; $gi++) {
+        Send-Frame '50'
+        $r = Clean-Identity (Read-Frame 700)
+        if ($r) { return $r }
+    }
+    return ''
 }
 
 function Read-Block([int]$addr, [int]$retries = 2) {
     for ($i = 1; $i -le $retries; $i++) {
         Send-Frame ('3' + $addr.ToString('X5'))
         $reply = (Read-Frame 500).Trim()
-        if ($reply.Length -ge 32) {
-            $bytes = New-Object byte[] 16
-            for ($k = 0; $k -lt 16; $k++) { $bytes[$k] = [Convert]::ToByte($reply.Substring($k * 2, 2), 16) }
-            return ,$bytes
+        # V4.7: the board pushes screen rows / F1 on the same line, so the first answer to a read can
+        # be something else.  It used to throw on ToByte('ab' from a text row) and the route died with
+        # "connection closed unexpectedly" - now only a clean 32-hex answer is parsed.
+        if ($reply -match '^[0-9A-Fa-f]{32}$') {
+            try {
+                $bytes = New-Object byte[] 16
+                for ($k = 0; $k -lt 16; $k++) { $bytes[$k] = [Convert]::ToByte($reply.Substring($k * 2, 2), 16) }
+                return ,$bytes
+            } catch { }
         }
     }
     return $null
+}
+
+# ---------------------------------------------------------------------------
+# V4.7: board identification - the serial number on the board + the SQLite record
+# ---------------------------------------------------------------------------
+# The iCAN has no serial of its own (no UID, no id opcode - ICAN_MENU_PROTOCOL section 14).  The
+# GUI stores one in the board's spare parameter block 0x3E0..0x3E7 (8 ASCII bytes, EEPROM-persisted
+# - proven across a power cycle 2026-12-29) and keeps the rest of the identification in a SQLite
+# database keyed by that serial (tools\ican-ident-db.py, tools\data\ican-ident.db).
+# The serial format is one letter + five digits (C09948).
+$script:IdentSerialAddr = 0x3E0
+$script:IdentSerialLen  = 8
+$script:IdentDbPath     = Join-Path $script:Repo 'tools\data\ican-ident.db'
+$script:IdentDbPy       = Join-Path $script:Repo 'tools\ican-ident-db.py'
+
+function Find-Python {
+    $c = Get-Command python -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    $c = Get-Command py -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($p in @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python310\python.exe'))) {
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    return ''
+}
+
+function Invoke-IdentDb([string]$Command, [string]$Serial, [string]$Json) {
+    # one helper process per call (the page makes a handful of them); the helper keeps the schema
+    # and prints JSON on stdout, so nothing here has to know SQL beyond "get / list / save / delete".
+    $py = Find-Python
+    if (-not $py) { return $null }
+    if (-not (Test-Path -LiteralPath $script:IdentDbPy)) { return $null }
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $py
+        $psi.Arguments = '"' + $script:IdentDbPy + '" ' + $Command + $(if ($Serial) { ' "' + $Serial + '"' } else { '' })
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $p = [System.Diagnostics.Process]::Start($psi)
+        if ($Json) { try { $p.StandardInput.Write($Json) } catch { } }
+        try { $p.StandardInput.Close() } catch { }
+        $out = $p.StandardOutput.ReadToEnd()
+        [void]$p.WaitForExit(8000)
+        if (-not $out) { return $null }
+        return ($out | ConvertFrom-Json)
+    } catch { return $null }
+}
+
+function Test-IdentSerial([string]$s) { return ($s -cmatch '^[A-Z][0-9]{5}$') }
+
+function Get-BoardSerialText {
+    # reads the 8-byte block at 0x3E0 and returns its ASCII text ('' when empty, $null when the board
+    # did not answer)
+    $b = Read-Block $script:IdentSerialAddr 3
+    if (-not $b) { return $null }
+    $t = ''
+    for ($i = 0; $i -lt $script:IdentSerialLen; $i++) {
+        if ($b[$i] -eq 0) { break }
+        if ($b[$i] -ge 32 -and $b[$i] -lt 127) { $t += [char]$b[$i] }
+    }
+    return $t
+}
+
+function Set-BoardSerialText([string]$serial) {
+    # '8' byte-write of the 8-byte block, checksum (addrHi + addrLo + data) & 0xFF; write, read
+    # back, repeat up to 3 times (the first frame on a fresh socket can be lost)
+    if ($serial.Length -gt $script:IdentSerialLen) { return $false }
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        for ($i = 0; $i -lt $script:IdentSerialLen; $i++) {
+            $a  = $script:IdentSerialAddr + $i
+            $hi = ($a -shr 8) -band 0xFF
+            $lo = $a -band 0xFF
+            $dv = $(if ($i -lt $serial.Length) { [byte][char]$serial[$i] } else { [byte]0 })
+            $cs = ($hi + $lo + $dv) -band 0xFF
+            Send-Frame ('80' + $hi.ToString('X2') + $lo.ToString('X2') + $dv.ToString('X2') + $cs.ToString('X2'))
+            [void](Read-Frame 200)
+        }
+        $got = Get-BoardSerialText
+        if ($got -eq $serial) { return $true }
+    }
+    return $false
+}
+
+# ---- V4.7: automatic LCD-node registry (append-only, per project) ------------------------------
+# Every scan registers what answered under the connected board's serial: a new UID is inserted
+# (type LCD 5Inch, firmware version, floor, first/last seen), a known one is updated, and one that
+# did not answer this time stays in the table with available=0.  Nothing is ever deleted.
+$script:LastIdentSerial = ''                     # serial of the last board seen (used at shutdown)
+$script:NodesScanAt     = [datetime]::MinValue   # last automatic scan (throttle)
+$script:NodesEmptyScans = 0                      # consecutive scans with bus traffic but no node answer
+
+function Invoke-NodeScan([int]$secs = 4, [int]$kbps = 0) {
+    # the CAN doctor's own scan (tools\lcd-can-doctor.js --json --watch N): UID discovery + 'S' proof
+    if ($kbps -le 0) { $kbps = [int]$script:CanKbps }
+    $js = Join-Path $script:NodeDir 'tools\lcd-can-doctor.js'
+    if (-not (Test-Path -LiteralPath $js)) { return $null }
+    if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+    $script:CanBusyUntil = (Get-Date).AddSeconds($secs + 8)
+    $wargs = @($js, '--json', '--watch', "$secs", '--kbps', "$kbps")
+    if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) { $wargs += @('--host', "$($script:NetIp)") }
+    $oj = Join-Path $script:OutDir 'doctor-autoscan.json'
+    $ej = Join-Path $script:OutDir 'doctor-autoscan.err'
+    try {
+        $p = Start-Process node -ArgumentList $wargs -NoNewWindow -PassThru `
+                -RedirectStandardOutput $oj -RedirectStandardError $ej
+        [void]$p.WaitForExit((($secs + 25) * 1000))
+        $outTxt = Get-Content -LiteralPath $oj -Raw -ErrorAction SilentlyContinue
+        $rep = $null
+        try { $rep = $outTxt | ConvertFrom-Json } catch { }
+        if ($rep) { return $rep }
+    } catch { }
+    return $null
+}
+
+function Update-NodesFromReport($rep) {
+    # feed one scan report into the registry (the doctor's FIND route uses this too)
+    if (-not $rep) { return $null }
+    # a scan that produced NOTHING (no node, no frame, no alive node) proves nothing - a busy port, a
+    # dongle retry or a tool error must not flip every registered node to "not available".
+    # V4.7: a run WITH bus traffic but NO node answer is not proof either - this dongle's SLCAN link
+    # drops frames (the UID discovery misses rounds: measured 15:32, a watch run with alive/ids and
+    # 0 nodes cleared all three nodes to "not available").  Only 4 such runs in a row clear them.
+    $seenCount = @($rep.nodes).Count
+    if ($seenCount -eq 0) {
+        $pn = $rep.PSObject.Properties.Name
+        if (($pn -contains 'ok') -and (-not $rep.ok)) { $script:NodesEmptyScans = 0; return $null }
+        $idsN = 0
+        if (($pn -contains 'ids') -and $rep.ids) { $idsN = @($rep.ids).Count }
+        $aliveN = 0
+        if (($pn -contains 'alive') -and $rep.alive) { $aliveN = @($rep.alive).Count }
+        $callsN = 0
+        if (($pn -contains 'calls') -and $rep.calls) { $callsN = @($rep.calls).Count }
+        $lampsN = 0
+        if (($pn -contains 'lamps') -and $rep.lamps) { $lampsN = @($rep.lamps).Count }
+        if (($idsN + $aliveN + $callsN + $lampsN) -eq 0) { $script:NodesEmptyScans = 0; return $null }
+        $script:NodesEmptyScans = [int]$script:NodesEmptyScans + 1
+        if ($script:NodesEmptyScans -lt 4) { return $null }
+    }
+    $script:NodesEmptyScans = 0
+    $serial = $script:LastIdentSerial
+    if (-not $serial -and $script:Board) { $serial = Get-BoardSerialText; if ($null -eq $serial) { $serial = '' } }
+    if (-not (Test-IdentSerial $serial)) { return $null }
+    $seen = @()
+    foreach ($n in @($rep.nodes)) {
+        if (-not $n.uid) { continue }
+        $seen += @{ uid = [string]$n.uid
+                    floor = $(if ($null -ne $n.floor) { [string]$n.floor } else { '' })
+                    ver = [string]$n.ver
+                    type = 'LCD 5Inch' }
+    }
+    $payload = @{ serial = $serial; seen = $seen } | ConvertTo-Json -Depth 4 -Compress
+    return (Invoke-IdentDb 'node_auto' '' $payload)
+}
+
+function Update-ProjectNodes([switch]$Force) {
+    # scan + register (throttled to one scan every 15 s unless -Force).
+    # V4.7: a null answer used to be returned for four different reasons and the page could only say
+    # "no scan result" - now the reason travels with it: throttled / no-board-link / no-report
+    # (the CAN tool produced no JSON: dongle busy with the doctor watch, or wedged) / empty-report
+    # (the scan saw nothing at all - nodes are left as they were).
+    if (-not $script:Board) { return @{ ok = $false; why = 'no-board-link' } }
+    if (-not $Force -and ((Get-Date) - $script:NodesScanAt).TotalSeconds -lt 15) {
+        $left = [int](15 - ((Get-Date) - $script:NodesScanAt).TotalSeconds)
+        return @{ ok = $false; why = 'throttled'; wait = $left }
+    }
+    $script:NodesScanAt = Get-Date
+    $rep = Invoke-NodeScan 4
+    if (-not $rep) { return @{ ok = $false; why = 'no-report' } }
+    $res = Update-NodesFromReport $rep
+    if (-not $res) { return @{ ok = $false; why = 'empty-report' } }
+    return $res
+}
+
+# ---- V4.7: "Info & Visu." - the three items the vendor VisuPC "Info" page shows ----------------
+# VisuPC shows exactly three things per board, and so does this GUI (nothing else):
+#   1. Starts counter  -> NBDEM 0x3F0 (32 bit)
+#   2. Default history -> the last ten fault records D0..D9 at 0x300 + 0x0C*n, ALWAYS ten rows:
+#        DnCODE (7 bit @DEFAUT bitmap) | DnPOSITION (6) | DnINFO (16, bits) |
+#        DnDATEHEURE (32, packed date/time) | DnALTITUDE (32, ###.### m)
+#   3. Tape diagnostic -> the memorised tape record right above the counters:
+#        MBANDE 0x3D0 (32, m) | MECRANS 0x3D4 (16) | MINSC 0x3D6 (8) | MSECONDES 0x3D7 (8) |
+#        MDATEHEHRE 0x3D8 (32, packed date/time)
+# All of it is in the parameter page (iCan.vpc), so it is read from the registers - no LCD walk.
+$script:InfoBlocks = @(0x300, 0x310, 0x320, 0x330, 0x340, 0x350, 0x360, 0x370,   # D0..D9 default history
+                       0x3D0,                                                    # tape diagnostic record
+                       0x3F0)                                                    # NBDEM, NBHEURES, VERSION
+
+function Find-Def([string]$name) {
+    foreach ($d in $script:Defs) { if ($d.Name -ceq $name) { return $d } }
+    return $null
+}
+
+function Get-InfoVisuSnapshot {
+    if (-not (Get-BoardLink)) { return $null }
+    $buf = New-Object byte[] 0x1000
+    $bad = 0
+    foreach ($a in $script:InfoBlocks) {
+        $blk = Read-Block $a
+        if ($null -ne $blk) { [Array]::Copy($blk, 0, $buf, $a, 16) } else { $bad++ }
+    }
+    if ($bad -ge $script:InfoBlocks.Count) { return $null }     # nothing answered on the board link
+
+    function NVal([string]$n) {
+        $d = Find-Def $n; if (-not $d) { return [int64]0 }
+        $v = Get-RawValue $d $buf; if ($null -eq $v) { return [int64]0 }
+        return [int64]$v
+    }
+    function TVal([string]$n) {
+        $d = Find-Def $n; if (-not $d) { return '' }
+        return [string](Format-Value $d $buf)
+    }
+    function HVal([string]$n) {
+        $d = Find-Def $n; if (-not $d) { return '' }
+        return [string](Format-Raw $d $buf)
+    }
+
+    # 1. the starts counter
+    $starts = (NVal 'NBDEM')
+
+    # 2. the default history - ALWAYS the ten slots, empty ones read "no fault"
+    $defaults = @()
+    for ($i = 0; $i -lt 10; $i++) {
+        $codeTxt = (TVal ('D' + $i + 'CODE'))
+        if (-not $codeTxt) { $codeTxt = 'no fault' }
+        $defaults += [ordered]@{
+            slot     = $i
+            fault    = $codeTxt
+            position = (TVal ('D' + $i + 'POSITION'))
+            info     = (TVal ('D' + $i + 'INFO'))
+            when     = (Format-PackedDateTime ([int64](NVal ('D' + $i + 'DATEHEURE'))))
+            altitude = (TVal ('D' + $i + 'ALTITUDE'))
+        }
+    }
+
+    # 3. the tape diagnostic record (memorised bande / ecrans / minutes-seconds / date-heure)
+    $tape = [ordered]@{
+        bande      = (TVal 'MBANDE')
+        bande_raw  = (HVal 'MBANDE')
+        ecrans     = (TVal 'MECRANS')
+        minutes    = (NVal 'MINSC')
+        seconds    = (NVal 'MSECONDES')
+        when       = (Format-PackedDateTime ([int64](NVal 'MDATEHEHRE')))
+        when_raw   = (HVal 'MDATEHEHRE')
+    }
+
+    return [ordered]@{
+        when     = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        identity = [string]$script:Identity
+        version  = (HVal 'VERSION')
+        starts   = $starts
+        hours    = (NVal 'NBHEURES')
+        defaults = $defaults
+        tape     = $tape
+        bad      = $bad
+    }
+}
+
+function Save-InfoVisuSnapshot($snap, [string]$serial) {
+    # append one row to the history log (board_info) - nothing is overwritten or deleted
+    if (-not $snap) { return $null }
+    if (-not (Test-IdentSerial $serial)) { return $null }
+    # promoted columns: the starts counter and the newest default (D0) - the rest of the three
+    # items lives in `data` (defaults[10] + tape{})
+    $d0 = ''
+    if ($snap.defaults -and @($snap.defaults).Count -gt 0) { $d0 = [string]$snap.defaults[0].fault }
+    $payload = [ordered]@{
+        serial    = $serial
+        ts        = $snap.when
+        version   = ([string]$snap.identity + ' ' + [string]$snap.version).Trim()
+        starts    = $snap.starts
+        hours     = $snap.hours
+        fault     = $d0
+        visu1     = ''
+        visu2     = ''
+        visu3     = ''
+        visu4     = ''
+        ordres    = ''
+        montees   = ''
+        descentes = ''
+        data      = $snap
+    } | ConvertTo-Json -Depth 8 -Compress
+    return (Invoke-IdentDb 'info_save' '' $payload)
 }
 
 function Find-Board {
@@ -1065,7 +1649,9 @@ function Send-CanFrame([int]$id, [string]$dataHex, [string]$From = 'server') {
 function Get-FloorCount {
     $def = $null
     foreach ($d in $script:Defs) { if ($d.Name -eq 'NBNIV') { $def = $d; break } }
-    $buf = $script:ParamsBuf
+    # V4.7: the connect read carries block 0x000 too, so the floor count is as fresh as the CREP table
+    $buf = $script:CrepBuf
+    if ($null -eq $buf) { $buf = $script:ParamsBuf }
     if ($null -eq $buf) { $buf = Load-Cache $script:ParamsCache 0x400 }
     if ($null -eq $def -or $null -eq $buf) { return 0 }
     $v = $null
@@ -1129,9 +1715,39 @@ function Get-CrepLabel([int]$code) {
     return ''
 }
 
+# V4.7: the CREP table as it is ON THE NODE - read on every connect.
+# CREP_n (iCan.vpc 0x00100 + 4*n) is the character code the landing / car display shows at floor n.
+# This used to be served from $script:ParamsBuf or, when that was null (it IS null right after a
+# connect), from the parameter cache FILE - i.e. the panel showed the labels of the last full
+# parameter read (minutes or hours old) and no timestamp said so.  Now the connect reads the blocks
+# itself: block 0x000 (NBNIV = the floor count) + 0x100..0x170 = CREP_0..CREP_31, and the read time is
+# kept, so the panel can say "as read from the board at HH:MM:SS".
+$script:CrepBuf  = $null        # 0x400 bytes, absolute addressing, only the blocks above are filled
+$script:CrepWhen = ''           # 'yyyy-MM-dd HH:mm:ss' of that read (or of the last CREP write)
+$script:CrepSrc  = ''           # 'board' | 'written' | '' (never read in this process)
+
+function Update-CrepFromBoard {
+    if (-not (Get-BoardLink)) { return $false }
+    $buf = New-Object byte[] 0x400
+    $blocks = @(0x000, 0x100, 0x110, 0x120, 0x130, 0x140, 0x150, 0x160, 0x170)
+    $bad = 0
+    foreach ($a in $blocks) {
+        $b = Read-Block $a
+        if ($null -ne $b) { [Array]::Copy($b, 0, $buf, $a, 16) } else { $bad++ }
+    }
+    if ($bad -ge $blocks.Count) { return $false }     # nothing answered on the board link
+    $script:CrepBuf  = $buf
+    $script:CrepWhen = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    $script:CrepSrc  = 'board'
+    return $true
+}
+
 function Get-CrepRows {
     # every floor label the board holds, with the address to write and the decoded character
-    $buf = $script:ParamsBuf
+    # V4.7: $script:CrepBuf (read from the board on connect, 0x100..0x17F) comes first - the panel must
+    # show what is ON THE NODE, not what some older full parameter snapshot (or its file) held.
+    $buf = $script:CrepBuf
+    if ($null -eq $buf) { $buf = $script:ParamsBuf }
     if ($null -eq $buf) { $buf = Load-Cache $script:ParamsCache 0x400 }
     $out = @()
     if ($null -eq $buf) { return $out }
@@ -1352,6 +1968,16 @@ function Open-CanLink {
     # win the race against a dongle that has just been released.
     if ($script:Maint.Hold -and -not $Maintenance) {
         return 'the SLCAN connection is owned by a maintenance session'
+    }
+    # V4.7: during an upload (or the pacing bench) the dongle belongs to the uploader for as long as
+    # the hold lasts.  Can-Pump honoured CanBusyUntil, but /api/can/status, Drain-Can and two more
+    # routes call Open-CanLink DIRECTLY - so one page polling the CAN status during an upload took the
+    # dongle's single 8090 client slot straight back and the uploader died with
+    #   LINK error: connect ETIMEDOUT 192.168.1.52:8090
+    # (the dongle answers only one client: a second SYN is dropped, not refused).  The gate therefore
+    # sits HERE, where every caller goes through.
+    if ((Get-Date) -lt $script:CanBusyUntil) {
+        return ('the dongle is held by an upload until ' + $script:CanBusyUntil.ToString('HH:mm:ss'))
     }
     if ($script:CanStream) { return $null }
     if (-not ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp))) {
@@ -2070,6 +2696,7 @@ function Get-BoardLink {
         $script:Board = $script:DongleSp
         $script:BoardName = $script:Dongle + ' (bridge)'
         try {
+            Clear-Incoming 400              # V4.7: drain queued screen frames before the identify
             $id = Get-Identity
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
             $script:Board = $null
@@ -2098,13 +2725,14 @@ function Get-BoardLink {
             # is otherwise lost while the TCP server opens the bridge, which looked like a
             # failed read
             Start-Sleep -Milliseconds 400
-            $id = Get-Identity
+            # V4.7: the dongle flushes queued screen frames first (measured 15:48: 256 B of rows before
+            # the identity), so drain them into the LCD decoder before asking who is there.
+            Clear-Incoming 700
+            $id = Get-Identity          # retries internally: rows may come before the answer
             if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
-            Start-Sleep -Milliseconds 500
-            $id = Get-Identity                    # one retry before giving up
-            if ($id) { $script:Identity = $id; $script:BoardErr = ''; return $true }
-            Close-Board
-            $script:BoardErr = 'no answer on ' + $script:BoardName
+            $nm = $script:BoardName               # Close-Board clears BoardName: capture it first,
+            Close-Board                           # otherwise the message read "no answer on " with no name
+            $script:BoardErr = 'no answer on ' + $nm + " (the dongle's 8089 bridge answered nothing - it serves one client, is it held by another?)"
             return $false
         } catch {
             $script:Board = $null
@@ -2417,6 +3045,46 @@ function Wait-Child($proc, [int]$ms) {
     return $false
 }
 
+# ---- ONE UPLOAD AT A TIME: the shared lock with tools\lcd-v36-upload-server.ps1 --------------------------
+# The V3.6 CAN upload window (port 8092) and this server's /panel/lcd route both put a pack on the same
+# node. They used to run at the same time: the COM5 sender runs ftdi-boot (BOOT0 + RESET), so every serial
+# attempt reboots the node in the middle of a CAN upload and the CAN session dies with NAK_NO_SESSION /
+# SES_STALE_GEN. Both servers now obey this one lock file (landing_node_LCD\tools\out\upload-lock.txt):
+#     kind=can|serial|v2can|identify   pid=<child pid>   started=<yyyy-MM-dd HH:mm:ss>
+# A lock whose pid is gone is stale and is removed on sight. The V3.6 server's /cancel kills by that pid.
+function Get-UploadLock {
+    $lockFile = Join-Path $script:NodeDir 'tools\out\upload-lock.txt'
+    if (-not (Test-Path -LiteralPath $lockFile)) { return $null }
+    $kind = ''; $lpid = 0; $started = ''
+    try {
+        foreach ($ln in @(Get-Content -LiteralPath $lockFile -ErrorAction SilentlyContinue)) {
+            if ($ln -match '^kind=(.*)$') { $kind = $Matches[1].Trim() }
+            elseif ($ln -match '^pid=(\d+)') { $lpid = [int]$Matches[1] }
+            elseif ($ln -match '^started=(.*)$') { $started = $Matches[1].Trim() }
+        }
+    } catch { }
+    if ($lpid -le 0) { Remove-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue; return $null }
+    $alive = $false
+    try { $alive = [bool](Get-Process -Id $lpid -ErrorAction SilentlyContinue) } catch { }
+    if (-not $alive) { Remove-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue; return $null }
+    return @{ kind = $kind; pid = $lpid; started = $started }
+}
+function Set-UploadLock([string]$kind, [int]$lpid) {
+    try {
+        $lockFile = Join-Path $script:NodeDir 'tools\out\upload-lock.txt'
+        @('kind=' + $kind, 'pid=' + $lpid, 'started=' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) |
+            Set-Content -LiteralPath $lockFile -Encoding ascii
+    } catch { }
+}
+function Clear-UploadLock([int]$lpid) {
+    try {
+        $cur = Get-UploadLock
+        if ($cur -and $cur.pid -eq $lpid) {
+            Remove-Item -LiteralPath (Join-Path $script:NodeDir 'tools\out\upload-lock.txt') -ErrorAction SilentlyContinue
+        }
+    } catch { }
+}
+
 # The node-flashing page. Deliberately a plain form + a log window: the flashing itself is the tested
 # command-line tool, this page only starts it and shows what it says.
 function Get-FlashPage {
@@ -2713,6 +3381,113 @@ function Get-LoginPage([string]$err) {
     return $html.Replace('{{ERR}}', $err)
 }
 
+# ---------------------------------------------------------------------------------------------------
+# V4.7: ONE PORT FOR THE OPERATOR (8088).
+#
+# The V3.6/V4.6 upload backend (landing_node_LCD\tools\lcd-v36-upload-server.ps1) used to be a second
+# listener on 8092, so the page needed a second origin AND two servers fought over the dongle's single
+# 8090 client slot: the backend called /api/can/close on this server before every upload and the GUI
+# re-opened the link on its next poll (the "the dongle doesn't connect" that showed up as
+# "no answer" from an uploader two seconds after the CAN doctor answered).
+#
+# The backend is still a separate process (it owns the batch journal, the run flags and the node
+# children), but it is now started by start-gui.ps1 as a loopback child of the window (-OwnerPid) and
+# these routes are served HERE, on 8088, by forwarding them.  The hand-over is done right here too:
+# the CAN link is closed and held BEFORE the request is forwarded (a call back into this server would
+# deadlock, because this loop is busy waiting for the backend's answer), and given back as soon as the
+# request returns.  -NoGuiRelease is passed by the launcher so the backend does not try the call back.
+# ---------------------------------------------------------------------------------------------------
+$script:UploadApiPort = 8092
+
+function Test-UploadRoute([string]$p) {
+    if ($p -eq '/v46' -or $p -like '/v46/*') { return $true }
+    if ($p -eq '/identify' -or $p -eq '/remember' -or $p -eq '/upload' -or $p -eq '/probe' -or
+        $p -eq '/cancel' -or $p -eq '/uid' -or $p -eq '/gui') { return $true }
+    return $false
+}
+
+# the close + hold of /api/can/close, without the HTTP answer (same code, one place)
+function Close-CanForHandover([int]$holdSecs) {
+    if ($script:CanStream) {
+        try {
+            $b = [Text.Encoding]::ASCII.GetBytes("C`r")
+            $script:CanStream.Write($b, 0, $b.Length)
+            $script:CanStream.Flush()
+            Start-Sleep -Milliseconds 100
+        } catch { }
+        try { $script:CanStream.Close() } catch { }
+    }
+    if ($script:CanClient) {
+        try { $script:CanClient.Client.Shutdown([System.Net.Sockets.SocketShutdown]::Both) } catch { }
+        Start-Sleep -Milliseconds 80
+        try { $script:CanClient.Close() } catch { }
+    }
+    $script:CanStream = $null
+    $script:CanClient = $null
+    $script:CanSlcanAlive = $false
+    $script:CanLinkDownUntil = $null
+    $script:CanLinkDownWhy = ''
+    $script:CanBusyUntil = (Get-Date).AddSeconds($holdSecs)
+}
+
+function Invoke-UploadProxy($stream, [string]$path, [string]$query) {
+    if (-not (Test-UploadRoute $path)) { return $false }
+    $url = 'http://127.0.0.1:' + $script:UploadApiPort + $path
+    if ($query) { $url += '?' + $query }
+    $method = $script:LastMethod
+    $body = $script:LastBody
+
+    # which routes use the dongle, and for how long the CAN tabs must stay off it
+    $holdSecs = 0
+    if ($path -eq '/identify') { $holdSecs = 90 }
+    elseif ($path -eq '/v46/floor') { $holdSecs = 150 }
+    elseif ($path -eq '/v46/batch' -or $path -eq '/v46/recover') { $holdSecs = 1200 }
+    $blocking = ($path -eq '/identify' -or $path -eq '/v46/floor')
+    if ($holdSecs -gt 0) { Close-CanForHandover $holdSecs }
+
+    $text = ''
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($url)
+        $req.Method = $method
+        $req.Timeout = 240000
+        $req.ReadWriteTimeout = 240000
+        $req.Proxy = $null
+        if ($method -eq 'POST' -and $body) {
+            $b = [Text.Encoding]::UTF8.GetBytes($body)
+            $req.ContentType = 'application/json'
+            $req.ContentLength = $b.Length
+            $rs = $req.GetRequestStream()
+            $rs.Write($b, 0, $b.Length)
+            $rs.Close()
+        }
+        $resp = $req.GetResponse()
+        $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+        $text = $sr.ReadToEnd()
+        $sr.Close(); $resp.Close()
+    } catch [System.Net.WebException] {
+        # the answer can still carry a JSON refusal (4xx/5xx from the backend)
+        try {
+            $r2 = $_.Exception.Response
+            if ($r2) {
+                $sr2 = New-Object System.IO.StreamReader($r2.GetResponseStream(), [Text.Encoding]::UTF8)
+                $text = $sr2.ReadToEnd(); $sr2.Close()
+            }
+        } catch { }
+        if (-not $text) {
+            $text = '{"ok":false,"error":"the upload backend (127.0.0.1:' + $script:UploadApiPort +
+                    ') is not answering - restart with start-gui.cmd (it starts it with the window)"}'
+        }
+    } catch {
+        $text = '{"ok":false,"error":"upload proxy: ' + ($_.Exception.Message -replace '"', "'") + '"}'
+    }
+    # a blocking call (identify / floor write) is over when it answers: hand the CAN link back at once.
+    # /v46/batch and /v46/recover return as soon as the batch STARTS, so their hold stays until the
+    # page says it is finished (/api/can/close?hold=0 after the batch, or "stop").
+    if ($blocking -and $holdSecs -gt 0) { $script:CanBusyUntil = (Get-Date) }
+    Send-Text $stream '200 OK' 'application/json' $text
+    return $true
+}
+
 function Invoke-Route($stream, [string]$requestLine) {
     # --- access gate: login page + session cookie (no browser credential dialog) ---
     if ($script:AuthUser) {
@@ -2756,6 +3531,9 @@ function Invoke-Route($stream, [string]$requestLine) {
     # It answers $true when it handled the request, so the switch below stays exactly as it was.
     if (Invoke-MaintRoute $stream $path $query) { return }
 
+    # V4.7: the upload backend's routes are served here (one port, 8088) - see Invoke-UploadProxy
+    if (Invoke-UploadProxy $stream $path $query) { return }
+
     if ($path -eq '/favicon.ico') { Send-Text $stream '204 No Content' 'text/plain' ''; return }
 
     switch ($path) {
@@ -2768,6 +3546,30 @@ function Invoke-Route($stream, [string]$requestLine) {
                                       '<head><meta charset="utf-8"><script>window.ICAN_WEB=1;</script>')
             }
             Send-Text $stream '200 OK' 'text/html; charset=utf-8' $html; return
+        }
+
+        '/menu' {
+            # V4.7: the dedicated Menu LCD page - the controller's own screen on the iCAN UART.
+            # Self-contained page; it polls /api/screen, which is fed by the server's board link, so it
+            # works over the USB dongle bridge and over the dongle's WiFi TCP 8089 alike.
+            Send-Text $stream '200 OK' 'text/html; charset=utf-8' $script:MenuHtml; return
+        }
+
+        '/menue' {
+            # the misspelling that stuck in one session: send it to the real page
+            Send-Redirect $stream '/menu' ''; return
+        }
+
+        '/ident' {
+            # V4.7: the Identification page - the board's serial number (0x3E0) and the project /
+            # contact record kept in SQLite for that serial.  Own page, own API (/api/ident*).
+            Send-Text $stream '200 OK' 'text/html; charset=utf-8' $script:IdentHtml; return
+        }
+
+        '/infovisu' {
+            # V4.7: the "Info & Visu." history log of a board - opened as a popup window from /ident
+            # or the main page (?serial=C09948 picks the board, otherwise the last one seen).
+            Send-Text $stream '200 OK' 'text/html; charset=utf-8' $script:InfoVisuHtml; return
         }
 
         '/api/health' {
@@ -2824,12 +3626,19 @@ function Invoke-Route($stream, [string]$requestLine) {
                 serialErr  = $script:BoardErr
                 baud       = $Baud
                 dongle     = $(if ($script:DongleSp) { $Dongle } else { '' })
+                via        = $(if ($script:NetStream) { 'wifi' } elseif ($script:Board -and $script:BoardVia -eq 'dongle') { 'usb' } elseif ($script:Board) { 'serial' } else { '' })
+                wifiIp     = $script:NetIp
+                wifiPort   = $script:NetPort
                 canTotal   = $script:CanTotal
                 canIds     = $script:CanIds.Count
                 fields     = $script:Defs.Count
                 enums      = $script:Enums.Count
                 paramsWhen = $script:ParamsWhen
                 varsWhen   = $script:VarsWhen
+                # V4.7 gateway: how the link is doing (the page shows it, and a repair is visible)
+                linkOk     = [bool]$script:Board
+                linkAgeMs  = $(if ($script:BoardLastOk -gt [datetime]::MinValue) { [int]((Get-Date) - $script:BoardLastOk).TotalMilliseconds } else { -1 })
+                linkRepairs = $script:BoardRepairs
             }
             return
         }
@@ -2839,6 +3648,13 @@ function Invoke-Route($stream, [string]$requestLine) {
             if ($query -match 'via=dongle') {
                 $script:BoardVia  = 'dongle'
                 $script:BoardPort = ''
+            } elseif ($query -match 'via=auto') {
+                # V4.7: ONE button for both dongle transports - the USB dongle when Windows sees it
+                # (COM bridge), otherwise the dongle's WiFi UART bridge (TCP 8089).  The dongle may be
+                # plugged in or not; both must work.
+                $autoPort = Find-DonglePort
+                if ($autoPort) { $script:BoardVia = 'dongle'; $Dongle = $autoPort; $script:Dongle = $autoPort; $script:BoardPort = '' }
+                else           { $script:BoardVia = 'net';    $script:BoardPort = '' }
             } elseif ($query -match 'via=net') {
                 $script:BoardVia  = 'net'
                 $script:BoardPort = ''
@@ -2866,7 +3682,40 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $script:VarsBad = 0
             }
             Drain-Can | Out-Null; Update-CanIds
-            Send-Json $stream @{ ok = $ok; identity = $script:Identity; port = $script:BoardName; error = $script:BoardErr }
+            # V4.7: every connect asks the board for its serial number (0x3E0) and reports whether the
+            # database already knows it - an unknown board must go through /ident (first-time form).
+            $cSerial = ''
+            $cValid = $false
+            $cKnown = $false
+            $infoSaved = $false
+            if ($ok) {
+                $cSerial = Get-BoardSerialText
+                if ($null -eq $cSerial) { $cSerial = '' }
+                $cValid = Test-IdentSerial $cSerial
+                if ($cValid) {
+                    $script:LastIdentSerial = $cSerial
+                    $cRec = Invoke-IdentDb 'get' $cSerial ''
+                    if ($cRec -is [string]) { $cRec = $null }
+                    $cKnown = ($null -ne $cRec)
+                }
+            }
+            # V4.7: on every connect the iCAN "Info & Visu." data is read from its registers and
+            # appended to the board's history log (board_info) - see /infovisu (the popup) and
+            # /api/infovisu/history.  Append-only: an older row is never touched.
+            if ($ok -and $cValid) {
+                try {
+                    $snap = Get-InfoVisuSnapshot
+                    if ($snap) { $sres = Save-InfoVisuSnapshot $snap $cSerial; $infoSaved = [bool]($sres -and $sres.ok) }
+                } catch { }
+            }
+            # V4.7: the CREP table (what the landing / car displays show per floor) is re-read from the
+            # board on every connect, so the lift panel shows what is ON THE NODE now + when it was read
+            $crepRead = $false
+            if ($ok) { try { $crepRead = Update-CrepFromBoard } catch { } }
+            Send-Json $stream @{ ok = $ok; identity = $script:Identity; port = $script:BoardName; error = $script:BoardErr
+                serial = $cSerial; serial_valid = $cValid; serial_known = $cKnown; info_saved = $infoSaved
+                crep_read = $crepRead; crep_when = $script:CrepWhen
+                needs_identification = ($ok -and ((-not $cValid) -or (-not $cKnown))) }
             return
         }
 
@@ -2965,7 +3814,13 @@ function Invoke-Route($stream, [string]$requestLine) {
 
             $bits = [math]::Max(1, [int]$def.Bits)
             if ($bits -gt 32) { $bits = 32 }
-            if (($bits % 8) -ne 0) { $r.error = 'field is not a whole number of bytes'; Send-Json $stream $r; return }
+            # The '8' command writes a WHOLE byte, so a row that is one flag of a bit field (BitIndex
+            # >= 0) cannot be written on its own: a 0/1 would wipe the seven other flags of that byte.
+            # Everything else is written as ceil(bits/8) bytes - including the 6-bit CREP_9..CREP_31
+            # and the 7-bit NIVRAP, whose value simply lives in the low bits of one byte.
+            # (This used to refuse every field whose width was not a multiple of 8, which made the
+            # panel's "Floor labels" set button impossible for floors 9 and above.)
+            if ([int]$def.Bit -ge 0) { $r.error = 'this row is one flag of a bit field - write the parameter it belongs to'; Send-Json $stream $r; return }
 
             $n = $null
             if ($val -match '^0[xX]([0-9A-Fa-f]+)$') {
@@ -2984,11 +3839,17 @@ function Invoke-Route($stream, [string]$requestLine) {
             if ($null -eq $n) { $r.error = ('not a number: [' + $val + ']'); Send-Json $stream $r; return }
             if ($n -lt 0 -or $n -ge ([int64]1 -shl $bits)) { $r.error = 'value does not fit the field'; Send-Json $stream $r; return }
 
-            $bytes = [int]($bits / 8)
+            $bytes = [int][math]::Ceiling($bits / 8.0)      # 6 bit -> 1 byte, 8 -> 1, 16 -> 2, 32 -> 4
             for ($i = 0; $i -lt $bytes; $i++) {
                 $b  = [int](($n -shr (8 * $i)) -band 0xFF)
                 $a  = [int]$def.Addr + $i
-                $cs = ($a + $b) -band 0xFF
+                # Checksum = addrHi + addrLo + data (iCan 4.23, 0x14EAC:
+                #   ((int)addr + (addr >> 8) + data) & 0xFF
+                # ). Summing the FULL address and masking is only the same below 0x100: at 0x00100 the
+                # board wants 0x00 + 0x01 + data, and a frame summed the other way is dropped in
+                # silence - which is why every CREP_n write (0x00100 + 4n) answered
+                # "only 0 of 1 byte(s) accepted", i.e. the panel's Floor labels "set" did nothing.
+                $cs = ((($a -band 0xFF) + (($a -shr 8) -band 0xFF) + $b) -band 0xFF)
                 Send-Frame ('80' + $a.ToString('X4') + $b.ToString('X2') + $cs.ToString('X2'))
                 if ((Read-Frame 900).Trim() -eq '0') { $r.sent++ }
             }
@@ -2997,6 +3858,45 @@ function Invoke-Route($stream, [string]$requestLine) {
             $r.addr  = ('0x{0:X5}' -f [int]$def.Addr)
             $r.ok    = ($r.sent -eq $bytes)
             if (-not $r.ok) { $r.error = ('only {0} of {1} byte(s) accepted - check the frame format' -f $r.sent, $bytes) }
+
+            # A write must be visible AT ONCE in the Menu (LCD) tab and in the parameter table: both
+            # read their values from the two snapshots (ParamsBuf / VarsBuf), and those are only
+            # replaced by a full read (64 blocks ~ 5 s, 320 blocks ~ 25 s). So re-read just the
+            # 16-byte block the field lives in (one frame) and copy it over the snapshot; when the
+            # board does not answer, patch the bytes we just got ACKed instead, so the page at
+            # least shows what was written. Without this the row kept its old value until the next
+            # background read, which is what "the menu does not refresh after a write" was.
+            if ($r.ok) {
+                $buf = $null
+                if ($def.Region -eq 'Parametres') { $buf = $script:ParamsBuf } else { $buf = $script:VarsBuf }
+                if ($null -ne $buf) {
+                    $blk = [int]$def.Addr -band 0xFFFFFFF0
+                    $fresh = $null
+                    try { $fresh = Read-Block ([int]$blk) } catch { $fresh = $null }
+                    if ($null -ne $fresh -and ($blk + 16) -le $buf.Length) {
+                        [Array]::Copy($fresh, 0, $buf, $blk, 16)
+                        $r.snapshot = 'board'
+                    } else {
+                        for ($i = 0; $i -lt $bytes; $i++) {
+                            $a = [int]$def.Addr + $i
+                            if ($a -ge 0 -and $a -lt $buf.Length) { $buf[$a] = [int](($n -shr (8 * $i)) -band 0xFF) }
+                        }
+                        $r.snapshot = 'written'
+                    }
+                }
+                # V4.7: a CREP_n write is the panel's "set floor label" - keep the CREP table the panel
+                # shows in step with it at once (the value was ACKed byte by byte), and say when.
+                if ($script:CrepBuf -and ($def.Name -like 'CREP_*')) {
+                    for ($i = 0; $i -lt $bytes; $i++) {
+                        $a = [int]$def.Addr + $i
+                        if ($a -ge 0 -and $a -lt $script:CrepBuf.Length) {
+                            $script:CrepBuf[$a] = [int](($n -shr (8 * $i)) -band 0xFF)
+                        }
+                    }
+                    $script:CrepWhen = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+                    $script:CrepSrc  = 'written'
+                }
+            }
             Send-Json $stream $r
             return
         }
@@ -3080,6 +3980,9 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $rep2 = Watch-CanBus $secs
                 $rep2 | Add-Member -NotePropertyName toolError -NotePropertyValue (($errTxt + ' ' + $outTxt).Trim()) -Force
             }
+            # V4.7: every scan feeds the project node registry too (the CAN doctor's FIND included):
+            # new UIDs are added, the ones that did not answer are marked not available.
+            try { if ($rep2 -and $rep2.nodes) { [void](Update-NodesFromReport $rep2) } } catch { }
             Send-Json $stream $rep2
             return
         }
@@ -3199,6 +4102,9 @@ function Invoke-Route($stream, [string]$requestLine) {
             #   OP_APPLY = 0x05, APPLY_FLOOR = 5, d2 = floor 0..63   (proto.h:83, proto.c:372-373)
             # A settings write, so the answer must be positive: ok only when the node acked on 0x2A1
             # (status 0). Nothing is assumed - no ack, no "ok".
+            # V4.7: &uid=<24 hex> runs the V4.6 session sequence for THAT node (tools\lcd-can-v46-floor.js)
+            # - a V4.6 node ignores the session-less broadcast, so "learn floor from the next call"
+            # needs this path to really write the floor on the node that pressed the button.
             if ($query -notmatch 'floor=(\d+)') {
                 Send-Json $stream @{ ok = $false; error = 'floor= required (0..63)' }
                 return
@@ -3206,6 +4112,12 @@ function Invoke-Route($stream, [string]$requestLine) {
             $fl = [int]$matches[1]
             if ($fl -lt 0 -or $fl -gt 63) {
                 Send-Json $stream @{ ok = $false; error = 'floor must be 0..63 (6 bits on the wire)' }
+                return
+            }
+            $fuid = ''
+            if ($query -match 'uid=([0-9A-Fa-f]{20,24})') { $fuid = $matches[1].ToUpper() }
+            if ($fuid) {
+                Send-Json $stream (Set-LcdFloorV46 $fuid $fl)
                 return
             }
             Send-Json $stream (Set-LcdFloorCan $fl)
@@ -3295,6 +4207,17 @@ function Invoke-Route($stream, [string]$requestLine) {
             $tmp = Join-Path $script:OutDir ('lcd-pack-' + (Get-Date -Format 'HHmmss') + '.bin')
             [IO.File]::WriteAllBytes($tmp, $bytes)
 
+            # ONE UPLOAD AT A TIME (shared lock with tools\lcd-v36-upload-server.ps1). Refuse before touching
+            # the port or the dongle: a second sender would reboot the node under the first one.
+            $lk = Get-UploadLock
+            if ($lk) {
+                Send-Json $stream @{ ok = $false; via = $via; bytes = $bytes.Length
+                                     error = ('another upload is already in progress (' + $lk.kind + ', pid ' + $lk.pid +
+                                              ', started ' + $lk.started + ') - only one upload can run at a time; ' +
+                                              'press "cancel upload" in the CAN upload window or wait for it to finish') }
+                return
+            }
+
             if ($via -eq 'uart') {
                 $com = 'COM5'
                 if ($query -match 'port=([A-Za-z0-9]+)') { $com = $matches[1].ToUpper() }
@@ -3323,6 +4246,7 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $ch = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
                           '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ps1,
                           '-File', $tmp, '-Port', $com, '-OutFile', $json)
+                Set-UploadLock 'serial' ([int]$ch.Id)
                 # 180 s, not 90: the sender now waits up to 20 s for the first PING (a node that was just
                 # reset does not parse frames for ~14 s - PROTO_Init runs after the boot beacon), the pack
                 # itself is ~47 s of wire time at 115 200, and a long object can need one retry after a NAK 3.
@@ -3336,6 +4260,7 @@ function Invoke-Route($stream, [string]$requestLine) {
                 # the pack: bytes/4000 + 180 s, never under 600 s, never over an hour.
                 $budget = [int]([Math]::Min(3600, [Math]::Max(600, ($bytes.Length / 4000) + 180)))
                 $finished = Wait-Child $ch ($budget * 1000)
+                Clear-UploadLock ([int]$ch.Id)
                 $r = @{ ok = $false; via = 'uart'; port = $com; bytes = $bytes.Length; error = 'the sender produced no report' }
                 if (Test-Path -LiteralPath $json) {
                     try { $r = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json } catch { }
@@ -3389,6 +4314,21 @@ function Invoke-Route($stream, [string]$requestLine) {
                 $tc = New-Object Net.Sockets.TcpClient
                 $ar = $tc.BeginConnect($script:NetIp, 8090, $null, $null)
                 if ($ar.AsyncWaitHandle.WaitOne(1500)) { $tc.EndConnect($ar); $probe = $true }
+                # V4.6d: a BARE connect + Close() wedges this dongle - its SLCAN task does not survive losing
+                # its client without the channel-close command, and it then answers ICMP but NOT 8090 until
+                # it is power-cycled.  Measured in landing_node_LCD (2026-12-22): connect -> Close() -> the
+                # next connect 3 s later got no answer.  So the probe closes the way /api/can/close does:
+                # 'C' first, let it be processed, shut both directions down, then drop the handle.
+                if ($probe) {
+                    try {
+                        $sb = $tc.GetStream()
+                        $cb = [Text.Encoding]::ASCII.GetBytes("C`r")
+                        $sb.Write($cb, 0, $cb.Length); $sb.Flush()
+                        Start-Sleep -Milliseconds 150
+                    } catch { }
+                    try { $tc.Client.Shutdown([System.Net.Sockets.SocketShutdown]::Both) } catch { }
+                    Start-Sleep -Milliseconds 100
+                }
                 $tc.Close()
             } catch { }
             if (-not $probe) {
@@ -3417,11 +4357,13 @@ function Invoke-Route($stream, [string]$requestLine) {
             $ch = Start-Process node -WindowStyle Hidden -PassThru `
                       -ArgumentList @($js, $tmp, '--host', $script:NetIp, '--port', '8090', "--kbps=$canKbps") `
                       -RedirectStandardOutput $clog -RedirectStandardError ($tmp + '.err')
+            Set-UploadLock 'v2can' ([int]$ch.Id)
             # The 90 s wall was the second half of that bug: a 2.7 MB pack is ~100 s on a 500 kbit/s pair and
             # ~500 s at 100 kbit/s, so the uploader was killed mid-object and the page said "still running
             # after 90 s". Same size-aware budget as the serial path.
             $cbudget = [int]([Math]::Min(3600, [Math]::Max(600, ($bytes.Length / 2500) + 180)))
             $finished = Wait-Child $ch ($cbudget * 1000)
+            Clear-UploadLock ([int]$ch.Id)
             $ok = ($finished -and $ch.HasExited -and $ch.ExitCode -eq 0)
             # [string] on every line: Get-Content objects carry PSPath/PSDrive metadata, and
             # ConvertTo-Json -Depth 6 turned 5 log lines into a 14 MB response.
@@ -4041,8 +4983,28 @@ function Invoke-Route($stream, [string]$requestLine) {
                     when  = $r.at
                 })
             }
+            # V4.6d (2026-12-22): IDENTIFY BY UID.  The doctor answer ('N', floor, ver, flags, ...) carries NO
+            # UID, so every freshly programmed node (floor 0) looks alike and same-floor answers collide on
+            # 0x7E0.  The discovery round uses the SAME 0x7E0 in UID-derived time slots and answers with the
+            # whole 96-bit UID (0x81 uid[0..5], 0x82 uid[6..9]+floor+flags, 0x83 uid[6..11]) - the node tool
+            # that already does that scan is run here and its rows are returned as `ident` (keyed by uid).
+            $ident = @()
+            $identify = Join-Path $script:NodeDir 'tools\lcd-can-identify.js'
+            if (Test-Path -LiteralPath $identify) {
+                $iargs = @($identify, '--kbps', "$([int]$script:CanKbps)", '--quiet', '2', '--max-rounds', '12')
+                if ($script:NetIp -and ($script:BoardVia -eq 'net' -or -not $script:DongleSp)) { $iargs += @('--host', $script:NetIp) }
+                try {
+                    if ($script:CanStream) { try { $script:CanStream.Close() } catch { }; $script:CanStream = $null }
+                    $iout = (& node @iargs 2>$null | Out-String)
+                    foreach ($ln in ($iout -split "`r?`n")) {
+                        if ($ln -match '^\s*NODE\s+([0-9A-Fa-f]{24})\s+floor\s+(-?\d+)\s+flags\s+(\S+)') {
+                            $ident += ,([pscustomobject]@{ uid = $Matches[1].ToUpper(); floor = [int]$Matches[2]; flags = $Matches[3] })
+                        }
+                    }
+                } catch { }
+            }
             Send-Json $stream @{ ok = $true; sent = $sent; rounds = $rounds; ms = $ms
-                                 alive = [int]$script:LabAlive; nodes = @($nodes)
+                                 alive = [int]$script:LabAlive; nodes = @($nodes); ident = @($ident)
                                  kbps = [int]$script:CanKbps; slcan = (Get-SlcanRateCmd ([int]$script:CanKbps))
                                  link = $(if ($script:CanStream) { 'wifi' } elseif ($script:DongleSp) { 'usb' } else { 'none' }) }
             } catch {
@@ -4395,6 +5357,10 @@ function Invoke-Route($stream, [string]$requestLine) {
             $st.httpPort  = $HttpPort
             $st.floors = (Get-FloorCount)
             $st.crep = @(Get-CrepRows)
+            # V4.7: when that CREP table was read from the board (the panel shows it: the labels are
+            # "what is on the node", not a stale snapshot)
+            $st.crepWhen = $script:CrepWhen
+            $st.crepSrc  = $script:CrepSrc
             Send-Json $stream $st
             return
         }
@@ -4513,6 +5479,362 @@ function Invoke-Route($stream, [string]$requestLine) {
             $lines = Drain-Can
             Update-CanIds
             Send-Json $stream @{ total = $script:CanTotal; lines = $lines; ids = $script:CanIds.Count }
+            return
+        }
+
+        '/api/key' {
+            # V4.7 (sniffed 16:31 on the tool's TX line, work\v47\ican-menu-recordings\
+            # sniff-20261228-163123.txt; button identity measured on the board 08:51): the key is
+            # INSIDE the B command.  The vendor tool polls 'B' + 3 hex digits ~20/s - 'B000' = no
+            # key - and a button press holds its bit for ~150 ms (3 polls).
+            #   B001 = Up    B002 = Down    B004 = Enter/OK    B008 = Esc/Back    B010 = Menu
+            # B004 is the one that ENTERS the highlighted item (Menu -> Site configuration ->
+            # Levels ...); B010 only toggles the status screen and the menu, so mapping B010 to
+            # 'ok' made Enter jump back to the status/menu page (seen as "Enter does not work",
+            # 08:50).  Send-Frame wraps the payload in STX (0x02) / ETX (0x03), so 'B004' goes out
+            # as 02 42 30 30 34 03 - byte for byte what the tool sends.
+            $keyMap = @{
+                'up'   = 'B001'
+                'down' = 'B002'
+                'ok'   = 'B004'
+                'back' = 'B008'
+                'menu' = 'B010'
+            }
+            $k = ''
+            if ($query -match 'k=([a-z]+)') { $k = $matches[1] }
+            if ($k -and $keyMap.ContainsKey($k) -and $script:Board) {
+                Send-Frame $keyMap[$k]
+                [void](Read-Frame 300)      # the board answers the same frame with its changed rows
+                Send-Json $stream @{ ok = $true; key = $k; sent = $keyMap[$k] }
+            } else {
+                Send-Json $stream @{ ok = $false; key = $k
+                    error = $(if (-not $script:Board) { 'no board link' }
+                              else { 'unknown key: the iCAN menu has up / down / menu / back / ok' }) }
+            }
+            return
+        }
+
+        '/api/serial' {
+            # V4.7: the raw serial block on the board (0x3E0..0x3E7, 8 ASCII bytes).  The board has no
+            # serial of its own - no UID register is read, no id opcode exists - so the GUI stores one
+            # there (EEPROM-persisted, verified across a power cycle); see the notes at the helpers.
+            #   GET /api/serial            -> read it back (hex + text)
+            #   GET /api/serial?v=C09948   -> write it (max 8 characters), then read back
+            if (-not $script:Board) { Send-Json $stream @{ ok = $false; error = 'no board link' }; return }
+            $v = ''
+            if ($query -match 'v=([^&]*)') { $v = [uri]::UnescapeDataString($matches[1]) }
+            if ($v -and $v.Length -gt $script:IdentSerialLen) {
+                Send-Json $stream @{ ok = $false; error = ('the serial is max ' + $script:IdentSerialLen + ' characters (0x3E0..0x3E7)') }
+                return
+            }
+            if ($v) { [void](Set-BoardSerialText $v) }
+            $b = Read-Block $script:IdentSerialAddr 3
+            if (-not $b) { Send-Json $stream @{ ok = $false; error = 'no answer reading 0x3E0' }; return }
+            $hex = ''
+            $txt = ''
+            for ($i = 0; $i -lt $script:IdentSerialLen; $i++) {
+                $hex += $b[$i].ToString('X2')
+                if ($b[$i] -ge 32 -and $b[$i] -lt 127) { $txt += [char]$b[$i] }
+            }
+            Send-Json $stream @{ ok = $true; addr = ('0x' + $script:IdentSerialAddr.ToString('X3')); hex = $hex; serial = $txt.Trim(); wrote = [bool]$v }
+            return
+        }
+
+        '/api/ident' {
+            # V4.7: identification of the board connected right now (the /ident page).
+            #   GET /api/ident                 -> the board's serial (read from 0x3E0) + its SQLite record
+            #   GET /api/ident?serial=C09948   -> just that record (the "known boards" list)
+            # needs_form = the board has no valid serial (A99999) or no record yet -> the page forces
+            # the first-time form (serial + project data) before anything else may use the board.
+            $serial = ''
+            $fromQuery = $false
+            if ($query -match 'serial=([A-Za-z0-9]+)') { $serial = $matches[1].ToUpper(); $fromQuery = $true }
+            $link = [bool]$script:Board
+            if (-not $fromQuery) {
+                if ($link) { $serial = Get-BoardSerialText; if ($null -eq $serial) { $serial = '' } }
+            }
+            $valid = Test-IdentSerial $serial
+            if ($valid) { $script:LastIdentSerial = $serial }
+            $rec = $null
+            if ($serial -and ($valid -or $fromQuery)) { $rec = Invoke-IdentDb 'get' $serial '' }
+            if ($rec -is [string]) { $rec = $null }
+            # V4.7: the LCD nodes registered under this serial (their STM32 96-bit UIDs)
+            $nodes = @()
+            if ($serial -and $rec) {
+                $nres = Invoke-IdentDb 'nodes' $serial ''
+                if ($nres -and $nres.ok -and $nres.nodes) { $nodes = @($nres.nodes) }
+            }
+            Send-Json $stream @{
+                ok         = $true
+                link       = $link
+                from_query = $fromQuery
+                serial     = $serial
+                valid      = $valid
+                known      = ($null -ne $rec)
+                needs_form = ((-not $valid) -or ($null -eq $rec))
+                record     = $rec
+                nodes      = $nodes
+                db         = $script:IdentDbPath
+                python     = (Find-Python)
+            }
+            return
+        }
+
+        '/api/ident/node' {
+            # V4.7: register one LCD node (its 96-bit UID, 24 hex) under a project serial.
+            #   POST JSON { serial, uid, name, floor }  -> saves (upsert) and answers the node list
+            #   GET  /api/ident/nodes?serial=C09948     -> just the list (see below)
+            # The UID is what the CAN discovery returns (/api/canlab/detect -> ident[]), i.e. the
+            # STM32 unique id the node announces on 0x7E0.
+            $data = $null
+            try { $data = $script:LastBody | ConvertFrom-Json } catch { }
+            if (-not $data) { Send-Json $stream @{ ok = $false; error = 'bad JSON body' }; return }
+            $serial = ([string]$data.serial).Trim().ToUpper()
+            $uid = (([string]$data.uid).Trim().ToUpper()) -replace '[:\-\s]', ''
+            if (-not (Test-IdentSerial $serial)) {
+                Send-Json $stream @{ ok = $false; error = 'the serial must be one letter and five digits, e.g. C09948' }
+                return
+            }
+            if ($uid -notmatch '^[0-9A-F]{20}([0-9A-F]{4})?$') {
+                Send-Json $stream @{ ok = $false; error = 'an LCD node UID is 24 hex characters (96-bit STM32 unique id); 20 hex is accepted for old firmware (the bus carries 10 of the 12 bytes)' }
+                return
+            }
+            $payload = @{ serial = $serial; uid = $uid; name = [string]$data.name; floor = [string]$data.floor } | ConvertTo-Json -Compress
+            $res = Invoke-IdentDb 'node_save' '' $payload
+            if (-not $res -or -not $res.ok) { Send-Json $stream @{ ok = $false; error = 'the node could not be saved' }; return }
+            $nres = Invoke-IdentDb 'nodes' $serial ''
+            $nodes = @(); if ($nres -and $nres.ok -and $nres.nodes) { $nodes = @($nres.nodes) }
+            Send-Json $stream @{ ok = $true; serial = $serial; uid = $uid; nodes = $nodes }
+            return
+        }
+
+        '/api/ident/node/delete' {
+            # POST JSON { serial, uid } -> removes one node from the project
+            $data = $null
+            try { $data = $script:LastBody | ConvertFrom-Json } catch { }
+            if (-not $data) { Send-Json $stream @{ ok = $false; error = 'bad JSON body' }; return }
+            $serial = ([string]$data.serial).Trim().ToUpper()
+            $uid = (([string]$data.uid).Trim().ToUpper()) -replace '[:\-\s]', ''
+            $payload = @{ serial = $serial; uid = $uid } | ConvertTo-Json -Compress
+            $res = Invoke-IdentDb 'node_delete' '' $payload
+            if (-not $res -or -not $res.ok) { Send-Json $stream @{ ok = $false; error = 'the node could not be deleted' }; return }
+            $nres = Invoke-IdentDb 'nodes' $serial ''
+            $nodes = @(); if ($nres -and $nres.ok -and $nres.nodes) { $nodes = @($nres.nodes) }
+            Send-Json $stream @{ ok = $true; serial = $serial; uid = $uid; deleted = $res.deleted; nodes = $nodes }
+            return
+        }
+
+        '/api/ident/nodes' {
+            # GET /api/ident/nodes?serial=C09948 -> the LCD nodes registered under that serial
+            # GET /api/ident/nodes?scan=1        -> scan the CAN now (throttled 15 s), register what
+            #                                      answered under the connected board's serial (a new
+            #                                      UID is added, a missing one is marked available=0)
+            $serial = ''
+            if ($query -match 'serial=([A-Za-z0-9]+)') { $serial = $matches[1].ToUpper() }
+            $scanWhy = ''
+            if ($query -match 'scan=1') {
+                if ($query -match 'force=1') { $scan = Update-ProjectNodes -Force } else { $scan = Update-ProjectNodes }
+                if ($scan -and $scan.ok) {
+                    Send-Json $stream @{ ok = $true; serial = $scan.serial; scanned = $true; seen = $scan.seen
+                                         nodes = @($scan.nodes) }
+                    return
+                }
+                if ($scan -and $scan.why) { $scanWhy = [string]$scan.why }
+            }
+            $nodes = @()
+            if ($serial) {
+                $nres = Invoke-IdentDb 'nodes' $serial ''
+                if ($nres -and $nres.ok -and $nres.nodes) { $nodes = @($nres.nodes) }
+            }
+            Send-Json $stream @{ ok = $true; serial = $serial; scanned = $false; why = $scanWhy; nodes = $nodes }
+            return
+        }
+
+        '/api/ident/offline' {
+            # V4.7: the GUI is closing - stop-gui.ps1 calls this before it kills the server, so the
+            # node list is left with every node "not available" (the rows stay: append only).
+            $serial = ''
+            if ($script:Board) { $serial = Get-BoardSerialText; if ($null -eq $serial) { $serial = '' } }
+            if (-not (Test-IdentSerial $serial)) { $serial = $script:LastIdentSerial }
+            $res = Invoke-IdentDb 'nodes_offline' $serial ''
+            Send-Json $stream @{ ok = $true; serial = $serial; offline = $(if ($res) { $res.offline } else { 0 }) }
+            return
+        }
+
+        '/api/infovisu' {
+            # V4.7: the iCAN "Info & Visu." data (calls and sends counters, starts counter, running
+            # hours, programme version, active faults, default history D0..D9) read from the board's
+            # own registers.  ?record=1 also appends the snapshot to the history log (board_info).
+            $snap = Get-InfoVisuSnapshot
+            if (-not $snap) {
+                Send-Json $stream @{ ok = $false; error = ('no answer from the board (' + $script:BoardErr + ')') }
+                return
+            }
+            $saved = $false
+            $savedId = 0
+            if ($query -match 'record=1') {
+                $ser = $script:LastIdentSerial
+                if (-not $ser) { $ser = Get-BoardSerialText; if ($null -eq $ser) { $ser = '' } }
+                if (Test-IdentSerial $ser) { $script:LastIdentSerial = $ser }
+                $res = Save-InfoVisuSnapshot $snap $ser
+                if ($res -and $res.ok) { $saved = $true; $savedId = [int]$res.id }
+            }
+            Send-Json $stream @{ ok = $true; saved = $saved; id = $savedId; snapshot = $snap }
+            return
+        }
+
+        '/api/infovisu/history' {
+            # GET /api/infovisu/history?serial=C09948 -> the Info & Visu history log of that board,
+            # newest first (append-only: one row per connect, see /api/connect).
+            $serial = ''
+            if ($query -match 'serial=([A-Za-z0-9]+)') { $serial = $matches[1].ToUpper() }
+            if (-not $serial) { $serial = $script:LastIdentSerial }
+            if (-not (Test-IdentSerial $serial)) {
+                Send-Json $stream @{ ok = $false; error = 'no board serial yet - open the board once (connect) or give serial=' }
+                return
+            }
+            $res = Invoke-IdentDb 'info_list' $serial ''
+            if (-not $res -or -not $res.ok) { Send-Json $stream @{ ok = $false; error = 'the history could not be read' }; return }
+            Send-Json $stream @{ ok = $true; serial = $serial; total = $res.total; rows = @($res.rows) }
+            return
+        }
+
+        '/api/infovisu/delete' {
+            # POST JSON { serial, id } - the only way a history row goes; the automatic flow is
+            # append-only (a connect never deletes or rewrites a row)
+            $data = $null
+            try { $data = $script:LastBody | ConvertFrom-Json } catch { }
+            if (-not $data) { Send-Json $stream @{ ok = $false; error = 'bad JSON body' }; return }
+            $serial = ([string]$data.serial).Trim().ToUpper()
+            $rid = [string]$data.id
+            if (-not (Test-IdentSerial $serial) -or -not ($rid -match '^\d+$')) {
+                Send-Json $stream @{ ok = $false; error = 'serial and id are required' }
+                return
+            }
+            $payload = @{ serial = $serial; id = [int]$rid } | ConvertTo-Json -Compress
+            $res = Invoke-IdentDb 'info_delete' '' $payload
+            Send-Json $stream @{ ok = [bool]($res -and $res.ok); deleted = $(if ($res) { $res.deleted } else { 0 }) }
+            return
+        }
+
+        '/api/ident/save' {
+            # V4.7: POST JSON body from the /ident page:
+            #   { serial, project, address, gps, contact, phone1, phone2, phone3, email,
+            #     inverter_serial, door_serial, head_serial, write_board }
+            # The serial must be one letter + five digits (C09948).  With write_board the serial is
+            # written to the board (0x3E0) first - first-time use - then the record goes to SQLite
+            # (tools\ican-ident-db.py).
+            $data = $null
+            try { $data = $script:LastBody | ConvertFrom-Json } catch { }
+            if (-not $data) { Send-Json $stream @{ ok = $false; error = 'bad JSON body' }; return }
+            $serial = ([string]$data.serial).Trim().ToUpper()
+            if (-not (Test-IdentSerial $serial)) {
+                Send-Json $stream @{ ok = $false; error = 'the serial must be one letter and five digits, e.g. C09948' }
+                return
+            }
+            $written = $false
+            if ($data.write_board) {
+                if (-not $script:Board) { Send-Json $stream @{ ok = $false; error = 'no board link - the serial cannot be written' }; return }
+                $written = Set-BoardSerialText $serial
+                if (-not $written) { Send-Json $stream @{ ok = $false; error = 'the board did not accept the serial (0x3E0 write, read back differs)' }; return }
+            }
+            $payload = @{
+                serial          = $serial
+                project         = [string]$data.project
+                address         = [string]$data.address
+                gps             = [string]$data.gps
+                contact         = [string]$data.contact
+                phone1          = [string]$data.phone1
+                phone2          = [string]$data.phone2
+                phone3          = [string]$data.phone3
+                email           = [string]$data.email
+                inverter_serial = [string]$data.inverter_serial
+                door_serial     = [string]$data.door_serial
+                head_serial     = [string]$data.head_serial
+            } | ConvertTo-Json -Compress
+            $res = Invoke-IdentDb 'save' '' $payload
+            if (-not $res -or -not $res.ok) {
+                Send-Json $stream @{ ok = $false; error = 'the SQLite record could not be saved (is python + tools\ican-ident-db.py available?)' }
+                return
+            }
+            Send-Json $stream @{ ok = $true; written = $written; record = $res.record }
+            return
+        }
+
+        '/api/ident/list' {
+            # every known board (the list on the /ident page); the helper answers {ok, boards:[...]}
+            $res = Invoke-IdentDb 'list' '' ''
+            if (-not $res -or -not $res.ok) { Send-Json $stream @{ ok = $false; error = 'the SQLite list failed (is python available?)' }; return }
+            $boards = @()
+            if ($res.boards) { $boards = @($res.boards) }
+            Send-Json $stream @{ ok = $true; boards = $boards; db = $script:IdentDbPath }
+            return
+        }
+
+        '/api/ident/delete' {
+            if ($query -match 'serial=([A-Za-z0-9]+)') {
+                $serial = $matches[1].ToUpper()
+                $res = Invoke-IdentDb 'delete' $serial ''
+                Send-Json $stream @{ ok = $true; serial = $serial; deleted = $(if ($res) { $res.deleted } else { 0 }) }
+            } else {
+                Send-Json $stream @{ ok = $false; error = 'serial= is required' }
+            }
+            return
+        }
+
+        '/api/screen' {
+            # V4.7: the live LCD mirror - the screen the controller PUSHES on the UART of the link this
+            # server already owns (USB dongle bridge, or the dongle's WiFi TCP 8089).  The decoder is
+            # fed by Send-Frame/Read-Frame, so this route needs no connection of its own and works on
+            # whatever transport the board link uses.
+            # The LCD tab may be the first thing opened, so bring the link up here too (like
+            # /api/live does).  Throttled: a failed probe must not cost every 300 ms poll.
+            if (-not $script:Board -and ((Get-Date) - $script:LcdLinkTry).TotalSeconds -gt 5) {
+                $script:LcdLinkTry = Get-Date
+                $okLink = Get-BoardLink
+                if (-not $okLink -and $script:NetIp -and $script:BoardVia -ne 'net') {
+                    # no USB dongle (or it did not answer): the dongle's WiFi UART bridge is the same link
+                    $script:BoardVia = 'net'
+                    $okLink = Get-BoardLink
+                }
+            }
+            Update-LcdFromBoard
+            # THE SCREEN IS REQUEST-DRIVEN (measured 2026-12-28 15:13, over WiFi, fresh socket):
+            #   send 'B' -> the controller answers with the rows that CHANGED since the last poll
+            #   (e.g. "0  13:54  28/12/2026  F1" = row 0), or 'F1' when nothing changed.
+            # The vendor tool polls it ~18/s; with nobody polling the line is silent, which is why the
+            # page looked dead.  Poll twice per call here; the page calls this route every 300 ms.
+            # V4.7: the poll must carry the 3-hex key argument - 'B000' = no key (see section 12 of
+            # ICAN_MENU_PROTOCOL and /api/key).  A BARE 'B' made the board take the bytes that follow
+            # the frame as a key: every poll acted like a press and the screen flipped Levels <-> Top
+            # level on its own (measured 08:43).  The vendor tool always sends 'B000'.
+            if ($script:Board) {
+                for ($lcdPoll = 0; $lcdPoll -lt 2; $lcdPoll++) {
+                    Send-Frame 'B000'
+                    $script:LcdPolls++
+                    Start-Sleep -Milliseconds 45
+                    Update-LcdFromBoard
+                }
+            }
+            $age = -1
+            if ($script:LcdLast -gt [datetime]::MinValue) { $age = [int]((Get-Date) - $script:LcdLast).TotalMilliseconds }
+            Send-Json $stream @{
+                ok     = [bool]$script:Board
+                via    = $(if ($script:NetStream) { 'wifi' } elseif ($script:BoardVia -eq 'dongle') { 'usb-bridge' } else { 'serial' })
+                port   = $(if ($script:NetStream) { $script:NetIp + ':' + $script:NetPort } else { $script:BoardName })
+                error  = $script:BoardErr
+                rows   = @($script:LcdRows)
+                row7   = $script:LcdRow7
+                tail   = $script:LcdTail
+                age    = $age
+                frames = $script:LcdFrames
+                f1     = $script:LcdF1
+                other  = $script:LcdOther
+                polls  = $script:LcdPolls
+                rx     = $script:LcdRxBytes
+                otherLast = $script:LcdOtherLast
+                others = @($script:LcdOtherRing)
+            }
             return
         }
 
@@ -4637,6 +5959,7 @@ $script:PanelHtml = @'
 
   <div class="panel">
     <h2>Floor labels (CREP)</h2>
+    <div id="crepWhen" class="dim" style="font-size:11px;margin:-2px 0 4px 0">not read from the board yet</div>
     <div id="crepRows" class="dim">reading the parameter page ...</div>
     <div class="dim" style="margin-top:6px">
       what the landing / car display shows per floor, from <span class="mono">CREP_0..31</span> at
@@ -4778,6 +6101,15 @@ async function poll(){
     const n=(typeof d.floors==='number'&&d.floors>0)?d.floors:4;
     if(n!==floors) buildShaft(n);
     renderCrep(d.crep||[]);        // its own change gate, independent of the car signature
+    // V4.7: the CREP labels are read from the board on every connect - say when (and after a write)
+    const cw=$('crepWhen');
+    if(cw){
+      cw.textContent = d.crepWhen
+        ? ('on the node: read ' + d.crepWhen + (d.crepSrc==='written' ? ' (after the last label write)' : '') +
+           ' - CREP_0..31 at 0x00100+4n')
+        : 'CREP table not read from the board yet - connect the iCAN first';
+      cw.title = d.crepWhen ? ('read from the board at ' + d.crepWhen + ' (' + (d.crepSrc||'') + ')') : '';
+    }
 
     const f=(d.floor===null||d.floor===undefined)?null:Number(d.floor);
 
@@ -4880,6 +6212,493 @@ poll(); setInterval(poll, 400);
 </script></body></html>
 '@
 
+# ---- V4.7: the dedicated Menu LCD page, http://127.0.0.1:8088/menue ---------------------------------
+# Self-contained on purpose: its own CSS/JS, no dependency on the main page's script, polls /api/screen
+# only.  It has no connection of its own - the server's board link (USB dongle bridge OR the dongle's
+# WiFi TCP 8089) feeds the decoder - so it works on either transport and never competes for the dongle.
+$script:MenuHtml = @'
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>iCAN menu LCD</title>
+<style>
+ html,body{margin:0;height:100%;background:#0b0f12;color:#c8d3dc;font:14px Consolas,ui-monospace,monospace}
+ #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;gap:14px;padding:16px;box-sizing:border-box}
+ #bar{display:flex;gap:16px;align-items:center;color:#8aa;font-size:12px}
+ #bar b{color:#cfe}
+ .off{color:#e06c6c}
+ #lcd{background:#07130c;border:2px solid #1d3326;border-radius:10px;padding:18px 22px;box-shadow:0 0 28px #0006 inset}
+ #screen{font:22px/1.35 Consolas,ui-monospace,monospace;color:#7cf0a6;margin:0;white-space:pre}
+ .rn{color:#3f7f5c}
+ .hl{background:#7cf0a6;color:#04180d;border-radius:2px}
+ #r7{color:#4c9c6c;font-size:11px;letter-spacing:1px}
+ #btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+ #btns button{background:#16222c;color:#cfe;border:1px solid #2b3a48;border-radius:6px;padding:6px 14px;font:14px Consolas,ui-monospace,monospace;cursor:pointer}
+ #btns button:hover{border-color:#4a6a86}
+ #btns button:active{background:#233543}
+ #keys{color:#8aa;font-size:12px}
+ kbd{background:#1b2630;border:1px solid #2b3a48;border-radius:4px;padding:1px 5px;color:#cfe}
+ #hint{color:#778;font-size:12px;max-width:760px;text-align:center}
+ a{color:#6ab}
+</style></head><body><div id="wrap">
+ <div id="bar"><b>iCAN menu LCD</b><span id="link">connecting…</span><span id="cnt"></span><span id="age"></span></div>
+ <div id="lcd"><pre id="screen"></pre></div>
+ <div id="r7"></div>
+ <div id="keys">last key: <span id="k">-</span></div>
+ <div id="btns">
+  <button onclick="sendKey('up','&uarr;')" title="up (B001)">&uarr;</button>
+  <button onclick="sendKey('down','&darr;')" title="down (B002)">&darr;</button>
+  <button onclick="sendKey('menu','Menu')" title="menu (B004)">Menu</button>
+  <button onclick="sendKey('ok','Enter')" title="enter (B010)">Enter</button>
+  <button onclick="sendKey('back','Esc')" title="back (B008)">Esc</button>
+ </div>
+ <div id="hint">The controller's own screen on the iCAN UART (9600 8N1, STX/ETX frames).
+   Windows keys: <kbd>&uarr;</kbd><kbd>&darr;</kbd> move, <kbd>Enter</kbd> confirm, <kbd>Esc</kbd> back,
+   <kbd>Tab</kbd> (or <kbd>Home</kbd>) menu &mdash; each key is sent to the board as the vendor tool's own
+   <code>B</code> frame (B001 up, B002 down, B004 enter, B008 back, B010 menu); the buttons do the same.
+   The highlighted item is drawn with the row-7 attribute bits.
+   <a href="/">main page</a></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let busy = false;
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+// row7 (38 hex = 152 bits) is the attribute field.  bit = row*21 + (col-1), 7 rows, cols 1..21
+// (col 0 is the row number).  The set bits are EXACTLY the highlighted text of the selected line -
+// decoded on the live board 2026-12-28: 'Site configuration' 18 bits, 'Commands' 8,
+// 'Info & Visu.' 12, 'Board configuration' 19, the status page 'D61' 3.
+function attrRuns(row7){
+  const runs = []; for(let r=0;r<7;r++) runs.push([]);
+  if(!row7 || row7.length < 38) return runs;
+  const b = []; for(let i=0;i<19;i++) b.push(parseInt(row7.substr(i*2,2),16) || 0);
+  for(let r=0;r<7;r++){
+    let s = -1;
+    for(let c=1;c<=21;c++){
+      const bit = r*21 + (c-1);
+      const on = (b[bit>>3] >> (bit&7)) & 1;
+      if(on && s < 0) s = c;
+      if(!on && s >= 0){ runs[r].push([s, c-1]); s = -1; }
+    }
+    if(s >= 0) runs[r].push([s, 21]);
+  }
+  return runs;
+}
+function rowHtml(r, runs){
+  let h = '<span class="rn">' + esc(r.slice(0,1)) + '</span>';
+  let i = 1;
+  while(i < r.length){
+    const hl = runs.some(a => i >= a[0] && i <= a[1]);
+    let j = i;
+    while(j < r.length && (runs.some(a => j >= a[0] && j <= a[1]) === hl)) j++;
+    const seg = esc(r.slice(i,j));
+    h += hl ? ('<span class="hl">' + seg + '</span>') : seg;
+    i = j;
+  }
+  return h;
+}
+function render(d){
+  const runs = attrRuns(d.row7);
+  let h = '';
+  for(let i=0;i<7;i++){
+    const r = (d.rows && d.rows[i]) || '';
+    if(!r){ h += '\n'; continue; }
+    h += rowHtml(r, runs[i]) + '\n';
+  }
+  $('screen').innerHTML = h.replace(/\n$/, '');
+  $('r7').textContent = d.row7 ? ('row7 ' + d.row7) : '';
+  const lk = $('link');
+  lk.className = d.ok ? '' : 'off';
+  lk.textContent = d.ok ? ((d.via === 'wifi' ? 'Wi-Fi' : 'USB') + ' · ' + (d.port || ''))
+                        : ('no board link' + (d.error ? (' · ' + d.error) : ''));
+  $('cnt').textContent = 'screen ' + d.frames + ' · F1 ' + d.f1 + ' · other ' + d.other + (d.tail ? (' · tail ' + d.tail) : '');
+  $('age').textContent = d.age >= 0 ? ('last screen ' + d.age + ' ms ago') : 'no screen frame yet';
+}
+async function tick(){
+  if(busy) return; busy = true;
+  try { const r = await fetch('/api/screen', {cache:'no-store'}); render(await r.json()); }
+  catch(e){ $('link').className = 'off'; $('link').textContent = 'server unreachable'; }
+  finally { busy = false; }
+  setTimeout(tick, 300);
+}
+async function sendKey(k, label){
+  $('k').textContent = label + ' ...';
+  try {
+    const r = await fetch('/api/key?k=' + k, {cache:'no-store'});
+    const d = await r.json();
+    $('k').textContent = label + (d.ok ? '  (sent ' + d.sent + ')' : '  (' + (d.error || 'not sent') + ')');
+  } catch(e) { $('k').textContent = label + '  (server unreachable)'; }
+}
+const KEYMAP = { ArrowUp:'up', ArrowDown:'down', Enter:'ok', Escape:'back', Home:'menu', Tab:'menu' };
+document.addEventListener('keydown', ev => {
+  const k = KEYMAP[ev.key]; if(!k) return;
+  ev.preventDefault();
+  sendKey(k, ev.key);
+});
+tick();
+</script></body></html>
+'@
+
+# ---- V4.7: the Identification page, http://127.0.0.1:8088/ident -------------------------------------
+# Separate page + separate API (/api/ident, /api/ident/save, /api/ident/list, /api/ident/delete).
+# The board's serial lives in its spare parameter block (0x3E0) and is written here the first time;
+# the project / contact data is kept in SQLite (tools\ican-ident-db.py -> tools\data\ican-ident.db)
+# keyed by that serial.  A board whose serial is missing/invalid or unknown to the database shows
+# the first-time form and blocks the save until the serial + the form are filled.
+$script:IdentHtml = @'
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>iCAN identification</title>
+<style>
+ body{margin:0;background:#0b0f12;color:#c8d3dc;font:14px "Segoe UI",system-ui,sans-serif}
+ header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#171c21;border-bottom:1px solid #2c343d;flex-wrap:wrap}
+ h1{font-size:16px;margin:0 8px 0 0}
+ .badge{font:12px Consolas,monospace;padding:2px 9px;border:1px solid #2b3a48;border-radius:10px;color:#8fa3b8}
+ .badge.ok{color:#7cf0a6;border-color:#1d3326}
+ .badge.bad{color:#ff9c9c;border-color:#5a2a2a}
+ main{padding:16px;max-width:1000px}
+ .warn{background:#2a1c1c;border:1px solid #6a3030;border-radius:8px;padding:10px 14px;margin-bottom:14px}
+ .good{background:#14261b;border:1px solid #2c6a48;border-radius:8px;padding:10px 14px;margin-bottom:14px}
+ .dim{color:#7d8b9a;font-size:12px}
+ .avail{color:#7cf0a6}
+ .notavail{color:#ff9c9c}
+ form{display:grid;grid-template-columns:210px 1fr;gap:8px 12px;align-items:center;margin-top:6px}
+ label{color:#8fa3b8;font-size:13px}
+ input[type=text],input[type=email]{background:#11151a;border:1px solid #2b3a48;color:#dfe7ee;border-radius:6px;padding:6px 8px;font:13px Consolas,monospace}
+ input:focus{outline:1px solid #2e6ea6}
+ .row{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
+ button{background:#16222c;color:#cfe;border:1px solid #2b3a48;border-radius:6px;padding:7px 16px;cursor:pointer;font:14px Consolas,monospace}
+ button.pri{background:#1f4d33;border-color:#2c6a48}
+ button:hover{border-color:#4a6a86}
+ table{border-collapse:collapse;margin-top:10px;font-size:13px;width:100%}
+ th,td{border-bottom:1px solid #1f2a33;padding:5px 8px;text-align:left;vertical-align:top}
+ th{color:#8fa3b8;font-weight:600}
+ a{color:#6ab}
+ code{color:#9fc7ff}
+</style></head><body>
+<header>
+  <h1>iCAN identification</h1>
+  <span class="badge" id="link">-</span>
+  <span class="badge" id="bser">board serial: -</span>
+  <span class="badge" id="bstate">-</span>
+  <span style="margin-left:auto"><a href="/">main page</a> &middot;
+  <a href="/infovisu" target="_blank" onclick="window.open('/infovisu'+(cur.serial?('?serial='+encodeURIComponent(cur.serial)):''),'infovisu','width=1280,height=720,resizable=yes,scrollbars=yes');return false;" title="Info &amp; Visu. history log (one row per connect)">Info &amp; Visu log &#8599;</a> &middot;
+  <a href="/menu" target="_blank">LCD</a></span>
+</header>
+<main>
+  <div id="msg"></div>
+  <form id="f" onsubmit="return doSave(event)">
+    <label for="serial">Serial number *</label>
+    <input id="serial" type="text" maxlength="6" placeholder="C09948" autocomplete="off" spellcheck="false"
+           oninput="this.value=this.value.toUpperCase()">
+    <span></span>
+    <span class="dim">one letter + five digits (C09948) &mdash; written into the board at 0x3E0</span>
+
+    <label for="project">Project name</label><input id="project" type="text">
+    <label for="address">Address</label><input id="address" type="text">
+    <label for="gps">GPS location</label><input id="gps" type="text" placeholder="48.8566, 2.3522">
+    <label for="contact">Contact person</label><input id="contact" type="text">
+    <label for="phone1">Telephone 1</label><input id="phone1" type="text">
+    <label for="phone2">Telephone 2</label><input id="phone2" type="text">
+    <label for="phone3">Telephone 3</label><input id="phone3" type="text">
+    <label for="email">E-mail</label><input id="email" type="text">
+    <label for="inverter_serial">Inverter serial number</label><input id="inverter_serial" type="text">
+    <label for="door_serial">Door operator serial number</label><input id="door_serial" type="text">
+    <label for="head_serial">Head serial number</label><input id="head_serial" type="text">
+  </form>
+  <div class="row">
+    <button class="pri" onclick="doSave()">Save &amp; write serial to board</button>
+    <button onclick="load()">Re-read from board</button>
+    <span class="dim" id="dbpath"></span>
+  </div>
+
+  <h3>LCD nodes of this project (UID)</h3>
+  <div class="dim" style="margin-bottom:6px">a node's identity is its STM32 96-bit UID (24 hex).  The list is filled
+    <b>automatically</b> by the CAN scan (same scan as the CAN doctor FIND) and is <b>append-only</b>: a node that does
+    not answer stays in the list as <i>not available</i>.  <span id="nodeser">no board selected</span></div>
+  <table id="ntbl"><thead><tr><th>UID</th><th>Type</th><th>Firmware</th><th>Floor</th><th>Status</th><th>Last seen</th><th>Name</th><th></th></tr></thead><tbody id="nb"></tbody></table>
+  <div class="row">
+    <button onclick="scanNodes(true)">Scan CAN now</button>
+    <span class="dim" id="nmsg"></span>
+  </div>
+
+  <h3>Known boards</h3>
+  <table id="tbl"><thead><tr><th>Serial</th><th>Project</th><th>Address</th><th>Contact</th><th>Updated</th></tr></thead><tbody id="tb"></tbody></table>
+  <div class="dim" id="cnt"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let cur = { serial:'', valid:false, known:false, needs_form:true, nodes:[] };
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function say(html, cls){ const m=$('msg'); m.className=cls||''; m.innerHTML=html; }
+const FIELDS = ['project','address','gps','contact','phone1','phone2','phone3','email','inverter_serial','door_serial','head_serial'];
+
+async function load(){
+  try {
+    const r = await fetch('/api/ident', {cache:'no-store'});
+    const d = await r.json();
+    cur = d;
+    $('link').textContent = d.link ? 'board linked' : 'no board link';
+    $('link').className = 'badge ' + (d.link ? 'ok' : 'bad');
+    $('bser').textContent = 'board serial: ' + (d.serial || '(empty)') + (d.serial && !d.valid ? '  (not C09999)' : '');
+    $('bser').className = 'badge ' + (d.valid ? 'ok' : (d.serial ? 'bad' : ''));
+    $('bstate').textContent = d.known ? 'known board' : 'not in database';
+    $('bstate').className = 'badge ' + (d.known ? 'ok' : 'bad');
+    $('dbpath').textContent = d.db ? ('database: ' + d.db) : '';
+    const rec = d.record || {};
+    FIELDS.forEach(k => { if ($(k)) $(k).value = rec[k] || ''; });
+    if (d.valid && !$('serial').value) $('serial').value = d.serial;
+    if (d.needs_form) {
+      say('<b>First-time identification required.</b> ' +
+          (d.valid ? 'This serial is not in the database yet: fill the form and press <i>Save &amp; write serial to board</i>.'
+                   : 'Give this board its serial number (one letter + five digits, e.g. C09948) and fill the form. ' +
+                     'The serial is written into the board (0x3E0) and the record goes into the database.'), 'warn');
+    } else {
+      say('Board <code>' + esc(d.serial) + '</code> identified: ' + esc(rec.project || '(no project name)') +
+          (rec.address ? ' &mdash; ' + esc(rec.address) : ''), 'good');
+    }
+  } catch(e) { say('server unreachable: ' + esc(e.message), 'warn'); }
+  showNodes(cur.nodes || [], cur.serial || '');
+  list();
+  if (cur.valid) scanNodes();      // V4.7: automatic - every page load refreshes the node list from the CAN
+}
+
+// ---- LCD nodes of this project (their 96-bit UIDs) ------------------------------------------
+// V4.7: the list is filled AUTOMATICALLY by the CAN scan (GET /api/ident/nodes?scan=1 runs the CAN
+// doctor's own scan and registers what answered under the board's serial) and is APPEND-ONLY: a
+// row is never removed by a scan, it only flips to "not available" when the node does not answer.
+function showNodes(nodes, serial){
+  cur.nodes = nodes || [];
+  $('nodeser').textContent = serial ? ('project ' + serial) : 'no board serial yet - save the serial first';
+  $('nb').innerHTML = cur.nodes.map(n => {
+    const av = (n.available === 1 || n.available === true || n.available === '1');
+    return '<tr><td><code>' + esc(n.uid) + '</code></td>' +
+      '<td>' + esc(n.type || 'LCD 5Inch') + '</td>' +
+      '<td>' + esc(n.firmware || '-') + '</td>' +
+      '<td>' + esc(n.floor) + '</td>' +
+      '<td class="' + (av ? 'avail' : 'notavail') + '">' + (av ? 'available' : 'not available') + '</td>' +
+      '<td class="dim">' + esc(n.last_seen || '-') + '</td>' +
+      '<td>' + esc(n.name || '') + '</td>' +
+      '<td><a href="#" onclick="delNode(&quot;' + esc(n.uid) + '&quot;);return false">remove</a></td></tr>';
+  }).join('');
+}
+
+// scan the CAN now (throttled 15 s server-side) and re-render the node table
+async function scanNodes(force){
+  const serial = (cur.serial || ($('serial').value || '')).trim().toUpperCase();
+  if (!/^[A-Z][0-9]{5}$/.test(serial)) { $('nmsg').textContent = 'save the board serial first'; return; }
+  $('nmsg').textContent = 'scanning the CAN bus (the CAN doctor FIND scan, 4 s) ...';
+  try {
+    const r = await fetch('/api/ident/nodes?serial=' + encodeURIComponent(serial) + '&scan=1' + (force ? '&force=1' : ''), {cache:'no-store'});
+    const d = await r.json();
+    if (!d.ok) { $('nmsg').textContent = 'scan failed: ' + (d.error || 'no answer'); return; }
+    if (d.seen === undefined) {
+      // V4.7: the server says WHY there was no scan (a null answer used to be one vague message)
+      const why = d.why || '';
+      $('nmsg').textContent =
+        why === 'throttled'     ? 'scan throttled (one scan every 15 s) - press "Scan CAN now" again'
+      : why === 'no-board-link' ? 'no board link - press Reconnect on the main page first'
+      : why === 'no-report'     ? 'the CAN tool gave no answer - is the CAN doctor "keep watching" running, or is the dongle wedged? close the doctor watch (or power-cycle the dongle) and scan again'
+      : why === 'empty-report'  ? 'the scan saw nothing on the CAN bus (no frames) - the list was left as it was'
+      : 'no scan result - showing the table';
+    }
+    else {
+      // V4.7: the scan registers under the CONNECTED BOARD's serial; if the page is showing another
+      // project (another board's record) the list it shows can never change - say so.
+      $('nmsg').textContent = 'scan done: ' + d.seen + ' node(s) answered' +
+        ((d.serial && d.serial !== serial) ? ' - registered under ' + d.serial +
+          ' (the serial read from the connected board), not ' + serial : '');
+    }
+    showNodes(d.nodes || [], d.serial || serial);
+  } catch(e) { $('nmsg').textContent = 'scan failed: ' + e.message; }
+}
+
+async function delNode(uid){
+  const serial = (cur.serial || '').trim().toUpperCase();
+  try {
+    const r = await fetch('/api/ident/node/delete', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ serial: serial, uid: uid })});
+    const d = await r.json();
+    if (!d.ok) { $('nmsg').textContent = 'error: ' + (d.error || 'not deleted'); return; }
+    $('nmsg').textContent = 'UID ' + uid + ' removed';
+    showNodes(d.nodes || [], serial);
+  } catch(e) { $('nmsg').textContent = 'server unreachable: ' + e.message; }
+}
+
+async function list(){
+  try {
+    const r = await fetch('/api/ident/list', {cache:'no-store'});
+    const d = await r.json();
+    if (!d.ok) { $('cnt').textContent = d.error || ''; return; }
+    const rows = d.boards || [];
+    $('tb').innerHTML = rows.map(b =>
+      '<tr><td><a href="#" onclick="pick(&quot;' + esc(b.serial) + '&quot;);return false">' + esc(b.serial) + '</a></td>' +
+      '<td>' + esc(b.project) + '</td><td>' + esc(b.address) + '</td><td>' + esc(b.contact) + '</td>' +
+      '<td class="dim">' + esc(b.updated_at) + '</td></tr>').join('');
+    $('cnt').textContent = rows.length + ' board(s) in the database';
+  } catch(e) { $('cnt').textContent = 'list failed: ' + e.message; }
+}
+
+async function pick(serial){
+  const r = await fetch('/api/ident?serial=' + encodeURIComponent(serial), {cache:'no-store'});
+  const d = await r.json();
+  const rec = d.record || {};
+  $('serial').value = serial;
+  FIELDS.forEach(k => { if ($(k)) $(k).value = rec[k] || ''; });
+  say('Loaded <code>' + esc(serial) + '</code> from the database (press Save to write it back).', 'good');
+}
+
+async function doSave(ev){
+  if (ev) ev.preventDefault();
+  const serial = ($('serial').value || '').trim().toUpperCase();
+  if (!/^[A-Z][0-9]{5}$/.test(serial)) { say('The serial must be one letter and five digits, e.g. <b>C09948</b>.', 'warn'); $('serial').focus(); return false; }
+  const body = { serial: serial, write_board: (serial !== cur.serial) || !cur.valid };
+  FIELDS.forEach(k => { body[k] = ($(k).value || ''); });
+  say('Saving ...');
+  try {
+    const r = await fetch('/api/ident/save', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    if (!d.ok) { say('Error: ' + esc(d.error || 'not saved'), 'warn'); return false; }
+    say('Saved <code>' + esc(d.record.serial) + '</code>' + (d.written ? ' &mdash; serial written to the board' : '') + '.', 'good');
+    cur.serial = d.record.serial; cur.valid = true; cur.known = true;
+    $('bser').textContent = 'board serial: ' + d.record.serial; $('bser').className = 'badge ok';
+    $('bstate').textContent = 'known board'; $('bstate').className = 'badge ok';
+    list();
+  } catch(e) { say('server unreachable: ' + esc(e.message), 'warn'); }
+  return false;
+}
+load();
+setInterval(() => { if (cur.valid) scanNodes(); }, 20000);   // V4.7: automatic node detection
+</script></body></html>
+'@
+
+# V4.7: the "Info & Visu." history log, opened as a popup window (window.open from /ident or the main
+# page).  One row per connect - the values are the iCAN's own registers (see Get-InfoVisuSnapshot).
+$script:InfoVisuHtml = @'
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>iCAN - Info &amp; Visu history</title>
+<style>
+ body{margin:0;background:#0b0f12;color:#c8d3dc;font:14px "Segoe UI",system-ui,sans-serif}
+ header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#171c21;border-bottom:1px solid #2c343d;flex-wrap:wrap}
+ h1{font-size:16px;margin:0 8px 0 0}
+ .badge{font:12px Consolas,monospace;padding:2px 9px;border:1px solid #2b3a48;border-radius:10px;color:#8fa3b8}
+ main{padding:16px}
+ .dim{color:#7d8b9a;font-size:12px;margin-bottom:8px}
+ button{background:#16222c;color:#cfe;border:1px solid #2b3a48;border-radius:6px;padding:7px 16px;cursor:pointer;font:14px Consolas,monospace}
+ button:hover{border-color:#4a6a86}
+ table{border-collapse:collapse;font-size:12px;width:100%}
+ th,td{border-bottom:1px solid #1f2a33;padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+ td.faultcell{white-space:normal;max-width:340px}
+ th{color:#8fa3b8;font-weight:600}
+ a{color:#6ab}
+ code{color:#9fc7ff}
+ .bad{color:#ff9c9c}
+ .good{color:#7cf0a6}
+ .det{margin-top:14px;background:#11151a;border:1px solid #2b3a48;border-radius:8px;padding:10px 14px}
+ .det pre{margin:6px 0 0;white-space:pre-wrap;font:12px Consolas,monospace;color:#bcd}
+ .dh{color:#8fa3b8;font:12px Consolas,monospace}
+ h2{font-size:14px;margin:10px 0 6px;color:#cfe}
+ .big{font:28px Consolas,monospace;color:#7cf0a6;margin:4px 0}
+ td button{padding:4px 10px;font-size:12px}
+</style></head><body>
+<header>
+  <h1>Info &amp; Visu. history</h1>
+  <span class="badge" id="ser">board -</span>
+  <span class="badge" id="cnt">loading ...</span>
+  <button onclick="load()">Refresh</button>
+</header>
+<main>
+  <div class="dim">One row per connect (append-only, newest first) with the three items the VisuPC
+    <b>Info</b> page shows - press a button on a row and its data appears below:
+    <b>Starts counter</b> (NBDEM 0x3F0), <b>Default history</b> (the last ten fault codes D0..D9,
+    0x300..0x377 - always ten rows) and <b>Tape diagnostic</b> (MBANDE 0x3D0, MECRANS 0x3D4,
+    MINSC 0x3D6, MSECONDES 0x3D7, MDATEHEHRE 0x3D8).  Every value is read straight from those
+    iCAN parameter registers.</div>
+  <table id="tbl"><thead><tr>
+    <th>#</th><th>When (PC)</th><th>Version</th>
+    <th>Starts counter</th><th>Default history</th><th>Tape diagnostic</th></tr></thead>
+    <tbody id="tb"></tbody></table>
+  <div id="det" class="det" style="display:none"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+let cur = { serial:'', rows:[] };
+function qs(k){ const m = new RegExp('[?&]' + k + '=([^&]+)').exec(location.search); return m ? decodeURIComponent(m[1]) : ''; }
+async function load(){
+  const serial = (qs('serial') || '').toUpperCase();
+  const url = '/api/infovisu/history' + (serial ? ('?serial=' + encodeURIComponent(serial)) : '');
+  $('cnt').textContent = 'loading ...';
+  try {
+    const d = await (await fetch(url, {cache:'no-store'})).json();
+    if (!d.ok) { $('cnt').textContent = d.error || 'error'; return; }
+    cur.serial = d.serial; cur.rows = d.rows || [];
+    $('ser').textContent = 'board ' + d.serial;
+    $('cnt').textContent = cur.rows.length + ' of ' + d.total + ' row(s)';
+    // V4.7: three buttons per row - Starts counter, Default history, Tape diagnostic (VisuPC "Info")
+    $('tb').innerHTML = cur.rows.map(r =>
+      '<tr><td>' + esc(r.id) + '</td>' +
+      '<td>' + esc(r.ts) + '</td>' +
+      '<td>' + esc(r.version) + '</td>' +
+      '<td><button onclick="showItem(' + r.id + ',\'starts\')">Starts counter</button></td>' +
+      '<td><button onclick="showItem(' + r.id + ',\'defaults\')">Default history</button></td>' +
+      '<td><button onclick="showItem(' + r.id + ',\'tape\')">Tape diagnostic</button></td></tr>'
+    ).join('');
+  } catch(e) { $('cnt').textContent = 'server unreachable: ' + e.message; }
+}
+function dataOf(r){ try { return JSON.parse(r.data || '{}'); } catch(e) { return {}; } }
+// the row header shown above the data of every pressed button
+function detHead(r, title){
+  return '<div class="dh">row ' + esc(r.id) + ' &middot; ' + esc(r.ts) + ' &middot; board ' +
+         esc(r.serial) + ' &middot; ' + esc(r.version) + '</div><h2>' + title + '</h2>';
+}
+function showItem(id, which){
+  const r = cur.rows.filter(x => x.id === id)[0];
+  if (!r) return;
+  const d = dataOf(r);
+  let h = '';
+  if (which === 'starts') {
+    const v = (d.starts !== undefined && d.starts !== null) ? d.starts : r.starts;
+    h = detHead(r, 'Starts counter') +
+        '<div class="big">' + esc(v) + '</div>' +
+        '<div class="dim">NBDEM, register 0x3F0 (32 bit) - the iCAN starts counter</div>';
+  } else if (which === 'defaults') {
+    const list = (d.defaults && d.defaults.length) ? d.defaults : [];
+    h = detHead(r, 'Default history - the last ten fault codes (D0..D9)') +
+        '<table><thead><tr><th>#</th><th>Fault code</th><th>Level</th><th>Info</th>' +
+        '<th>Date / hour</th><th>Altitude</th></tr></thead><tbody>';
+    for (let i = 0; i < 10; i++) {
+      const e = list[i] || null;
+      const f = e ? (e.fault || 'no fault') : (i === 0 && list.length === 0 ? '' : '');
+      const bad = f && f !== 'no fault';
+      h += '<tr><td>D' + i + '</td>' +
+        '<td class="faultcell ' + (bad ? 'bad' : 'good') + '">' + esc(e ? f : '(not recorded)') + '</td>' +
+        '<td>' + esc(e ? (e.position || '') : '') + '</td>' +
+        '<td>' + esc(e ? (e.info || '') : '') + '</td>' +
+        '<td>' + esc(e ? (e.when || '') : '') + '</td>' +
+        '<td>' + esc(e ? (e.altitude || '') : '') + '</td></tr>';
+    }
+    h += '</tbody></table><div class="dim">0x300 + 0x0C*n - DnCODE (7 bit @DEFAUT bitmap), ' +
+         'DnPOSITION, DnINFO, DnDATEHEURE (packed), DnALTITUDE (m)</div>';
+  } else {
+    const t = d.tape || null;
+    if (!t) {
+      h = detHead(r, 'Tape diagnostic') + '<div class="dim">not recorded in this row</div>';
+    } else {
+      h = detHead(r, 'Tape diagnostic') +
+          '<table><thead><tr><th>Field</th><th>Register</th><th>Value</th></tr></thead><tbody>' +
+          '<tr><td>Tape position</td><td>MBANDE 0x3D0</td><td>' + esc(t.bande) + ' m <span class="dim">(' + esc(t.bande_raw) + ')</span></td></tr>' +
+          '<tr><td>Ecrans</td><td>MECRANS 0x3D4</td><td>' + esc(t.ecrans) + '</td></tr>' +
+          '<tr><td>Minutes</td><td>MINSC 0x3D6</td><td>' + esc(t.minutes) + '</td></tr>' +
+          '<tr><td>Seconds</td><td>MSECONDES 0x3D7</td><td>' + esc(t.seconds) + '</td></tr>' +
+          '<tr><td>Date / hour</td><td>MDATEHEHRE 0x3D8</td><td>' + esc(t.when) + ' <span class="dim">(' + esc(t.when_raw) + ')</span></td></tr>' +
+          '</tbody></table>';
+    }
+  }
+  $('det').style.display = '';
+  $('det').innerHTML = h;
+}
+load();
+setInterval(load, 30000);
+</script></body></html>
+'@
+
 $script:Html = @'
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -4923,15 +6742,44 @@ $script:Html = @'
  .chip.land{background:#242c38;border-color:#3b4a5c;color:#c3cfe0}
  .mondim{color:#7d8b9a;font-size:12px}
  .monstate{color:#8fa3b8;font-size:12px;font-family:Consolas,monospace}
+ /* V4.7: the live LCD (the screen the controller pushes on the iCAN UART) */
+ #lcdbox{background:#07130c;border:2px solid #1d3326;border-radius:10px;padding:16px 20px;
+         box-shadow:0 0 28px #0006 inset;width:max-content;margin:6px 0 10px}
+ #lcdscreen{font:22px/1.35 Consolas,ui-monospace,monospace;color:#7cf0a6;margin:0;white-space:pre}
+ #lcdscreen .rn{color:#3f7f5c}
+ #lcdscreen .hl{background:#7cf0a6;color:#04180d;border-radius:2px}
+ #lcdmeta{color:#8fa3b8;font-size:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+ #lcdrow7{color:#4c9c6c;font:11px Consolas,monospace;letter-spacing:1px;margin-top:6px}
+ #lcdlink.bad{color:#ff9c9c}
+ #lcdkeys{color:#8fa3b8;font-size:12px;margin-top:8px}
+ #lcdbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+ #lcdbtns button{background:#16222c;color:#cfe;border:1px solid #2b3a48;border-radius:6px;
+                padding:6px 14px;font:14px Consolas,ui-monospace,monospace;cursor:pointer}
+ #lcdbtns button:hover{border-color:#4a6a86}
+ #lcdbtns button:active{background:#233543}
+ #lcdbox kbd{background:#1b2630;border:1px solid #2b3a48;border-radius:4px;padding:1px 5px;color:#cfe}
+ /* V4.7: the dongle box - everything about the dongle link in one place (USB bridge or WiFi) */
+ #donglebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#171c21;border-bottom:1px solid #2c343d}
+ #donglebox .dtitle{font-size:12px;color:#9fc7ff;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+ #donglebox .badge{font-family:Consolas,monospace}
+ #donglebox .dnote{font-size:12px;color:#8fa3b8}
+ nav a.navlink{color:#6ab;font-size:12px;align-self:center;text-decoration:none}
 </style></head><body>
 <header>
   <h1>Cognika iCAN GUI</h1>
-  <span class="badge" id="ident">connecting</span>
-  <span class="badge" id="link">-</span>
-  <span class="badge" id="can">CAN -</span>
-  <span class="badge" id="wifi">WiFi -</span>
   <span id="msg"></span>
 </header>
+<div id="donglebox" title="the ESP32 dongle and the link to the iCAN: USB (COM bridge) or Wi-Fi (TCP 8089)">
+  <span class="dtitle">Dongle</span>
+  <span class="badge" id="link">-</span>
+  <span class="badge" id="ident">connecting</span>
+  <span class="badge" id="wifi">WiFi -</span>
+  <span class="badge" id="can">CAN -</span>
+  <span class="dnote" id="dnote"></span>
+  <button class="ghost" onclick="reconnectDongle()" title="use the USB dongle when it is plugged in, otherwise its Wi-Fi link">Reconnect</button>
+  <button class="ghost" onclick="wifiBox()" title="give the dongle a Wi-Fi network / see its address">WiFi setup</button>
+  <button class="ghost" onclick="disconnectSerial()" title="release the board link">Disconnect</button>
+</div>
 <nav>
   <button id="t0" class="active" onclick="tab(0)">Parameters</button>
   <button id="t1" onclick="tab(1)">Variables</button>
@@ -4939,19 +6787,14 @@ $script:Html = @'
   <button id="t3" onclick="tab(3)">CAN bus</button>
   <button id="t4" onclick="tab(4)">CAN live</button>
   <button id="t5" onclick="tab(5)">Menu (LCD)</button>
+  <a class="navlink" href="/menu" target="_blank" title="the LCD mirror on its own page">open /menu &#8599;</a>
+  <a class="navlink" href="/ident" target="_blank" title="board serial number + project / contact record (SQLite)">Identification &#8599;</a>
+<a class="navlink" href="/infovisu" target="_blank" onclick="window.open('/infovisu','infovisu','width=1280,height=720,resizable=yes,scrollbars=yes');return false;" title="Info &amp; Visu. history log of this board (one row per connect)">Info &amp; Visu log &#8599;</a>
   <input type="search" id="filter" name="ican-filter" placeholder="filter name or address" oninput="doFilter()"
          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
          data-lpignore="true" data-1p-ignore="true" data-bwignore="true" aria-autocomplete="none">
-  <button class="ghost" onclick="loadParams(true)">Reload parameters</button>
-  <button class="ghost" onclick="loadMenu()">Reload menu</button>
-  <button class="ghost" onclick="loadVars(true)">Reload variables</button>
-  <button class="ghost" onclick="connectSerial()">Connect serial</button>
-  <button class="ghost" onclick="fetch('/api/connect?via=dongle').then(r=>r.json()).then(d=>{setMsg(d.ok?('board '+d.identity+' via dongle '+d.port):('dongle: '+d.error));status()})">Connect via dongle</button>
-  <button class="ghost" onclick="wifiBox()">WiFi setup</button>
-  <button class="ghost" onclick="fetch('/api/connect?via=net').then(r=>r.json()).then(d=>{setMsg(d.ok?('board '+d.identity+' over WiFi'):('wifi link: '+d.error));status()})">Use WiFi link</button>
-  <button class="ghost" onclick="disconnectSerial()">Serial off</button>
   <button class="ghost" id="liveBtn" onclick="toggleLive()"
-          title="re-read parameters every 20 s, variables every 60 s and the LCD menu every 3 s; the CAN display always follows">Live: off</button>
+          title="re-read parameters every 20 s, variables every 60 s; the LCD tab polls itself every 300 ms">Live: off</button>
   <button class="ghost" onclick="location.href='/logout'">Sign out</button>
   <span class="dim" id="langtxt" style="margin-left:auto">language -</span>
   <button class="ghost" id="langFR" onclick="setLang(0)" title="set LANGUE 0x0003D = 0 (FRANCAIS)">FR</button>
@@ -4976,21 +6819,33 @@ $script:Html = @'
   <div id="p3" class="wrap" style="display:none"><table><thead><tr><th>CAN frames from the dongle</th></tr></thead><tbody id="b3"></tbody></table></div>
   <div id="p4" class="wrap" style="display:none"><table><thead><tr><th>ID</th><th>DLC</th><th>Frames</th><th>Distinct payloads</th><th>Last payload</th><th>Changed</th></tr></thead><tbody id="b4"></tbody></table></div>
   <div id="p5" class="wrap" style="display:none">
-    <div id="mnote" class="dim" style="margin-bottom:8px"></div>
-    <div id="mfaults" style="margin-bottom:10px;font-size:13px"></div>
-    <div id="mfaultlog" style="margin-bottom:12px;font-size:13px"></div>
-    <table><thead><tr><th>Item</th><th>Addr</th><th>Value</th><th>LCD text / manual description</th><th>Options / flags</th></tr></thead><tbody id="b5"></tbody></table>
-    <details style="margin-top:16px">
-      <summary class="dim" style="cursor:pointer">Wording pool from the firmware image (4.23) - the filter box searches this list too</summary>
-      <table style="margin-top:8px"><thead><tr><th>offset</th><th>kind</th><th>text</th></tr></thead><tbody id="mpool"></tbody></table>
-    </details>
+    <div id="lcdwrap">
+      <div id="lcdmeta"><span id="lcdlink">connecting…</span><span id="lcdcnt"></span><span id="lcdage"></span></div>
+      <div id="lcdbox"><pre id="lcdscreen"></pre></div>
+      <div id="lcdrow7"></div>
+      <div id="lcdkeys">last key: <b id="lcdkey">-</b></div>
+      <div id="lcdbtns">
+        <button onclick="lcdSendKey('up','&uarr;')" title="up (B001)">&uarr;</button>
+        <button onclick="lcdSendKey('down','&darr;')" title="down (B002)">&darr;</button>
+        <button onclick="lcdSendKey('menu','Menu')" title="menu (B004)">Menu</button>
+        <button onclick="lcdSendKey('ok','Enter')" title="enter (B010)">Enter</button>
+        <button onclick="lcdSendKey('back','Esc')" title="back (B008)">Esc</button>
+      </div>
+      <div class="dim" style="max-width:720px;margin-top:8px">
+        The controller's own screen, as it pushes it on the iCAN UART (9600 8N1, STX/ETX frames) &mdash;
+        the same text the vendor tool shows. Windows keys: <kbd>&uarr;</kbd><kbd>&darr;</kbd> move,
+        <kbd>Enter</kbd> confirm, <kbd>Esc</kbd> back, <kbd>Tab</kbd> (or <kbd>Home</kbd>) menu &mdash; each key
+        is sent to the board as the vendor tool's own B frame (B001 up, B002 down, B004 enter, B008 back,
+        B010 menu); the buttons do the same. The selected item is drawn from the row-7 attribute bits.
+      </div>
+    </div>
   </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 // set by the server when the page is reached through the tunnel / cPanel proxy (window.ICAN_WEB)
 const WEB = !!window.ICAN_WEB;
-let cur=0, liveTimer=null, canTimer=null, idsTimer=null;
+let cur=0, liveTimer=null, canTimer=null, idsTimer=null, lcdTimer=null;
 function tab(n){
   cur=n;
   for(let i=0;i<6;i++){ $('p'+i).style.display=(i===n?'':'none'); $('t'+i).className=(i===n?'active':''); }
@@ -4999,7 +6854,10 @@ function tab(n){
   if(n===4){ loadCanIds(); if(!idsTimer) idsTimer=setInterval(loadCanIds,1000); } else if(idsTimer){ clearInterval(idsTimer); idsTimer=null; }
   if(n===0 && !$('b0').rows.length) loadParams(false);
   if(n===1 && !$('b1').rows.length) loadVars(false);
-  if(n===5 && !$('b5').rows.length) loadMenu();
+  // Menu (LCD) - V4.7: the LIVE screen the controller pushes on the iCAN UART (/api/screen).  The tab
+  // polls it every 300 ms while it is open and has no connection of its own: the server's board link
+  // (USB dongle bridge or WiFi) decodes the frames it already reads.
+  if(n===5){ lcdTick(); if(!lcdTimer) lcdTimer=setInterval(lcdTick,300); } else if(lcdTimer){ clearInterval(lcdTimer); lcdTimer=null; }
 }
 async function j(u){
   // The link to the dongle PC drops for seconds at a time (tunnel reconnects, WiFi roam).
@@ -5025,11 +6883,33 @@ function setMsg(t){ const m=$('msg'); m.textContent=t; m.style.color=(String(t).
 async function status(){
   try{ const s=await j('/api/status');
     $('ident').textContent=s.identity||'no board';
-    $('link').textContent=s.port?(s.port+' '+s.baud+' 8N1'):('serial off'+(s.serialErr?(' ('+s.serialErr+')'):''));
-    $('can').textContent=s.dongle?('CAN '+s.dongle+' - '+s.canTotal+' frames, '+s.canIds+' ids'):'CAN off (needs USB)';
+    // V4.7 dongle box: the link (USB bridge or Wi-Fi), the dongle's Wi-Fi address, the CAN socket
+    $('link').textContent = s.port ? ((s.via==='wifi'?'Wi-Fi ':(s.via==='usb'?'USB ':'Serial '))+s.port)
+                                   : ('no board link'+(s.serialErr?(' ('+s.serialErr+')'):''));
+    $('wifi').textContent = s.wifiIp ? ('WiFi '+s.wifiIp+':'+s.wifiPort) : 'WiFi not set';
+    $('can').textContent = s.dongle ? ('CAN '+s.dongle+' - '+s.canTotal+' frames, '+s.canIds+' ids') : 'CAN off';
     const c=(s.paramsWhen?('params snapshot '+s.paramsWhen):'no params snapshot');
-    if(!s.port) setMsg('CAN-only mode - '+c);
+    if(!s.port) setMsg('no board link - '+c);
   }catch(e){ setMsg('server not responding'); }
+}
+// V4.7: ONE reconnect for both dongle transports - the USB dongle when it is plugged in (COM bridge),
+// otherwise the dongle's Wi-Fi UART bridge (TCP 8089).  The dongle may be on either; both work.
+async function reconnectDongle(){
+  setMsg('connecting the dongle (USB if plugged in, else Wi-Fi) ...');
+  try{
+    const d = await j('/api/connect?via=auto');
+    if(d.ok) setMsg('board '+d.identity+' via '+(d.via||'')+' '+d.port);
+    else setMsg('dongle: '+(d.error||'no answer'));
+    // V4.7: the serial number is read from the board on every connect; an unknown one must be
+    // identified first - point at the /ident page (first-time serial + project form, SQLite)
+    if(d.ok && d.needs_identification){
+      const _m=$('msg');
+      _m.innerHTML='<b>this board is not identified</b> (serial: '+((d.serial||'none').replace(/[&<>]/g,''))+
+        ') &mdash; open <a href="/ident" target="_blank">Identification</a> and fill the serial number and the form';
+      _m.style.color='#ffb300';
+    }
+  }catch(e){ setMsg('connect failed'); }
+  status();
 }
 function fill(tb, rows, faultMark){
   const body=$(tb); body.innerHTML='';
@@ -5057,7 +6937,9 @@ async function loadParams(force, quiet){
     const sc=$('p0').scrollTop;          // a live refresh must not jump back to the top
     fill('b0', d.rows, false);
     $('p0').scrollTop=sc;
-    setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+(d.cached?(' - snapshot from '+d.when+' (refreshing)'):' - live from the board'));
+    // quiet = the background tick: do not spam the message line every 21 s (and never while the
+    // Menu (LCD) tab is the one on screen, where "wrote X = Y" must stay readable)
+    if(!quiet) setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+(d.cached?(' - snapshot from '+d.when+' (refreshing)'):' - live from the board'));
     // the cPanel proxy answers from its last good copy while the tunnel is down for a moment;
     // say so (instead of letting an old table look live) and try a fresh read once, shortly
     if(d.stale){
@@ -5076,7 +6958,7 @@ async function loadVars(force, quiet){
     const sc=$('p1').scrollTop;
     fill('b1', d.rows, false);
     $('p1').scrollTop=sc;
-    setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+(d.cached?(' - CACHED snapshot from '+d.when+' (serial off)'):' - live from the board'));
+    if(!quiet) setMsg(d.rows.length+' fields'+(d.bad?(' - '+d.bad+' block(s) failed'):'')+(d.cached?(' - CACHED snapshot from '+d.when+' (serial off)'):' - live from the board'));
   }catch(e){ setMsg('read failed'); } finally { status(); }
 }
 async function loadLive(){
@@ -5151,24 +7033,37 @@ async function loadMonitor(){
   }catch(e){ $('monState').textContent='CAN not answering'; }
   finally{ MON.busy=false; }
 }
-let liveOn=false, liveTimers=[];
+let liveOn=false, autoN=0, autoTimer=null;
+// ONE 3 s tick for every "follow the board" refresh. It runs while Live is on, and ALWAYS while the
+// Menu (LCD) tab is the one on screen: that tab used to refresh only with Live pressed, so opening
+// it showed a snapshot from whenever it was last loaded and a written value never appeared
+// ("the menu does not refresh automatically"). The menu itself comes from the server's in-memory
+// snapshots (no bus traffic), so re-reading it every tick is free; the snapshots behind it are
+// refreshed at the same slow cadence Live uses - parameters 21 s, variables 60 s - because those
+// ARE bus reads (64 blocks ~ 5 s, 320 blocks ~ 25 s).
+// A parameter page is 64 blocks x 16 bytes over a 9600 baud half-duplex line: one read takes ~5 s,
+// so 20 s is the shortest step that still leaves the link usable for the other tabs. Variables are
+// 320 blocks (~25 s) -> background refresh only every 60 s.
+function autoTick(){
+  if(document.hidden) return;
+  // V4.7: the LCD tab polls /api/screen itself (300 ms) and needs no slow parameter/variable refresh
+  // behind it - a 5 s parameter read would stall the screen stream.
+  if(cur===5) return;
+  if(!liveOn) return;
+  autoN++;
+  if(cur===0 && (autoN % 7)===0) loadParams(true,true);
+  if(cur===1 && (autoN % 20)===0) loadVars(true,true);
+}
+if(!autoTimer) autoTimer=setInterval(autoTick, 3000);
 function toggleLive(){
   liveOn=!liveOn;
   try{ localStorage.icanLive=liveOn?'1':'0'; }catch(e){}
   const b=$('liveBtn');
   b.textContent='Live: '+(liveOn?'on':'off');
   b.style.background=liveOn?'#1f7a3d':'#2b333c';
-  for(const t of liveTimers) clearInterval(t);
-  liveTimers=[];
-  if(!liveOn){ setMsg('live updates off'); return; }
-  // A parameter page is 64 blocks x 16 bytes over a 9600 baud half-duplex line: one read takes
-  // ~5 s, so 20 s is the shortest step that still leaves the link usable for the other tabs.
-  // Variables are 320 blocks (~25 s) -> background refresh only every 60 s. The LCD menu costs
-  // nothing (structure and values are already in memory), so it follows every 3 s.
-  liveTimers.push(setInterval(function(){ if(cur===0) loadParams(true,true); }, 20000));
-  liveTimers.push(setInterval(function(){ if(cur===1) loadVars(true,true); }, 60000));
-  liveTimers.push(setInterval(function(){ if(cur===5) loadMenu(true); }, 3000));
+  if(!liveOn){ setMsg('live updates off on the other tabs - the LCD menu still follows every 3 s'); return; }
   setMsg('live: parameters 20 s - variables 60 s - LCD menu 3 s (the CAN display always follows)');
+  autoTick();
 }
 try{ if(localStorage.icanLive==='1') setTimeout(function(){ if(!liveOn) toggleLive(); }, 1500); }catch(e){}
 setInterval(loadMonitor, 900);
@@ -5190,7 +7085,82 @@ function filterRows(){
   if(!body) return;
   for(const tr of body.rows){ tr.style.display=(!q||tr.textContent.toLowerCase().includes(q))?'':'none'; }
 }
-function doFilter(){ if(cur===5) filterMenu(); else filterRows(); }
+function doFilter(){ if(cur===5) return; filterRows(); }
+// ---- V4.7: the live LCD --------------------------------------------------------------- 
+// The controller pushes its screen on the iCAN UART; /api/screen decodes it on the server's own board
+// link (USB dongle bridge or WiFi).  The keys are the platform's own: Windows keyboard here (the
+// buttons next to the screen do the same), an Android app will use its own way.  A key is sent to
+// the board as the vendor tool's own frame - 'B' + 3 hex digits (B001 up, B002 down, B004 enter,
+// B008 back, B010 menu) - see /api/key.
+function lcdEsc(s){ return String(s).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]; }); }
+// row7 (38 hex = 152 bits) is the attribute field: bit = row*21 + (col-1), 7 rows, cols 1..21
+// (col 0 is the row number).  The set bits are EXACTLY the highlighted text of the selected line.
+function lcdAttrRuns(row7){
+  const runs=[]; for(let r=0;r<7;r++) runs.push([]);
+  if(!row7 || row7.length<38) return runs;
+  const b=[]; for(let i=0;i<19;i++) b.push(parseInt(row7.substr(i*2,2),16)||0);
+  for(let r=0;r<7;r++){
+    let s=-1;
+    for(let c=1;c<=21;c++){
+      const bit=r*21+(c-1);
+      const on=(b[bit>>3]>>(bit&7))&1;
+      if(on && s<0) s=c;
+      if(!on && s>=0){ runs[r].push([s,c-1]); s=-1; }
+    }
+    if(s>=0) runs[r].push([s,21]);
+  }
+  return runs;
+}
+function lcdRowHtml(r,runs){
+  let h='<span class="rn">'+lcdEsc(r.slice(0,1))+'</span>';
+  let i=1;
+  while(i<r.length){
+    const hl=runs.some(a=>i>=a[0]&&i<=a[1]);
+    let j=i;
+    while(j<r.length && (runs.some(a=>j>=a[0]&&j<=a[1])===hl)) j++;
+    const seg=lcdEsc(r.slice(i,j));
+    h+= hl ? ('<span class="hl">'+seg+'</span>') : seg;
+    i=j;
+  }
+  return h;
+}
+let lcdBusy=false;
+async function lcdTick(){
+  if(lcdBusy) return;
+  lcdBusy=true;
+  try{
+    const r=await fetch('/api/screen',{cache:'no-store'});
+    const d=await r.json();
+    const runs=lcdAttrRuns(d.row7);
+    let h='';
+    for(let i=0;i<7;i++){
+      const row=(d.rows&&d.rows[i])||'';
+      if(!row){ h+='\n'; continue; }
+      h+=lcdRowHtml(row,runs[i])+'\n';
+    }
+    $('lcdscreen').innerHTML=h.replace(/\n$/,'');
+    $('lcdrow7').textContent=d.row7?('row7 '+d.row7):'';
+    const lk=$('lcdlink');
+    lk.className=d.ok?'':'bad';
+    lk.textContent=d.ok?((d.via==='wifi'?'Wi-Fi':'USB')+' \u00b7 '+(d.port||'')):('no board link'+(d.error?(' \u00b7 '+d.error):''));
+    $('lcdcnt').textContent='screen '+d.frames+' \u00b7 F1 '+d.f1+' \u00b7 other '+d.other+(d.tail?(' \u00b7 tail '+d.tail):'');
+    $('lcdage').textContent=(d.age>=0)?('last screen '+d.age+' ms ago'):'no screen frame yet';
+  }catch(e){ $('lcdlink').className='bad'; $('lcdlink').textContent='server unreachable'; }
+  finally{ lcdBusy=false; }
+}
+const LCDKEY={ArrowUp:'up',ArrowDown:'down',Enter:'ok',Escape:'back',Home:'menu',Tab:'menu'};
+function lcdSendKey(k,label){
+  $('lcdkey').textContent=label+' ...';
+  fetch('/api/key?k='+k,{cache:'no-store'}).then(r=>r.json()).then(d=>{
+    $('lcdkey').textContent=label+(d.ok?'  (sent '+d.sent+')':'  ('+(d.error||'not sent')+')');
+  }).catch(e=>{ $('lcdkey').textContent=label+'  (server unreachable)'; });
+}
+document.addEventListener('keydown', function(ev){
+  if(cur!==5) return;
+  const k=LCDKEY[ev.key]; if(!k) return;
+  ev.preventDefault();
+  lcdSendKey(k,ev.key);
+});
 // ---------------------------------------------------------------------------
 // Menu (LCD) -- structure rebuilt from the firmware image (tools\fw-menu.ps1)
 // ---------------------------------------------------------------------------
@@ -5201,7 +7171,7 @@ function setLang(n){
   // says which half is which, so nothing is silently mislabelled.
   setMsg('setting board language to '+(n===0?'FRANCAIS':'ANGLAIS')+' (0x0003D='+n+') ...');
   fetch('/api/write?name=LANGUE&value='+n).then(r=>r.json()).then(d=>{
-    if(d.ok){ setMsg('board language set to '+(n===0?'FRANCAIS':'ANGLAIS')+' - re-reading'); loadParams(true); loadMenu(); }
+    if(d.ok){ setMsg('board language set to '+(n===0?'FRANCAIS':'ANGLAIS')+' - re-reading'); loadParams(true); lcdTick(); }
     else { setMsg('language write refused: '+(d.error||'?')); }
   }).catch(e=>setMsg('language write failed: '+e));
 }
@@ -5213,13 +7183,13 @@ function setUiLang(l){
   try { localStorage.uiLang = l; } catch(e){}
   markUiLang(l);
   setMsg('fault wording in '+(l==='FR'?'French':(l==='EN'?'English':'Farsi')));
-  loadMenu();
+  lcdTick();
 }
 function markUiLang(l){
   for(const k of ['FR','EN','FA']){ const b=$('wf'+k); if(b) b.className=(k===l)?'':'ghost'; }
 }
 function renderFaultLog(d){
-  const box=$('mfaultlog'); box.innerHTML='';
+  const box=$('mfaultlog'); if(!box) return; box.innerHTML='';
   const list=(d.faultLog||[]);
   const h=document.createElement('div'); h.style.fontWeight='600';
   h.textContent=list.length? ('Fault log - the last '+list.length+' stored fault(s), D0..D9 at 0x00300 + 12*n:')
@@ -5247,7 +7217,7 @@ function renderFaultLog(d){
   tb.appendChild(body); box.appendChild(tb);
 }
 function renderFaults(d){
-  const box=$('mfaults'); box.innerHTML='';
+  const box=$('mfaults'); if(!box) return; box.innerHTML='';
   const langName=(d.lang && d.lang.name)?d.lang.name:'';
   if(d.lang && d.lang.code>=0){
     $('langtxt').textContent='board language: '+langName+' (0x0003D='+d.lang.code+')';
@@ -5304,10 +7274,16 @@ function detailOf(r){
   if(r.flags) return 'flags: '+r.flags;
   return '';
 }
+let menuBusy=false;
 async function loadMenu(quiet){
+  // V4.7: the offline-reconstructed menu table is gone - the Menu (LCD) tab is now the LIVE screen
+  // (/api/screen, lcdTick).  This function is kept only so old bookmarks/calls do not throw.
+  if(!$('b5')) return;
+  if(menuBusy) return;                     // the 3 s tick must not stack requests over a slow answer
   const note=$('mnote');
   if(note && !quiet) note.textContent='loading menu...';
   if(!quiet) setMsg('loading the reconstructed menu...');
+  menuBusy=true;
   try{
     const d=await j('/api/menu?lang='+uiLang());
     if(d.error){ setMsg(d.error); if(note) note.textContent=d.error; return; }
@@ -5359,7 +7335,9 @@ async function loadMenu(quiet){
         d.source.board+'.';
     }
     menuLoaded=true;
-    setMsg(d.counts.items+' menu items - values from the '+(d.when?'current snapshot':'board'));
+    // a quiet refresh (the 3 s tick, or the reload right after a write) must not keep overwriting
+    // the message line - it would wipe the "wrote X = Y" confirmation with "190 menu items ..."
+    if(!quiet) setMsg(d.counts.items+' menu items - values from the '+(d.when?'current snapshot':'board'));
     doFilter();
     $('p5').scrollTop=sc;
   }catch(e){
@@ -5367,7 +7345,7 @@ async function loadMenu(quiet){
     const m='menu render failed: '+e.message;
     setMsg(m);
     if(note) note.textContent=m+'  (press Ctrl+F5 to reload the page, then "Reload menu")';
-  }
+  }finally{ menuBusy=false; }
 }
 function filterMenu(){
   const q=$('filter').value.toLowerCase(), body=$('b5');
@@ -5524,6 +7502,9 @@ function writeGo(){
         document.getElementById('wpMsg').textContent = 'written: raw ' + d.raw + ' (' + d.bytes + ' byte(s))';
         setMsg('wrote ' + wsel.name + ' = ' + v);
         setTimeout(closeW, 900);
+        // the write is on the board: the server has already re-read that block into its snapshot
+        // (see /api/write), so the Menu (LCD) tab shows the new value at once - not 20-60 s later
+        lcdTick();
         loadParams(true);
       } else {
         document.getElementById('wpMsg').textContent = 'failed: ' + (d.error||'?');
@@ -5594,6 +7575,20 @@ else { Write-Output 'dongle wifi  : not found on this network (press "use wifi l
 if ($script:BoardPort -or $script:BoardVia -eq 'dongle' -or $script:BoardVia -eq 'net') {
     if (Get-BoardLink) { Write-Output ('board on ' + $script:BoardName + ' : ' + $script:Identity) }
     else { Write-Output ('board unavailable: ' + $script:BoardErr) }
+} elseif ($script:NetIp) {
+    # The dongle's WiFi bridge (8089) was found a few lines above, so use it instead of coming up
+    # in CAN-only mode. "Press use wifi link in the page" was the only way to get the parameter
+    # link, and every restart of the GUI (start-gui.ps1 passes no -BoardVia) left the parameter
+    # page refusing writes with "press Connect serial" while the CAN tabs worked - the CAN link
+    # re-opens by itself, the board link did not. -NoDongle (start-gui.ps1 -NoBoard) still forces
+    # CAN-only.
+    if (-not $NoDongle) {
+        $script:BoardVia = 'net'
+        if (Get-BoardLink) { Write-Output ('board on ' + $script:BoardName + ' : ' + $script:Identity) }
+        else { Write-Output ('board unavailable: ' + $script:BoardErr) }
+    } else {
+        Write-Output 'CAN-only mode (-NoDongle)'
+    }
 } else {
     Write-Output 'CAN-only mode (press "use wifi link" in the page, or start with -BoardVia net / -Port COM1)'
 }
@@ -5639,11 +7634,40 @@ if (-not $NoPanel -and $PanelPort -gt 0 -and $PanelPort -ne $HttpPort) {
     }
 }
 
+# V4.7: the server must not outlive the window that started it.  start-gui.ps1 passes -OwnerPid (its
+# own pid); when that process is gone - the window was closed with X, Ctrl+C, or the launcher was
+# killed - this loop closes the dongle the polite way and exits.  Before, a GUI server whose launcher
+# had died stayed on 8088 for ever, and the next start had to print "stopping previous server pid N".
+$script:OwnerCheckAt = Get-Date
 while ($true) {
+    if ($OwnerPid -gt 0 -and (Get-Date) -ge $script:OwnerCheckAt) {
+        $script:OwnerCheckAt = (Get-Date).AddSeconds(1)
+        if (-not (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue)) {
+            Write-Output ('owner pid ' + $OwnerPid + ' is gone (window closed) - closing the dongle and exiting')
+            try { Close-CanForHandover 0 } catch { }
+            try { $listener.Stop() } catch { }
+            if ($panelListener) { try { $panelListener.Stop() } catch { } }
+            exit 0
+        }
+    }
     $client = $null
     if ($listener.Pending()) { $client = $listener.AcceptTcpClient() }
     elseif ($panelListener -and $panelListener.Pending()) { $client = $panelListener.AcceptTcpClient() }
-    else { Start-Sleep -Milliseconds 25; continue }
+    else {
+        # IDLE PUMP (2026-12-26). The dongle's SLCAN server is ONE task: accept() runs only between
+        # clients, and the client loop blocks in send() when its peer stops reading (slcan.c
+        # slcan_net_client(), listen(srv, 1), lwIP TCP_SND_BUF 5760 B). This server reads the dongle
+        # socket ONLY inside Can-Pump, which routes call on an HTTP request - so with no page polling
+        # the buffer filled in ~20-30 s of bus traffic and the dongle stopped accepting TCP altogether
+        # (connect ETIMEDOUT, ICMP still fine, only a power cycle clears it):
+        # landing_node_LCD\work\v46\evidence-20261226-dongle-tcp-wedge.md
+        # Keep the socket drained while nothing else is happening. Only when a link is ALREADY open
+        # (never opens one here), and Can-Pump itself returns early while a maintenance hold or a
+        # /api/can/close?hold is in force, so a hand-over to an uploader still works unchanged.
+        if ($script:CanStream) { try { $null = Can-Pump 200 } catch { } }
+        Start-Sleep -Milliseconds 25
+        continue
+    }
     try {
         # Without these, a connector that opens a socket and stays silent blocks the whole
         # server (it accepts one connection at a time) and Cloudflare answers 502 after ~20 s.

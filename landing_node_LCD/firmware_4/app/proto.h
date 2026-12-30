@@ -29,6 +29,58 @@
 #define OP_UID_LO       0x0C        /* d1..d6 = uid[0..5],  d7 = session id                                */
 #define OP_UID_HI       0x0D        /* d1..d6 = uid[6..11], d7 = session id                                */
 
+/* ---- V4.4: the identified attempt (S-B1). Nothing above 0x0D was used before. --------------------
+   An "attempt" is one (node, object) transfer that carries a 16-bit attempt id. The id lives in the two
+   bytes BEGIN2 never used (d6..d7), is echoed in full by PROGRESS status 6, and is validated in full by
+   END2 before the store is touched. An attempt id of 0 means "no attempt id" and keeps the V2/V3/V4.3
+   behaviour of that frame byte for byte. Ids are CAN only.  See work\v36\V44_BATCH_UPLOAD_SB1_REPORT.md.
+
+     BEGIN2  0x08  d1 kind, d2..d5 length u32 LE, d6..d7 attempt id LE (0 = legacy)
+     END2    0x0E  d1..d4 CRC-32 LE (mandatory), d5..d6 attempt id LE, d7 session id
+     ABORT2  0x0F  d1..d2 attempt id LE, d3 session id, d4..d7 reserved 0
+     PROGRESS status 6: d1 id_lo, d2..d5 uploaded u32 LE, d6 open, d7 id_hi   (status 5 is unchanged
+                        and is sent only while no identified attempt is open)
+     END2 answer: status 7 (ok) / status 8 (fail): d1 id_lo, d2 id_hi, d3 code (0 on success), d4..d7 tag
+   ------------------------------------------------------------------------------------------------ */
+#define OP_END2         0x0E        /* V4.4: END with the full 16-bit attempt id                           */
+#define OP_ABORT2       0x0F        /* V4.4: ABORT with the full 16-bit attempt id                         */
+
+/* ---- V4.6: multi-node batch programming - temporary SID + slotted broadcast answers ---------------
+   Design: work\v46\V46_SHORT_ID_HANDSHAKE_MILESTONE.md.  One broadcast DATA stream is received by
+   every enrolled node; each node has its own session, its own store transfer and its own attempt
+   state (all per-node RAM), so the DATA wire format does not change at all.
+
+     SID assignment on 0x7E0, 'S' (0x53) - the FIELD rate only, and never during a live session:
+       SID_LO    ['S', 0x01, uid[0..5]]                 the node's complete 96-bit UID, in two frames
+       SID_HI    ['S', 0x02, uid[6..11]]
+       SID_SET   ['S', 0x03, sid lo, sid hi, 0, 0, 0, 0]    sid 0 = clear the SID (no answer)
+       SID_ACK   ['S', 0x83, sid lo, sid hi, uid[0..3]]     sent once, only after the full-UID match
+     OP_TARGET_SID 0x10  (500 kbit/s only)
+       request: [0x10, SID lo, SID hi, session id | op<<7, gen lo, gen hi, 0]
+       answer : status 0x8B, detail SES_*  (ACCEPT after the generation is persisted, as TARGET)
+     OP_BATCH      0x11  (500 kbit/s only, broadcast; one request, one answer per node in its slot)
+       request: [0x11, op, round, token lo, token hi, 0, 0, 0]
+       answer : STS_BATCH (9): [9, op, round, SID lo, SID hi, token lo, token hi, st]
+
+   SLOTTED ANSWERS.  A node with a valid SID answers the broadcast-triggered events - the periodic
+   DATA ACK (every DATA_ACK_EVERY accepted frames), a DATA NAK, the END2 result and OP_BATCH - after
+   (SID - 1) x RESP_SLOT_MS.  All nodes see the same frame at the same bit time, so their slots are
+   disjoint in time: two nodes never put ID_DOWN (0x2A1) on the wire at once with different data.
+   A node without a SID (V4.4/V4.5 host) answers at once, byte for byte as before. */
+#define SID_CHAR          0x53      /* 'S'                                                                 */
+#define SID_REQ_LO        0x01      /* d1: uid[0..5]                                                       */
+#define SID_REQ_HI        0x02      /* d1: uid[6..11]                                                      */
+#define SID_REQ_SET       0x03      /* d1: SID lo, SID hi                                                  */
+#define SID_ANS           0x83      /* d1 of the answer: SID lo, SID hi, uid[0..3]                         */
+#define OP_TARGET_SID     0x10      /* V4.6: one-frame session open by SID                                */
+#define OP_BATCH          0x11      /* V4.6: broadcast batch request (op, round, token)                   */
+#define STS_BATCH         9         /* V4.6 answer to OP_BATCH                                             */
+#define BATCH_OP_PING     1         /* st = 0                                                              */
+#define BATCH_OP_PROGRESS 2         /* st = percent 0..100, 0xFF = no upload open                          */
+#define BATCH_OP_STATUS   3         /* st = 0 idle, 1 session open, 2 uploading, 3 committed, 4 error      */
+#define BATCH_MAX_NODES   64        /* SID range 1..64 (SID 0 = unassigned)                                */
+#define RESP_SLOT_MS      3         /* ms per SID slot: (SID-1) x this is the node's answer delay          */
+
 /* session answer (status 0x8B), detail = one of the SES_* codes below */
 #define STS_SESSION     0x8B
 #define SES_ACCEPT      0           /* uid confirmed, the session is open                                 */
@@ -44,6 +96,21 @@
 #define NAK_BAD_SESSION 11          /* session id does not match the open one                             */
 #define NAK_STALE_GEN   12          /* generation not newer: a stale frame from an earlier transfer       */
 #define NAK_UID_MISMATCH 13         /* the supplied 96-bit UID is not this node's                         */
+/* V4.4: the frame does not name the attempt that is open (or names none at all while an identified
+   attempt is open).  Emitted for BEGIN, BEGIN2, END, ABORT, APPLY while an identified attempt is
+   locked, for a BEGIN2 whose id is stale (<= the high-water) or conflicts, and as the code of a
+   status-8 END2 failure.  A legacy host that never sends an attempt id can only see it while a V4.4
+   identified attempt is open on that node. */
+#define NAK_ATTEMPT     14
+
+/* V4.4 answer statuses.  Statuses 0 (ACK), 1 (NAK), 2 (IDENT), 3 (READ data) and 5 (PROGRESS) keep
+   their V4.3 meaning; 4 was never used.  Status 6 is the identified PROGRESS; statuses 7 and 8 are the
+   END2 result and are the ONLY answer to OP_END2 (they carry the attempt id themselves, which the
+   ACK/NAK identity block cannot). */
+#define STS_PROGRESS      5         /* legacy PROGRESS, s_attId == 0 only                                 */
+#define STS_PROGRESS_ID   6         /* V4.4 identified PROGRESS: d1 id_lo, d2..d5 uploaded, d6 open, d7 id_hi */
+#define STS_END2_OK       7         /* V4.4 END2 committed: d1 id_lo, d2 id_hi, d3 0, d4..d7 tag          */
+#define STS_END2_FAIL     8         /* V4.4 END2 refused/failed: d1 id_lo, d2 id_hi, d3 code, d4..d7 tag  */
 
 /* ---- V3.1: host-seeded discovery rounds ---------------------------------------------------------
    A 40 ms slot is kept (the commissioning decision), but the slot is now derived from the UID *and*
@@ -63,12 +130,21 @@
 #define DISC_REQ        0x00        /* d1 of a request                                                    */
 #define DISC_ANS0       0x81        /* d1 of answer part 0 (uid[0..5])                                    */
 #define DISC_ANS1       0x82        /* d1 of answer part 1 (uid[6..9], floor, flags)                      */
+#define DISC_ANS2       0x83        /* V4.5: d1 of answer part 2 (uid[6..11]) - the real second half     */
 #define DISC_SLOTS      16          /* slots per round, 40 ms each = 640 ms                               */
 #define DISC_SLOT_MS    40
 #define DISC_MASK_ALL   0xFFFFU
 /* A mask of 0 is read as DISC_MASK_ALL: literally it would mean "no slot takes part", which is both useless
    and exactly what the legacy V3.0 request (d2..d7 all zero) sends. See proto.c. */
 #define DISC_FRESH      0x01        /* d6 bit0: forget the last (seed,round) - a new sweep may reuse it   */
+
+/* V4.5: PROGRAMMING-MODE REQUEST on 0x7E0 (see proto.c).  The node boots and runs on the 100 kbit/s
+   iCan field bus; a session is only allowed at 500 kbit/s (session_net_ok), so the tool wakes the node
+   from the field rate:
+      request: 0x7E0  d0 'P'  d1..d4 = node tag (uid[0..3], LE; 0 = no node answers)  d5..d7 = 0
+      answer : 0x7E0  d0 'P'  d1 = 0  d2..d3 = rate the node is switching to (LE)
+   It returns to 100 by itself: after APPLY, or 30 s after the last valid frame. */
+#define PROG_CHAR       0x50        /* 'P'                                                                 */
 /* BEGIN for objects larger than 65 535 B. The frame is 8 bytes, and BEGIN already spends kind + a u16
    length + a CRC-32 = exactly 7 payload bytes, so a u32 length cannot be added there. BEGIN2 therefore
    sends kind + a 32-bit length and leaves the CRC-32 to OP_END (f[1..4], f[5] = 1 marks it present). */
@@ -81,6 +157,16 @@
 #define APPLY_WIPE      6           /* V2.54: drop every stored object (recovery)   */
 #define APPLY_VENDOR    4           /* vendor picture mode (nothing stored)        */
 #define APPLY_FLOOR     5           /* set the node address in D2                  */
+
+/* ---- V4.3: response identity block in status 0 (ACK), status 1 (NAK) and status 0x8B -------------
+   d2 = the opcode this frame answers (0 = not applicable), d3 = floor_base, d4..d7 = UID_Tag() LE.
+   STATUS 2 (IDENT), 3 (READ data) AND 5 (PROGRESS) DO NOT CARRY IT: they have no free byte (status 5
+   keeps d7 = 0).  PING and PROGRESS take an optional TARGET TAG in d1..d4, little-endian; all-zero
+   keeps the legacy broadcast meaning.  See work\v36\V43_BATCH_UPLOAD_NODE_IDENTITY_DESIGN.md §4.1. */
+#define ACK_ID_OP       2           /* d2: answered opcode (0 = not applicable)                    */
+#define ACK_ID_FLOOR    3           /* d3: floor_base (0..63)                                       */
+#define ACK_ID_TAG      4           /* d4..d7: UID tag, little-endian                               */
+#define OP_TAG_LEN      4           /* d1..d4 of PING / PROGRESS: target tag (0 = broadcast)        */
 
 void        PROTO_Init(void);
 void        PROTO_Poll(void);                     /* drain the UART, run the machine */

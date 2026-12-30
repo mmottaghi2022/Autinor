@@ -1,0 +1,6 @@
+# dongle sniff (read-only bridge) 2026-12-28 16:06:18  240 s on COM4
+# banner/port: 636 B |.F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1.|
+# bridge: # bridge open 9600 8N1 on GPIO13/14 - ESC b to leave...F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1..F1.
+# sniffing (nothing is written to the iCAN from here on)
+# end 16:10:22 - 0 non-screen frames
+# closed

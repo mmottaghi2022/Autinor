@@ -1,0 +1,4 @@
+proto_v44_test -- V4.4 identified attempts, real proto.c + ican_ring.c
+  version under test: V4.6
+  147 checks, 0 failure(s)
+RESULT: all pass

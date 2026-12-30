@@ -32,8 +32,8 @@ const SES_NAME = {
   4: 'SES_NET',    5: 'SES_BAD_ID', 6: 'SES_GEN_FAIL',
 };
 
-/* NAK codes that matter here (firmware proto.h:43-46). */
-const NAK = { NO_SESSION: 10, BAD_SESSION: 11, STALE_GEN: 12, UID_MISMATCH: 13 };
+/* NAK codes that matter here (firmware proto.h:43-46, V4.4 adds 14). */
+const NAK = { NO_SESSION: 10, BAD_SESSION: 11, STALE_GEN: 12, UID_MISMATCH: 13, ATTEMPT: 14 };
 
 const OP_TARGET = 0x0B, OP_UID_LO = 0x0C, OP_UID_HI = 0x0D;
 const ID_UP = 0x2A0, ID_DOWN = 0x2A1;
@@ -128,12 +128,28 @@ function classifyAnswer(b) {
               : detail === NAK.BAD_SESSION  ? 'NAK_BAD_SESSION (session id does not match)'
               : detail === NAK.STALE_GEN    ? 'NAK_STALE_GEN'
               : detail === NAK.UID_MISMATCH ? 'NAK_UID_MISMATCH'
+              : detail === NAK.ATTEMPT      ? 'NAK_ATTEMPT (does not name the open identified attempt)'
               : 'NAK ' + detail;
     return { kind: 'nak', detail, text: why };
   }
   if (status === 2) return { kind: 'ident', detail, model: b[2], minor: b[3],
                              text: 'IDENT model ' + b[2] + ', v' + b[3] };
   if (status === 5) return { kind: 'progress', detail, text: 'PROGRESS' };
+  /* V4.4: status 6 = PROGRESS of an identified attempt: d1 id_lo, d2..d5 uploaded LE, d6 open, d7 id_hi.
+     Status 5 stays exactly what it was (and is sent only while no identified attempt is open). */
+  if (status === 6) {
+    const id = (b[1] | (b[7] << 8)) & 0xFFFF;
+    const uploaded = ((b[2] | (b[3] << 8) | (b[4] << 16) | (b[5] << 24)) >>> 0);
+    return { kind: 'progress-id', id, uploaded, open: b[6],
+             text: 'PROGRESS attempt ' + id + ' uploaded ' + uploaded + ' open ' + b[6] };
+  }
+  /* V4.4: statuses 7 / 8 are the END2 result: d1/d2 attempt id LE, d3 code, d4..d7 tag LE. */
+  if (status === 7 || status === 8) {
+    const id = (b[1] | (b[2] << 8)) & 0xFFFF;
+    const tag = ((b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0);
+    return { kind: 'end2', ok: status === 7, id, code: b[3], tag,
+             text: (status === 7 ? 'END2 OK' : 'END2 FAIL code ' + b[3]) + ' attempt ' + id };
+  }
   if (status === 3) return { kind: 'read', detail, text: 'READ data' };
   return { kind: 'other', detail, text: 'status 0x' + status.toString(16).toUpperCase() + ' detail ' + detail };
 }

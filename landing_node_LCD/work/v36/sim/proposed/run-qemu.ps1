@@ -157,7 +157,7 @@ set height 0
 set breakpoint pending off
 file __ELF__
 target remote localhost:__PORT__
-break harness.c:99
+break harness.c:112
 printf "RUNNER-CONNECTED port=__PORT__\n"
 continue
 printf "RUNNER-STOP pc=0x%x\n", $pc
@@ -243,8 +243,8 @@ if ($finished) { Save-Captured $script:GdbCap }
 if (-not $finished) {
     try { $gdbProc.Kill() } catch { }
     Save-Captured $script:GdbCap
-    Finish 3 'FAIL - TIMEOUT: gdb never returned (harness did not reach harness.c:99)' @(
-        'The breakpoint at harness.c:99 (0xfd0) was never hit: the harness either faulted or hung.',
+    Finish 3 'FAIL - TIMEOUT: gdb never returned (harness did not reach harness.c:112)' @(
+        'The breakpoint at harness.c:112 (the loop after sim_done = 1) was never hit: the harness either faulted or hung.',
         'A timeout is a failure, never a pass. See gdb.log / qemu.log.')
 }
 $gdbRc = $gdbProc.ExitCode

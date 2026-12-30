@@ -11,11 +11,12 @@
  select,input{background:#11151a;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:4px 6px;font-size:12px}
  #msg{color:#8fb8ff;font-size:12px;margin-left:auto}
  #wrap{display:flex;gap:12px;padding:12px;align-items:flex-start;flex-wrap:wrap}
- #stage{background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;line-height:0}
- /* The canvas MUST keep 854x480 proportions. `max-width` alone squashed it horizontally whenever the window was
-    narrower than the sidebar (height stayed 480), so a background picture looked stretched and every element
-    looked misplaced - on a black canvas nobody noticed. aspect-ratio + height:auto scales uniformly. */
- #cv{display:block;width:min(854px,calc(100vw - 380px));aspect-ratio:854/480;height:auto;cursor:crosshair}
+ /* V4.7 GUI: the LCD box has a FIXED pixel size (854x480). It used to follow the window (`calc(100vw - 380px)`)
+    and the design orientation, so the box changed size whenever the design/background changed. Now the box is
+    always 854x480 and the canvas keeps its own pixel size inside it: an H design (854x480) fills it 1:1, a V
+    design (480x854) is scaled down to fit (270x480), never stretched. */
+ #stage{width:854px;height:480px;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;line-height:0;display:flex;align-items:center;justify-content:center}
+ #cv{display:block;max-width:854px;width:auto;height:480px;cursor:crosshair}
  aside{width:330px;flex:0 0 330px}
  .card{background:var(--pnl);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
  .card h3{margin:0 0 8px;font-size:12px;color:#9fc7ff;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -49,9 +50,17 @@
   <button onclick="addEl('oos')">+ out of service</button>
   <button onclick="addEl('oosf')">+ oos - F</button>
   <span class="dim">preview CREP</span>
-  <select id="pcrep" onchange="draw()"></select>
+  <select id="pcrep" onchange="testFloorOff(); draw()"></select>
   <select id="pa" onchange="draw()"><option value="0">stop</option><option value="1">up</option><option value="2">down</option></select>
   <label class="dim"><input type="checkbox" id="pc" onchange="draw()"> call</label>
+  <span class="dim" title="V5.0 TEST FLOOR: type any text and the floor box shows it in the preview - the CREP map, the pack and the node are NOT touched. Empty = the label of the CREP row above. Picking another CREP clears this box.">test floor</span>
+  <input id="ptest" type="text" size="7" placeholder="10 / GF" oninput="draw()">
+  <span class="dim" id="ptestinfo"></span>
+  <span class="dim" title="V5.0: the canvas simulates the node's glyph render. The proposal = per-glyph advance (FNT3), arrow mask trimmed to its ink. V4.6 = one cell per glyph (what the firmware on the bench does right now). NOTE: the floor element is no longer centre-anchored in EITHER view - x is the LEFT edge of the run (pack align = 0) - so a project opened now draws its number half a run further right until it is dragged back. Nothing in the firmware has changed yet.">render</span>
+  <select id="pmode" onchange="setRenderMode()">
+    <option value="v5">V5 proposal - per-glyph advance (NOT in the firmware yet)</option>
+    <option value="v46">V4.6 today - one cell per glyph</option>
+  </select>
   <span id="msg"></span>
 </header>
 
@@ -64,7 +73,7 @@
     </div>
     <div class="card">
       <h3>Background</h3>
-      <div class="row"><label>colour</label><select id="bgc" onchange="setBgColor(this.value)"></select></div>
+      <div class="row"><label>colour</label><select id="bgc" onchange="setBgColor(this.value)"></select><input id="bgcc" type="color" title="Windows colour dialog - snapped to the nearest colour the node can draw" value="#000000" oninput="pickBgColor(this.value)"></div>
       <div class="row">
         <button onclick="document.getElementById('bgf').click()">picture ...</button>
         <button onclick="clearBgImage()">clear picture</button>
@@ -88,107 +97,28 @@
         <button onclick="addMap()">+ row</button>
         <button onclick="fillMap()">fill 0..N</button>
       </div>
-      <div class="dim">label = the text drawn in the <b>floor</b> box for that code; design = which layout
-        (0/1/2/3) that code paints. Any text is allowed - the node draws it with the uploaded font.<br>
+      <div class="row">
+        <button class="ok" id="mapup" onclick="uploadMapOnly()" title="send ONLY the CREP map (MAP1 object) to the ticked nodes - the V4.6 batch method, no designs/fonts/backgrounds">upload CREP map to nodes</button>
+      </div>
+      <div class="dim" id="mapupinfo">the map applies to all four designs (Cabin H/V, Landing H/V); the design the
+        node paints is its own DESIGN setting. "upload CREP map" sends only this table - the rest of the
+        design stays on the node.</div>
+      <!-- V4.7: the map upload is followed HERE as well - the V4.6 log box is 3000 lines further down the
+           page, so pressing "upload CREP map to nodes" looked like nothing happened. -->
+      <div id="mapstat" style="margin-top:6px;font-weight:600"></div>
+      <div class="dim" style="margin-top:4px">label = the text drawn in the <b>floor</b> box for that code.
+        Any text is allowed - the node draws it with the uploaded font.<br>
         <b>CREP 50 and 52 need no row:</b> they are fixed in the firmware - 50 shows every
         <b>out of service</b> box, 52 every <b>out of service - F</b> box, each with the text you typed in
         that element, and the floor box is left empty. They are in the preview list already.</div>
     </div>
-    <div class="card">
-      <h3>Fonts</h3>
-      <div id="fonts"></div>
-      <div class="dim">One family for the whole panel. Each item's <b>size</b> decides which raster the
-        node receives (8x16 for small text, 24x32, 48x64 for the floor label) and the node scales that
-        raster to the size you typed, so there is no per-slot font to choose.</div>
-    </div>
-    <div class="card">
-      <h3>Project</h3>
-      <div class="row">
-        <button onclick="exportJson()" title="opens a Save As dialog - pick any folder">save .json&hellip;</button>
-        <button onclick="importJson()">load .json</button>
-      </div>
-      <div class="dim" style="margin-top:2px">save uses a real Save-As dialog, so the project goes
-        wherever you point it (it reopens in the same folder next time).</div>
-      <div class="row">
-        <span class="dim">panel</span>
-        <select id="orient" title="V2.19: what the node draws in is decided by the DESIGN (H designs 854x480, V designs 480x854) plus the panel menu's 180-degree ROTATE. This value only travels in SET1 as metadata, for older tools"
-                style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
-          <option value="1" selected>landscape 854x480</option>
-          <option value="0">portrait 480x854</option>
-        </select>
-      </div>
-      <div class="row">
-        <button class="pri" onclick="buildPack()">build node pack</button>
-      </div>
-      <div class="row">
-        <span class="dim">transport</span>
-        <select id="via" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
-          <option value="uart" selected>PROGRAM header (serial)</option>
-          <option value="can">VCAN (CAN-V via the WiFi dongle)</option>
-          <option value="usb" disabled>USB / Mini-USB (not in this firmware)</option>
-        </select>
-        <span class="dim">&nbsp;CAN speed</span>
-        <select id="viaKbps" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
-          <option value="500" selected>500 kbit/s (dedicated dongle+node pair)</option>
-          <option value="250">250 kbit/s</option>
-          <option value="100">100 kbit/s (iCan bus - a 500-only node is deaf here)</option>
-        </select>
-      </div>
-      <div class="dim" style="margin:-2px 0 4px 0">
-        The CAN speed must match the node's build: the plain image is fixed at 100 kbit/s, the dedicated
-        build (build.ps1 -Define CAN_RATE_KBPS=500) prints <code>can: pinned to 500 kbit/s</code> at boot.
-        Uploading at the wrong rate answers <code>BEGIN not acked</code> for every object and nothing moves.
-      </div>
-      <div class="row">
-        <span class="dim">design on the node</span>
-        <button id="dsel0" onclick="setDesign(0)" title="paint design 0 (CABIN H) on the node now">Cabin H</button>
-        <button id="dsel1" onclick="setDesign(1)" title="paint design 1 (CABIN V) on the node now">Cabin V</button>
-        <button id="dsel2" onclick="setDesign(2)" title="paint design 2 (LANDING H) on the node now">Landing H</button>
-        <button id="dsel3" onclick="setDesign(3)" title="paint design 3 (LANDING V) on the node now">Landing V</button>
-      </div>
-      <div class="dim" id="designnow" style="margin:-2px 0 4px 0">node design: not asked yet</div>
-      <div class="row">
-        <span class="dim">CAN doctor</span>
-        <label class="dim" style="width:auto">floors <input id="docFloors" type="number" value="16" min="1" max="64"
-               style="width:52px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
-        <label class="dim" style="width:auto">from <input id="docFrom" type="number" value="1" min="0" max="63"
-               style="width:46px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
-        <label class="dim" style="width:auto">repeat <input id="docRepeat" type="number" value="1" min="1" max="9"
-               style="width:46px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px"></label>
-        <label class="dim" style="width:auto">bus <select id="docKbps" style="background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 4px">
-          <option value="100" selected>100 kbit/s</option>
-          <option value="250">250 kbit/s</option>
-          <option value="500">500 kbit/s (dedicated)</option>
-        </select></label>
-        <button class="ok" onclick="scanShutter()">scan the shaft</button>
-        <button onclick="scanShutter(true)" title="one broadcast, list whoever answers">who is on the bus</button>
-        <a href="/candoctor" target="_blank" title="nodes alive, the call button each one presses, and the lamp echo"
-           style="color:#7fd1ff">doctor page &rarr;</a>
-      </div>
-      <div class="dim" id="docNow" style="margin:-2px 0 4px 0">not scanned yet</div>
-      <div id="docTable" class="dim" style="max-height:180px;overflow:auto;font-size:11px;line-height:1.4"></div>
-      <div class="row">
-        <span class="dim">node port</span>
-        <input id="nodePort" value="COM5" title="the node's PROGRAM header, e.g. COM5 - 2 Mbaud 8N1"
-               style="width:66px;background:#20242c;color:#dfe3ea;border:1px solid #3a4150;border-radius:4px;padding:3px 5px">
-        <button class="ok" onclick="sendVia()">send to node</button>
-        <button onclick="verifyNode()">verify node (resets it)</button>
-        <button onclick="downloadPack()" title="save the PK02 pack so it can be sent from a shell">download pack</button>
-      </div>
-      <div class="dim" id="packinfo">no pack built yet</div>
-      <div class="dim" id="nodeverdict" style="margin-top:4px">node not asked yet</div>
-      <pre id="plog" style="margin-top:6px;max-height:160px;overflow:auto;background:#12161c;border:1px solid #2a3038;border-radius:4px;padding:6px;font-size:11px;line-height:1.35;white-space:pre-wrap">send log: nothing yet</pre>
-      <div class="dim" style="margin-top:6px">
-        Mini-USB is a USB Mass Storage port in the vendor firmware (a removable disk over the NAND);
-        this firmware has no USB stack, so packs travel on the PROGRAM lead or on CAN-V.
-        On the PROGRAM lead <b>RTS is BOOT0</b> - a tool that holds it high parks the MCU in the ROM
-        loader and the node looks deaf.
-      </div>
-      <div class="dim" style="margin-top:6px">
-        <a href="/flash" target="_blank" style="color:#7fd1ff">flash the firmware &rarr;</a>
-        (upload a .hex/.bin; the FTDI arms BOOT0/RESET itself, no jumper and no RESET press)
-      </div>
-    </div>
+    <!-- V5.0: the "Fonts" card was removed. It described the old three-raster model (one family for the
+         whole panel) and listed the element fonts a second time - the Element card already names the slot,
+         the raster and the height of the selected element, and the font list itself is the WINDOWS font
+         list now (askSystemFonts() below), so there is nothing left for this card to say. -->
+
+    <!-- V4.7 GUI: the old "Project" card was removed; load/save design .json now lives in the V4.6 section below. -->
+
   </aside>
 </div>
 <input type="file" id="file" accept=".json" style="display:none" onchange="readJson(this)">
@@ -206,12 +136,55 @@
 // using the same names it always did.
 let W = 854, H = 480;
 const PAL = ['#000000', '#ffffff', '#ffb000', '#37c265', '#e04b4b', '#2a6df4'];
+// V5.0: the element record carries a PALETTE INDEX (fg / bg, one byte each; 255 = PAL_NONE = no fill) and
+// the node maps it with app.c PAL_Color(t):
+//     case PAL_WHITE ... PAL_BLACK: six colours, anything else -> black   (firmware_4/app/app.c:11-23)
+// So an RGB value cannot reach the glass: the Windows colour dialog (<input type="color">) is offered to
+// PICK with, and what it returns is snapped to the nearest colour the node really draws; the row then
+// names that colour. More colours = a bigger PAL_Color() table in the firmware (the wire byte is already
+// a full u8, so 0..5 can grow to e.g. 216 web-safe + greys with no format change at all).
+function hexToRgb(h) {
+  const s = String(h || '').replace('#', '');
+  return { r: parseInt(s.slice(0, 2), 16) || 0, g: parseInt(s.slice(2, 4), 16) || 0, b: parseInt(s.slice(4, 6), 16) || 0 };
+}
+/* Nearest palette entry, redmean-weighted (the cheap perceptual distance - a plain RGB distance snaps a
+   dark orange to red where the eye sees brown). Returns the palette INDEX that goes into the pack. */
+function nearestPal(hex) {
+  const c = hexToRgb(hex);
+  let best = 0, bestD = Infinity;
+  PAL.forEach(function (p, i) {
+    const q = hexToRgb(p);
+    const rmean = (c.r + q.r) / 2;
+    const dr = c.r - q.r, dg = c.g - q.g, db = c.b - q.b;
+    const d = (((512 + rmean) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rmean) * db * db) >> 8);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+// ---- V5.0: element colours are FULL COLOUR ------------------------------------------------------------
+// The panel is written three bytes a pixel (lcd.h LCD_PIXEL_INLINE), so the hardware was always 24-bit;
+// only the ELEMENT RECORD could not say so - fg / bg were one byte each and the node mapped them through
+// app.c PAL_Color() (six entries). The pack now has LYT3: the same 18-byte record + six more bytes per
+// element carrying R,G,B for fg and bg (layoutObject). e.fg / e.bg stay the palette INDEX - it is what a
+// V4.6 node reads and what the LYT1/LYT2 records still carry - while e.fgHex / e.bgHex hold the exact
+// colour. No Hex = the colour IS the palette entry, and the pack stays LYT2 for the V4.6 nodes.
+function elColHex(e, which) {
+  const h = (which === 'bg') ? e.bgHex : e.fgHex;
+  if (h) return h;
+  const i = (which === 'bg') ? e.bg : e.fg;
+  return (i === undefined || i === null || i === 255) ? null : (PAL[i] || null);
+}
+function isPalColour(hex) {
+  if (!hex) return true;
+  return PAL.indexOf(String(hex).toLowerCase()) >= 0;
+}
 // ---- fonts -----------------------------------------------------------------
 // A font on the node is one glyph raster: one family, one weight, one cell height. Every text element
 // names its OWN font (family + weight + height), and the pack builder derives the node's font slots from
-// what the elements actually ask for. Until now the page kept three rasters and ONE family dropdown:
-// choosing a family rewrote all three, so every text on the panel changed with it - "when I change the
-// font the font of all elements change" was literally what buildFonts() did.
+// what the elements actually ask for. Until now the page kept three rasters and ONE family dropdown in a
+// Fonts card (V5.0 removed that card): choosing a family rewrote all three, so every text on the panel
+// changed with it - "when I change the font the font of all elements change" was literally what it did.
 //
 // Slot 0 belongs to the node itself: menu.c draws the whole menu with FONT_DrawChar(0, ...), so slot 0
 // must carry the full printable ASCII at 8x16. Element fonts use slots 1..FONT_SLOTS-1, and FONT_SLOTS-1
@@ -353,6 +326,12 @@ function state() {
   const arrow = parseInt(document.getElementById('pa').value || '0', 10);
   const call = document.getElementById('pc').checked;
 
+  // V5.0: the TEST FLOOR box wins over the CREP row - any string can be judged in the preview without
+  // touching the map, the pack or the node. crep -1 switches the out-of-service boxes OFF (they only answer
+  // 50 / 52) and fmt stays on the design the canvas is showing.
+  const test = testFloor();
+  if (test !== '') return { crep: -1, label: test, fmt: cur, oos: 0, arrow: arrow, call: call };
+
   // CREP 50 / 52 are hardcoded in the firmware (app.h ET_OOS / ET_OOSF): no map row, no floor label - the
   // node paints the design that carries the matching oos/oosf box, with the text typed in that element.
   // The preview has to behave the same, or "I typed the text and nothing showed" is the only outcome.
@@ -440,11 +419,23 @@ function charsFor(e) {
 // bottom of the panel, and a floor change restored a band that reached into the text below it. The raster is
 // now exactly the glyphs: cellH = ascent + descent at the requested height, and the node draws it 1:1.
 function elRaster(e) {
-  const sp = fontSpec(e), chars = charsFor(e);
-  const m = cellMetrics(chars || '0123456789', sp.family, sp.bold, sp.px);   // asc/desc at 0.92 x height
+  const sp = fontSpec(e), chars = charsFor(e) || '0123456789';
+  const m = cellMetrics(chars, sp.family, sp.bold, sp.px);   // asc/desc at 0.92 x height
   let cellH = Math.max(8, Math.min(FONT_CELL_H_MAX, Math.round(m.asc + m.desc)));
   let cellW = Math.max(4, Math.min(FONT_CELL_W_MAX, Math.ceil(m.w) + 2));
-  return { scale: 1, cellW: cellW, cellH: cellH, em: sp.px, asc: Math.round(m.asc) };
+  // V5.0 FNT3: the slot's cell must hold the widest ADVANCE (the glyph is rasterised at its own origin, not
+  // centred), so the cell is max(ink cell, widest advance + 2). The advance table is one byte per glyph, so
+  // an FNT3 can only describe a cell up to 255 px: a wider slot stays FNT2 (advance = cw, ink centred) and
+  // the node draws it the old way.
+  let maxAdv = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const a = glyphAdvance(chars[i], sp.family, sp.bold, sp.px);
+    if (a > maxAdv) maxAdv = a;
+  }
+  const wAdv = Math.max(cellW, maxAdv + 2);
+  const fnt3 = (wAdv <= 255) && (maxAdv <= 255) && (cellW <= FONT_CELL_W_MAX);
+  if (fnt3) cellW = wAdv;
+  return { scale: 1, cellW: cellW, cellH: cellH, em: sp.px, asc: Math.round(m.asc), fnt3: fnt3 };
 }
 
 // The cell is the height the element asks for. No division, no upscale: a 400 px number is stored as 400 rows
@@ -508,6 +499,145 @@ function inkOffset(ch, family, bold, cellH, cellW) {
   return off;
 }
 
+// ---- V5.0 PROPOSAL: the render the next firmware is meant to do (PREVIEW ONLY) ---------------------
+//
+// WHAT THE NODE DOES TODAY (V4.6, font.c/layout.c). A font slot has ONE cell width `cw` = the widest ink of
+// the whole slot + 2 px; every glyph is rasterised CENTRED in that cell and draw_text() advances the pen by
+// `cw + spacing`. A narrow '1' therefore carries the slack of the widest glyph of the slot (in a floor slot
+// that is the 'G' of a MAP label like "GF") on BOTH sides, and "10" reads as "1 0"; a run is centred by a
+// number of CELLS, not by what it really covers.
+//
+// THE PROPOSAL (FNT3 - work\v48\V50_FIRMWARE_MILESTONE.md §1.3/§1.4):
+//   * the glyph is rasterised at its OWN ORIGIN (no centring) in a cell as wide as the widest ADVANCE;
+//   * the font carries one advance per glyph (count x u8) - the width the typeface itself advances by,
+//     rounded, so every glyph keeps the spacing the designer of the face gave it;
+//   * draw_text() advances by `advance + spacing`, text_w() sums the advances: the run is measured and
+//     centred by what it really is;
+//   * `spacing` (LYT2 p[16]) keeps its meaning - extra px added to every gap;
+//   * an arrow PNG is thresholded, a light/opaque background is not ink (the polarity flips when almost
+//     everything is lit) and the mask is TRIMMED to its ink: the node stretches it into the element box,
+//     so the arrow fills the box and NO frame is left (layout.c draw_arrow, :531-553);
+//   * a text element is ink only - the designer already writes bg = 255 (index.html layoutObject) and the
+//     node takes the transparent path (font.c:223-260).
+//
+// NOTHING IN THE PACK OR THE FIRMWARE HAS CHANGED YET: fontObject() still writes FNT1/FNT2, arrowObject()
+// the untrimmed mask, and the nodes on the bench still draw V4.6. This block is what the canvas shows in
+// "V5 proposal" mode; flip the selector to "V4.6 today" to see exactly what the glass shows now.
+const V5_VIEW = 'v5';
+function previewMode() {
+  const m = document.getElementById('pmode');
+  return (m && m.value === 'v46') ? 'v46' : V5_VIEW;          /* the proposal is the default view */
+}
+function setRenderMode() {
+  draw(); drawProps();
+  msg(previewMode() === V5_VIEW
+    ? 'preview = V5 PROPOSAL (per-glyph advance): the node still draws V4.6 until the firmware is updated'
+    : 'preview = V4.6: one cell per glyph - exactly what the node on the bench draws today');
+}
+// The advance the typeface itself gives a glyph at this raster size: the pen distance to the next glyph,
+// measured with the very font string glyphBits()/drawEl() draw with (0.92 x the height the element asks
+// for). This is the byte FNT3 would carry for that glyph (u8, 1..255 - a slot whose widest advance is
+// above 255 stays FNT2, the range guard in the milestone).
+const _advCache = {};
+function glyphAdvance(ch, family, bold, em) {
+  const ck = family + '|' + (bold ? 'b' : 'n') + '|' + em + '|' + ch;
+  if (_advCache[ck] !== undefined) return _advCache[ck];
+  if (!_mcan) _mcan = document.createElement('canvas');
+  const o = _mcan.getContext('2d');
+  o.font = (bold ? 'bold ' : '') + Math.round(em * 0.92) + 'px ' + family;
+  const a = Math.max(1, Math.round(o.measureText(ch).width || 0));
+  _advCache[ck] = a;
+  return a;
+}
+// Run width the V5 way: the sum of the glyph advances + (n-1) gaps = layout.c text_w() once FNT3 exists.
+function runWidth5(e, str) {
+  const sp = fontSpec(e), rr = slotRaster(e);
+  const em = rr.em || sp.px, sc = rr.scale;
+  let w = 0;
+  for (let i = 0; i < str.length; i++) w += glyphAdvance(str[i], sp.family, sp.bold, em) * sc;
+  return w + Math.max(0, str.length - 1) * (e.spacing || 0) * sc;
+}
+// The box an element really occupies: the widest string it can show (a floor shows one MAP label at a time),
+// measured with the rule the preview mode being simulated uses. A TEST FLOOR string counts as one more
+// label, so the hit box and the drag limit follow what is on screen.
+function maxRunWidth(e) {
+  const t = (e.type === 'floor') ? testFloor() : '';
+  if (previewMode() !== V5_VIEW) return runWidth(e, Math.max(textCount(e), t.length));
+  let w = 0;
+  if (e.type === 'floor') {
+    MAP.forEach(function (m) { const s = String(m.label || ''); if (s) w = Math.max(w, runWidth5(e, s)); });
+    if (t) w = Math.max(w, runWidth5(e, t));
+    return w || runWidth5(e, '0');
+  }
+  return runWidth5(e, String(textOf(e, { label: '', arrow: 0 }) || ''));
+}
+
+// ---- V5.0: the TEST FLOOR box (preview only) -------------------------------------------------------
+// The floor text of the preview comes from the CREP map, which is what the node will receive - but a map
+// row is a one-line label, so judging "how does 10 / 11 / GF look in this font" meant editing the map.
+// This box overrides the floor text in the PREVIEW ONLY: the map, the pack and the node are untouched and
+// the string is stored nowhere. The line beside it reports the run width in the render mode being
+// previewed and names any character the font slot does not carry: charset() admits only the digits plus
+// the MAP labels, and the node draws NOTHING for a glyph that is not in the slot (font.c FONT_HasGlyph,
+// layout.c:419-425), so a test string with a new letter needs the slot rebuilt (a map row with that label).
+function testFloor() {
+  const el = document.getElementById('ptest');
+  return el ? String(el.value || '') : '';
+}
+function testFloorOff() {
+  const el = document.getElementById('ptest');
+  if (el && el.value) el.value = '';
+}
+function testFloorHint() {
+  const host = document.getElementById('ptestinfo');
+  if (!host) return;
+  const t = testFloor();
+  if (!t) { host.textContent = ''; host.style.color = ''; return; }
+  const f = formats[cur];
+  const e = f && f.els.filter(function (x) { return x.type === 'floor'; })[0];
+  if (!e) { host.textContent = 'no floor element in this design'; host.style.color = '#ffb000'; return; }
+  const codes = charset(e._slot, fontTable());
+  const miss = [];
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c > 32 && c < 127 && codes.indexOf(c) < 0 && miss.indexOf(t[i]) < 0) miss.push(t[i]);
+  }
+  host.textContent = 'slot ' + e._slot + ': V5 ' + runWidth5(e, t) + ' px, V4.6 ' + runWidth(e, t.length) + ' px' +
+    (miss.length ? '  -  not in the slot: ' + miss.join(' ') : '');
+  host.style.color = miss.length ? '#ffb000' : '';
+}
+
+// ---- V5.0: WHY A TEXT ELEMENT STOPS SHORT OF THE PANEL EDGE ----------------------------------------
+// V5.0 removed the floor's centre anchor (centreAnchor()): x is the LEFT edge of the run, the pack writes
+// align = 0 and layout.c:368-379 draws it from x. So the LEFT edge is reachable exactly - only the first
+// glyph's own left bearing stays. The RIGHT edge is still bounded by the BOX: e.w is the WIDEST string the
+// element can show (maxRunWidth(): every MAP label, or the test-floor text) and fitElement() keeps
+// x <= W - e.w, so the run on screen stops (box - shown) px short of the right edge. V4.6 adds the cell
+// slack of the first glyph (inkOffset, index.html:420-433). The NODE pads nothing: layout.c:389-394 only
+// MOVES a run that would leave the panel (x = 0 or W - tw). Shorten the widest MAP label and both walls
+// move with it.
+const EDGE_TITLE = 'x is the LEFT edge of the run (align 0 - V5.0 removed the floor centre anchor). The box ' +
+  'is the WIDEST label the element can show (every MAP row, or the test-floor text), and fitElement() keeps ' +
+  'the box on the panel, so the run on screen can reach the left edge but stops (box - shown) px short of ' +
+  'the right edge. V4.6 adds the first glyph\'s cell slack (inkOffset). The node itself only MOVES a run ' +
+  'that would leave the panel (layout.c:389-394) - it never pads or shrinks one.';
+function edgeInfo(e) {
+  const t = String(textOf(e, state()) || '');
+  const box = Math.round(e.w || 0);
+  const shown = Math.round(previewMode() === V5_VIEW ? runWidth5(e, t) : runWidth(e, t.length));
+  if (!t) return 'edge stop: no text on screen';
+  if (centreAnchor(e)) {
+    const sp = fontSpec(e), rr = slotRaster(e);
+    const slack = (previewMode() === V5_VIEW) ? 0
+      : inkOffset(t[0], sp.family, sp.bold, rr.em || sp.px, rr.cellW) * rr.scale;
+    const gap = Math.round((box - shown) / 2);
+    return 'edge stop ' + gap + ' px each side  (box ' + box + ' = widest label, "' + t + '" = ' + shown +
+           (slack ? ', + ' + Math.round(slack) + ' px cell slack in V4.6' : '') + ')';
+  }
+  return 'edge stop 0 px left, ' + Math.max(0, Math.round(box - shown)) + ' px right  (x = left edge; box ' +
+         box + ' = widest label, "' + t + '" = ' + shown + ')';
+}
+
 function isTextType(t) { return t === 'text' || t === 'name' || t === 'floor' || t === 'next' || t === 'oos' || t === 'oosf'; }
 
 // Element types whose text travels in the LYT1 string pool: the node reads exactly ONE string per such
@@ -538,7 +668,7 @@ function fontTable() {
       if (!g) {
         g = byKey[k] = { key: k, family: sp.family, bold: sp.bold, px: sp.px,
                          scale: r0.scale, cellW: r0.cellW, cellH: r0.cellH,
-                         em: r0.em || sp.px, asc: r0.asc || 0, chars: '', els: [] };
+                         em: r0.em || sp.px, asc: r0.asc || 0, fnt3: !!r0.fnt3, chars: '', els: [] };
         tbl.push(g);
       }
       g.chars += charsFor(e);
@@ -594,22 +724,29 @@ function textOf(el, st) {
   return el.text || '';
 }
 
-// V2.22: which text elements are anchored at the MIDDLE of their ink instead of the left edge.
+// V2.22 put the floor on its CENTRE (pack align = 1, drawn at x - runW/2) so that labels of different length
+// ("1", "12", "GF") shared one centre point.
 //
-// The floor element is the one whose string changes length at runtime ("1" on one landing, "12" or "GF" on
-// another). With a left anchor the wider label grew to the right and the digits were never centred on the same
-// point. The floor is therefore anchored on its centre: the canvas preview draws it at x - runW/2, and the pack
-// writes align = 1 for it (layout.c: a text element with no box and align 1 draws centred on x). Static strings
-// (name / text / oos) keep the left anchor they have always had, so nothing else moves.
+// V5.0 (2026-12-30) REMOVES THAT ANCHOR — the operator wants the number to be placeable at the panel edge.
+// The floor is now placed like every other text element: x IS THE LEFT EDGE of the run, the pack writes
+// align = 0, and NOTHING in the firmware has to change for it: layout.c:368-379 already draws a box-less
+// text element from x when align == 0 (the align == 1 branch, "x is the middle of the ink", simply is not
+// taken). What that fixes: the old clamp held x >= box/2, and the box is the WIDEST label the CREP map can
+// produce, so the number on screen always stopped (box - run)/2 px short of the edge. With x as the left
+// edge the run can reach the left edge exactly; the RIGHT edge is still bounded by the box, because the
+// widest label has to fit on the panel (fitElement clamp).
+// A project saved before this change stored a CENTRE in x: it will now be drawn with x as the left edge
+// (the number moves right by half its run). Drag it back, or set x to the old value minus run/2.
+// Put `return e && e.type === 'floor';` back to restore the V2.22 behaviour.
 function centreAnchor(e) {
-  return e && e.type === 'floor';
+  return false;
 }
 
 function drawEl(e, st, ghost) {
   ctx.save();
   ctx.textBaseline = 'top';
   if (e.type === 'rect') {
-    ctx.fillStyle = PAL[e.fg] || '#fff';
+    ctx.fillStyle = elColHex(e, 'fg') || '#fff';        /* V5.0: the element's real colour */
     ctx.fillRect(e.x, PANEL_H - e.y - e.h, e.w, e.h);   // y is measured from the BOTTOM edge
     ctx.restore(); return;
   }
@@ -631,7 +768,15 @@ function drawEl(e, st, ghost) {
       // the y flip applies here too: the model counts y from the BOTTOM edge, the canvas from the top. This
       // branch used to draw at e.y directly, so the picture appeared mirrored vertically while the glyph
       // preview (which goes through the text path) was right - "the arrow position is wrong".
-      ctx.drawImage(im, e.x, PANEL_H - e.y - bh, bw, bh);
+      // V5.0: the node never draws the PNG - it draws its 1-bit MASK, stretched into the element box
+      // (layout.c draw_arrow, nearest neighbour, lit pixels in e.fg, nothing filled behind). Show the mask:
+      // in the V4.6 view that is the frame the operator complains about (a light PNG background is ink, and
+      // the mask is the whole rectangle), in the V5 view the trimmed arrow that fills the box with no border.
+      const mk = arrowMaskCanvas(set, elColHex(e, 'fg') || '#fff');
+      if (mk) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(mk, 0, 0, mk.width, mk.height, e.x, PANEL_H - e.y - bh, bw, bh);
+      }
       ctx.restore();
       return;
     }
@@ -655,9 +800,13 @@ function drawEl(e, st, ghost) {
   const rr = slotRaster(e);
   const cw  = Math.round(rr.cellW * rr.scale);
   const chh = Math.round(rr.cellH * rr.scale);
-  const adv = cw + Math.round((e.spacing || 0) * rr.scale);
+  const gap = Math.round((e.spacing || 0) * rr.scale);
+  const adv = cw + gap;                 // V4.6: one cell per glyph, plus the element's spacing
   const n   = String(t).length;
-  const runW = runWidth(e, n);          // n cells + (n-1) gaps, exactly layout.c text_w()
+  const v5  = (previewMode() === V5_VIEW);
+  // V5.0: the run is the sum of the GLYPH ADVANCES (FNT3), not n x one cell. Everything that depends on the
+  // width - the centre anchor, the clamp to the panel, the fast hit test - follows the mode being previewed.
+  const runW = v5 ? runWidth5(e, String(t)) : runWidth(e, n);
 
   // V2.13: no box, and the element's y is counted from the BOTTOM of the panel (the way a floor number is read
   // on the glass). The canvas grows downwards, so it flips: top = 480 - y - height. For a text element the
@@ -671,7 +820,7 @@ function drawEl(e, st, ghost) {
   // restored background, so a `fill` here would only put a box over the picture. Use a `rect` element for a
   // coloured band. (Shapes are drawn by their own branches above.)
 
-  ctx.fillStyle = PAL[e.fg] || '#fff';
+  ctx.fillStyle = elColHex(e, 'fg') || '#fff';
   // V2.17: same placement as glyphBits(): the cell is the INK box, so the text is drawn at the EM size with
   // the baseline at the ink's ascent - the digits then fill the element's rectangle exactly, which is what the
   // drag limit, the erase rectangle and your eyes all agree on.
@@ -682,11 +831,24 @@ function drawEl(e, st, ghost) {
   try { ctx.letterSpacing = '0px'; } catch (_) { }
   ctx.font = (sp.bold ? 'bold ' : '') + emPx + 'px ' + sp.family;
   const baseY = y0 + ascR * rr.scale;
-  for (let k = 0; k < n; k++) {
-    const ch = String(t)[k];
-    // the same ink centring the node's cell uses, so a narrow digit sits in the middle of its cell here too
-    const dx = inkOffset(ch, sp.family, sp.bold, rr.em || sp.px, rr.cellW) * rr.scale;
-    ctx.fillText(ch, x0 + k * adv + dx, baseY);
+  if (v5) {
+    // V5 PROPOSAL: the pen moves by each glyph's OWN advance (the FNT3 table) and the glyph is drawn at its
+    // own origin - no cell, no ink centring. A narrow '1' keeps the bearings the face gives it instead of
+    // carrying the slack of the widest glyph of the slot, so "10" reads as one word again. `spacing` is
+    // added to every gap, exactly as draw_text() will do with `advance + spacing`.
+    let pen = x0;
+    for (let k = 0; k < n; k++) {
+      const ch = String(t)[k];
+      ctx.fillText(ch, pen, baseY);
+      pen += glyphAdvance(ch, sp.family, sp.bold, rr.em || sp.px) * rr.scale + gap;
+    }
+  } else {
+    for (let k = 0; k < n; k++) {
+      const ch = String(t)[k];
+      // the same ink centring the node's cell uses, so a narrow digit sits in the middle of its cell here too
+      const dx = inkOffset(ch, sp.family, sp.bold, rr.em || sp.px, rr.cellW) * rr.scale;
+      ctx.fillText(ch, x0 + k * adv + dx, baseY);
+    }
   }
   ctx.restore();
 }
@@ -745,8 +907,9 @@ function applyOrient() {
   const c = document.getElementById('cv');
   if (c) {
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    c.style.aspectRatio = W + ' / ' + H;
-    c.style.width = 'min(' + W + 'px, calc(100vw - 380px))';
+    /* V4.7 GUI: NO inline size any more. The box (#stage, CSS) is a fixed 854x480 and #cv keeps its own pixel
+       size inside it (height:480px, width:auto): an H design fills the box 1:1, a V design shows at 270x480.
+       The old `min(W px, calc(100vw - 380px))` is what made the box change with the window / design. */
   }
 }
 
@@ -791,7 +954,7 @@ function fitElement(e, opt) {
   // V2.13: derived, and only for the canvas - the pack sends w = h = 0 for a text element, because layout.c
   // draws the run from (x, y) at the font's own size. This copy exists for hit-testing, for the centre buttons
   // and for the fill rectangle; nothing is ever written back into the element.
-  e.w = Math.min(p.W, runWidth(e, textCount(e)));
+  e.w = Math.min(p.W, maxRunWidth(e));
   e.h = Math.min(p.H, r.cellH * r.scale);
   if (opt && opt.clamp) {
     // keep the run on the panel - the node moves a run that would leave the glass, never shrinks it - but only
@@ -816,7 +979,7 @@ function fitCurrent(e) {
 function fitBox() {
   const e = formats[cur] && formats[cur].els[sel];
   if (!e || !isTextType(e.type)) { msg('select a text element first'); return; }
-  const sp = fontSpec(e), n = textCount(e), rw = runWidth(e, n);
+  const sp = fontSpec(e), n = textCount(e), rw = maxRunWidth(e);
   const tooWide = rw > PANEL_W, tooTall = sp.px > PANEL_H;
   fitCurrent(e);
   draw(); drawProps();
@@ -871,7 +1034,7 @@ function bgImageFor(i) {
 function draw() {
   normalise();                       /* every text element is middle-aligned, always (V2.11) */
   const st = state(), f = formats[cur];
-  ctx.fillStyle = PAL[f.bg] || '#000';
+  ctx.fillStyle = f.bgHex || PAL[f.bg] || '#000';
   ctx.fillRect(0, 0, W, H);
   // background picture, if this design has one (letterboxed to the panel; the designer is the authority on
   // framing, the node gets exactly this frame). V2.24: the design's OWN image, not one shared element.
@@ -885,6 +1048,11 @@ function draw() {
   for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   ctx.restore();
   f.els.forEach(function (e, i) { drawEl(e, st, i === sel); });
+  testFloorHint();                  /* V5.0: the run width of the TEST FLOOR string, in both modes */
+  // V5.0: the edge stop of the selected text element, live (it moves while you drag or type)
+  const pe = document.getElementById('pedge');
+  const esel = (sel >= 0) ? f.els[sel] : null;
+  if (pe && esel && isTextType(esel.type)) pe.textContent = edgeInfo(esel);
 }
 
 function loadFormat(i) {
@@ -996,12 +1164,17 @@ function drawProps(numberOnly) {
     (e.type === 'arrow' ? arrowPanel() : '') +
     '<div class="row"><label>colour</label><select id="pfg">' +
       PAL.map(function (c, i) { return opt(i, e.fg, ['black', 'white', 'amber', 'green', 'red', 'blue'][i]); }).join('') +
-    '</select></div>' +
+    '</select>' +
+    // V5.0: the Windows colour dialog; the pick is the element's real colour (LYT3 - full colour)
+    '<input id="pfgc" type="color" title="Windows colour dialog - full colour (LYT3, needs a V5 node); a V4.6 node gets the nearest palette colour" value="' +
+      (elColHex(e, 'fg') || '#ffffff') + '"></div>' +
     (isTextType(e.type) ? '' :
     '<div class="row"><label>fill</label><select id="pbg" title="the colour painted behind a shape">' +
       opt(255, e.bg === undefined ? 255 : e.bg, 'none') +
       PAL.map(function (c, i) { return opt(i, e.bg, PALNAMES[i]); }).join('') +
-    '</select></div>') +
+    '</select>' +
+    '<input id="pbgc" type="color" title="Windows colour dialog - full colour (LYT3, needs a V5 node); a V4.6 node gets the nearest palette colour" value="' +
+      (elColHex(e, 'bg') || '#000000') + '"></div>') +
     (isPoolTextType(e.type)
       ? '<div class="row"><label>text</label><input id="ptext" type="text" value="' + String(e.text || '').replace(/"/g, '&quot;') + '"></div>'
       : '');
@@ -1019,8 +1192,38 @@ function drawProps(numberOnly) {
     const n = document.getElementById(id);
     if (n) n.onchange = function () { e[key] = isNum ? parseInt(this.value, 10) : this.value; draw(); };
   };
-  bind('pfg', 'fg', true); bind('ptext', 'text', false);
-  bind('pbg', 'bg', true);
+  bind('ptext', 'text', false);
+  // V5.0: the colour controls. The SELECT names a palette entry (pack LYT2, any node version); the WINDOWS
+  // COLOUR DIALOG sets the exact colour (e.fgHex / e.bgHex) which travels in the LYT3 record - the element
+  // then draws in that colour on a V5 node, and a V4.6 node still gets the palette entry named in the select.
+  const bindPal = function (id, key) {
+    const n = document.getElementById(id);
+    if (!n) return;
+    n.onchange = function () {
+      e[key] = parseInt(this.value, 10);
+      delete e[key + 'Hex'];                       /* back to the palette colour */
+      draw();
+    };
+  };
+  bindPal('pfg', 'fg');
+  bindPal('pbg', 'bg');
+  const bindPick = function (id, key, selId) {
+    const n = document.getElementById(id);
+    if (!n) return;
+    n.oninput = function () {
+      const picked = String(this.value).toLowerCase();
+      e[key + 'Hex'] = picked;                     /* the exact colour - LYT3 */
+      const i = nearestPal(picked);                /* what a V4.6 node would draw instead */
+      e[key] = i;
+      const s2 = document.getElementById(selId);
+      if (s2) s2.value = String(i);
+      msg('colour ' + picked + ': full colour in the pack (LYT3) - a V5 node draws it as picked, ' +
+          'a V4.6 node gets ' + PALNAMES[i] + ' ' + PAL[i]);
+      draw();
+    };
+  };
+  bindPick('pfgc', 'fg', 'pfg');
+  bindPick('pbgc', 'bg', 'pbg');
   // `bind` only wires onchange, which fires when the field loses focus: typing must repaint immediately
   const ptEl = document.getElementById('ptext');
   if (ptEl) ptEl.oninput = function () { e.text = this.value; fitCurrent(e); draw(); };
@@ -1109,7 +1312,8 @@ function fontPanel(e) {
   const fams = FONTLIST.slice();
   if (fams.indexOf(sp.family) < 0) fams.unshift(sp.family);
   const nText = fontTable().length;
-  return '<div class="row"><label>font</label><select id="pfam">' +
+  // V5.0: the list is the WINDOWS font list (initFonts() -> askSystemFonts()), the curated FONT_BASE first.
+  return '<div class="row"><label>font</label><select id="pfam" title="' + FONTLIST.length + ' families: the families installed on this PC (Chrome/Edge, asked once), built-in list first">' +
       fams.map(function (f) {
         return '<option value=\'' + f.replace(/'/g, '&#39;') + '\'' + (f === sp.family ? ' selected' : '') + '>' +
                f.split(',')[0].replace(/"/g, '') + '</option>';
@@ -1118,11 +1322,14 @@ function fontPanel(e) {
       (sp.bold ? ' checked' : '') + '> bold</label></div>' +
     '<div class="row"><label>height</label><input id="pfontpx" type="number" min="8" max="' + FONT_PX_MAX +
       '" value="' + sp.px + '"><span class="dim">px</span></div>' +
-    // Letter spacing: added to the node's per-glyph advance (cellW + spacing). This is what closes the phantom
-    // gap a narrow 'I' leaves in a fixed-cell font, and it lets the designer tighten or open the floor digits.
+    // Letter spacing: V4.6 adds it to the cell advance (cellW + spacing); under the V5 proposal it is the
+    // extra px added to every glyph's OWN advance. Either way it is the one knob that tightens or opens the
+    // run, and the canvas shows the result of the mode being previewed.
     '<div class="row"><label>spacing</label><input id="pspace" type="number" min="-40" max="120" value="' +
-      (e.spacing || 0) + '"><span class="dim">px between letters</span></div>' +
+      (e.spacing || 0) + '"><span class="dim">' +
+      (previewMode() === V5_VIEW ? 'px added to every glyph advance' : 'px between letters') + '</span></div>' +
     '<div class="dim" id="pfontinfo">' + fontHint(e) + '</div>' +
+    '<div class="dim" id="pedge" title="' + EDGE_TITLE + '">' + edgeInfo(e) + '</div>' +
     '<div class="dim">' + nText + ' of ' + (FONT_SLOTS - 1) + ' element fonts used in this project</div>';
 }
 
@@ -1182,26 +1389,21 @@ function buildMap() {
     l.type = 'text'; l.maxLength = 8; l.value = m.label; l.style.flex = '1';
     l.title = 'text shown for this code';
     l.oninput = function () { m.label = this.value.toUpperCase(); refreshCrepList(); draw(); };
-    const f = document.createElement('select');
-    f.style.width = '96px'; f.title = 'which design this code shows (0..3, as the node names them)';
-    // 0..3 = the four designs the firmware keeps (app.h DESIGN_MAX 4, menu.c mode[]). This used to be
-    // [0, 1, 2], so design 3 (LAND B) could never be assigned to a floor at all.
-    f.innerHTML = formats.map(function (fm, k) {
-      return '<option value="' + k + '"' + (k === m.fmt ? ' selected' : '') + '>' +
-             k + (fm && fm.name ? ' ' + fm.name : '') + '</option>';
-    }).join('');
-    f.onchange = function () { m.fmt = parseInt(this.value, 10); draw(); };
+    /* V4.7 GUI: the per-row "design" select (Cabin H / Cabin V / Landing H / Landing V) is gone.  Which
+       design is painted is the NODE's DESIGN setting (CFG_Mode, the DESIGN page of the node menu); the
+       row's design byte is only a last-resort fallback in MAP_Design().  A map row now applies to all
+       four designs (the MAP1 object is shared by them anyway - one table for the whole pack). */
     const d = document.createElement('button');
     d.textContent = 'x'; d.title = 'remove this row';
     d.onclick = function () { MAP.splice(i, 1); buildMap(); refreshCrepList(); draw(); };
-    row.appendChild(c); row.appendChild(l); row.appendChild(f); row.appendChild(d);
+    row.appendChild(c); row.appendChild(l); row.appendChild(d);
     host.appendChild(row);
   });
 }
 
 function addMap() {
   const top = MAP.length ? Math.max.apply(null, MAP.map(function (m) { return m.crep; })) : -1;
-  MAP.push({ crep: Math.min(63, top + 1), label: '', fmt: cur });
+  MAP.push({ crep: Math.min(63, top + 1), label: '', fmt: 0 });   /* V4.7: one map for all four designs */
   buildMap(); refreshCrepList(); draw();
 }
 
@@ -1214,7 +1416,7 @@ function fillMap() {
     // 50 and 52 are the out-of-service codes, fixed in the firmware: they get no row (a row would be
     // ignored by the node, since ET_OOS/ET_OOSF are drawn from g_scene.oos instead).
     if (i === 50 || i === 52) continue;
-    MAP.push({ crep: i, label: String(i), fmt: cur });
+    MAP.push({ crep: i, label: String(i), fmt: 0 });   /* V4.7: one map for all four designs */
   }
   buildMap(); refreshCrepList(); draw();
 }
@@ -1243,27 +1445,91 @@ function pickCrep() {
   document.getElementById('fmt').value = String(cur);
   sel = -1; drawProps(); draw();
 }
-let FONTLIST = [
+// ---- the font list is the WINDOWS font list (V5.0) --------------------------------------------------
+// The <select> of an element offers every family installed on this PC. A browser can only read that list
+// through the Local Font Access API - window.queryLocalFonts(), Chrome / Edge 103+ - which is one
+// permission prompt AND needs a USER GESTURE. So: the cached list is used at once, the API is asked
+// quietly at start-up and, if the browser refuses without a gesture, again on the first click or key.
+// The families are cached in localStorage, so the next page load is complete with no prompt.
+// Without the API (Firefox, Safari, an old build) FONT_BASE stays: the presets and the node's own menu
+// font (slot 0) live there. The old "scan installed fonts" button and the whole Fonts card are gone.
+const FONT_BASE = [
   '"Segoe UI",system-ui,sans-serif', 'Consolas,monospace', '"Arial Black",Impact,sans-serif',
   'Tahoma,sans-serif', 'Georgia,serif', '"Times New Roman",serif', '"Courier New",monospace',
   'Verdana,sans-serif', '"Trebuchet MS",sans-serif', 'Calibri,sans-serif',
   '"B Nazanin",Tahoma,sans-serif', '"B Mitra",Tahoma,sans-serif', '"IRANSans",Tahoma,sans-serif'
 ];
+let FONTLIST = FONT_BASE.slice();        /* what the font <select> shows: curated base + Windows */
+const SYSFONT_KEY = 'lcd.sysfonts';      /* localStorage: the families last read from Windows */
 
-// Chrome/Edge can enumerate the fonts installed on this PC; other browsers cannot, so the
-// family can always be typed as well.
-async function scanFonts() {
-  if (!window.queryLocalFonts) { msg('this browser cannot list system fonts - type the family name in the box'); return; }
+/* One family name -> the CSS family string the page and the pack work with. */
+function familyCss(name) {
+  const n = String(name || '').replace(/["\\]/g, '').trim();
+  return n ? '"' + n + '",sans-serif' : '';
+}
+function familyName(css) {
+  return String(css || '').split(',')[0].replace(/"/g, '').trim().toLowerCase();
+}
+/* Install a family list (from the API or from the cache): the curated base first, then A..Z. A family the
+   base already names is not repeated (Segoe UI is both a base entry and an installed font), and two
+   spellings of one family (Arial / arial) collapse to the first. */
+function setSystemFonts(fams) {
+  const seen = FONT_BASE.map(familyName);
+  const extra = [];
+  (fams || []).forEach(function (name) {
+    const v = familyCss(name);
+    if (!v) return;
+    const n = familyName(v);
+    if (seen.indexOf(n) >= 0) return;
+    seen.push(n);
+    extra.push(v);
+  });
+  extra.sort(function (a, b) { return familyName(a).localeCompare(familyName(b)); });
+  FONTLIST = FONT_BASE.concat(extra);
+  return extra.length;
+}
+/* The family <select> is built by fontPanel(); rebuild the Element card so an open page shows the list. */
+function fontsChanged() {
+  try { if (sel >= 0) drawProps(); } catch (e) { }
+  try { draw(); } catch (e) { }
+}
+async function askSystemFonts(quiet) {
+  if (typeof window === 'undefined' || typeof window.queryLocalFonts !== 'function') {
+    if (!quiet) msg('this browser cannot list the installed fonts (Chrome/Edge can) - the short list is used');
+    return;
+  }
   try {
     const list = await window.queryLocalFonts();
-    const fams = Array.from(new Set(list.map(function (f) { return f.family; }))).sort();
-    fams.forEach(function (fam) {
-      const v = '"' + fam + '",sans-serif';
-      if (FONTLIST.indexOf(v) < 0) FONTLIST.push(v);
-    });
-    buildFonts();
-    msg(fams.length + ' installed fonts available');
-  } catch (e) { msg('font scan refused: ' + e.message); }
+    const fams = Array.from(new Set(list.map(function (f) { return f.family; }))).filter(Boolean)
+                      .sort(function (a, b) { return a.localeCompare(b); });
+    setSystemFonts(fams);
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(SYSFONT_KEY, JSON.stringify(fams)); } catch (e) { }
+    fontsChanged();
+    msg(fams.length + ' fonts installed on this PC are in the font list');
+  } catch (e) {
+    if (!quiet) msg('font list refused: ' + e.message + ' - the short list is used');
+  }
+}
+/* Called once at start-up: cached families now, the live list as soon as the browser allows it. */
+function initFonts() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const j = JSON.parse(localStorage.getItem(SYSFONT_KEY) || 'null');
+      if (Array.isArray(j) && j.length) setSystemFonts(j);
+    }
+  } catch (e) { }
+  askSystemFonts(true);
+  const retry = function () {                 /* the first click / key IS the gesture the API wants */
+    try {
+      document.removeEventListener('pointerdown', retry, true);
+      document.removeEventListener('keydown', retry, true);
+    } catch (e) { }
+    askSystemFonts(false);
+  };
+  try {
+    document.addEventListener('pointerdown', retry, true);
+    document.addEventListener('keydown', retry, true);
+  } catch (e) { }
 }
 
 // (slotForSize() and syncFontCells() used to live here. The first picked one of three fixed rasters from
@@ -1273,92 +1539,6 @@ async function scanFonts() {
 // its own, rasterFor() derives the glyph cell from it, and nothing is ever written back.)
 
 
-
-// The font card. It does not SET anything for the whole panel - it only shows what the elements asked
-// for and what the node will store, so "one dropdown changed every element" cannot happen again. The one
-// thing edited here is slot 0, which is the node's own menu font (menu.c).
-function buildFonts() {
-  const host = document.getElementById('fonts');
-  host.innerHTML = '';
-  const tbl = fontTable();
-
-  const sysRow = document.createElement('div');
-  sysRow.className = 'row';
-  sysRow.innerHTML = '<label>menu</label>';
-  const s = document.createElement('select');
-  s.style.maxWidth = '150px';
-  s.title = 'slot 0: the font the node draws its own menu with (8x16, full ASCII)';
-  s.innerHTML = FONTLIST.map(function (fam) {
-    return '<option value=\'' + fam.replace(/'/g, '&#39;') + '\'' + (fam === SYS_FONT.family ? ' selected' : '') + '>' +
-      fam.split(',')[0].replace(/"/g, '') + '</option>';
-  }).join('');
-  s.onchange = function () { SYS_FONT.family = this.value; draw(); };
-  sysRow.appendChild(s);
-  const sysNote = document.createElement('span');
-  sysNote.className = 'dim';
-  sysNote.textContent = '8x16';
-  sysRow.appendChild(sysNote);
-  host.appendChild(sysRow);
-
-  const head = document.createElement('div');
-  head.className = 'dim';
-  head.textContent = 'element fonts (' + tbl.length + ' of ' + (FONT_SLOTS - 1) + ' the node holds):';
-  host.appendChild(head);
-
-  if (!tbl.length) {
-    const none = document.createElement('div');
-    none.className = 'dim';
-    none.textContent = 'none - add a floor, text or name element';
-    host.appendChild(none);
-  }
-  tbl.forEach(function (f) {
-    const row = document.createElement('div');
-    row.className = 'lblrow';
-    row.title = 'slot ' + f.slot + ': ' + f.cellW + 'x' + f.cellH + ' px raster, drawn x' + f.scale;
-    const tag = document.createElement('span');
-    tag.textContent = f.slot;
-    tag.style.color = '#9fc7ff';
-    const txt = document.createElement('span');
-    txt.className = 'dim';
-    txt.style.textAlign = 'left';
-    txt.style.width = 'auto';
-    // A slot can serve several sizes now (same face, same raster, different integer scale): list every px
-    // and every scale it is drawn at, instead of pretending it is one size.
-    const pxSet = Array.from(new Set(f.els.map(function (el) { return fontSpec(el).px; })))
-                    .sort(function (a, b) { return a - b; });
-    const scSet = Array.from(new Set(pxSet.map(function (px) { return rasterFor(px).scale; })))
-                    .sort(function (a, b) { return a - b; });
-    const faceName = (f.bold ? 'bold ' : '') + f.family.split(',')[0].replace(/"/g, '');
-    txt.textContent = faceName + ' ' + pxSet.join('/') + ' px  ->  ' + f.cellW + 'x' + f.cellH + ' px x' +
-                      scSet.join(',x') + '  (' + f.els.length + ' element' + (f.els.length === 1 ? '' : 's') + ')';
-    row.appendChild(tag); row.appendChild(txt);
-    host.appendChild(row);
-  });
-
-  if (tbl.length > FONT_SLOTS - 1) {
-    const over = document.createElement('div');
-    over.style.color = '#f07a7a';
-    over.textContent = 'too many fonts: the node stores ' + (FONT_SLOTS - 1) +
-                       ', this project uses ' + tbl.length + ' - give two elements the same family, weight and height';
-    host.appendChild(over);
-  }
-
-  const b = document.createElement('button');
-  b.textContent = 'scan installed fonts';
-  b.onclick = scanFonts;
-  host.appendChild(b);
-  const t = document.createElement('div');
-  t.className = 'dim';
-  t.textContent = 'Each element picks its own font in the Element card. An element is rasterised at ' +
-                  'height/scale so the node draws it whole - the number you set is the height on the glass.';
-  host.appendChild(t);
-  const need = document.createElement('div');
-  need.className = 'dim';
-  need.textContent = 'Slots 1-7 need the firmware with FONT_SLOTS 8: on an older build only slots 0-2 exist ' +
-                     'and the texts that ask for 3+ stay invisible. The node advances one fixed cell width per ' +
-                     'character, so a long line is wider on the glass than the proportional text on the canvas.';
-  host.appendChild(need);
-}
 
 // ---- project io -----------------------------------------------------------
 // v3: the font lives on the element, and slot 0 (the node's menu font) is the only global one. `_slot` is
@@ -1467,7 +1647,7 @@ function readJson(inp) {
         im.src = a.png;
       });
       document.getElementById('fmt').value = String(cur);
-      buildMap(); refreshCrepList(); buildFonts(); drawBg(); draw(); drawProps();
+      buildMap(); refreshCrepList(); drawBg(); draw(); drawProps();
       msg('project loaded (' + info.migrated + ' element font(s) taken from the file' +
           (info.dropped.length ? ', ' + info.dropped.length + ' height(s) capped to ' + FONT_PX_MAX + ' px' : '') + ')');
     } catch (e) { msg('bad file: ' + e.message); }
@@ -1542,11 +1722,31 @@ function drawBg() {
   sel.innerHTML = PAL.map(function (c, i) {
     return '<option value="' + i + '"' + (i === f.bg ? ' selected' : '') + '>' + PALNAMES[i] + '</option>';
   }).join('');
+  // V5.0: keep the Windows colour swatch on the colour the node will paint (drawBg() also runs on a design
+  // switch, where the new design may have another background colour)
+  const pc = document.getElementById('bgcc');
+  if (pc) pc.value = f.bgHex || PAL[f.bg] || '#000000';
   bgSizeReport();
 }
 const PALNAMES = ['black', 'white', 'amber', 'green', 'red', 'blue'];
 
-function setBgColor(i) { formats[cur].bg = parseInt(i, 10); draw(); }
+function setBgColor(i) { formats[cur].bg = parseInt(i, 10); delete formats[cur].bgHex; draw(); }
+// V5.0: the Windows colour dialog for the design background. bgHex is the exact colour and it DOES reach the
+// glass at full colour: a flat background is sent as a BGD1 RLE_SOLID object whose colour word is 24-bit
+// (bgObject, layout.c bg_restore), so no format change was needed there. The palette index stays for the
+// LYT header byte and for the bg_flat() fallback when no BGD1 object is on the node.
+function pickBgColor(hex) {
+  const c = String(hex).toLowerCase();
+  const i = nearestPal(c);
+  formats[cur].bgHex = c;
+  formats[cur].bg = i;
+  const sel = document.getElementById('bgc');
+  if (sel) sel.value = String(i);
+  const pc = document.getElementById('bgcc');
+  if (pc) pc.value = c;
+  msg('background ' + c + ': full colour in the BGD1 object - a V4.6 node paints it too');
+  draw();
+}
 
 function loadBgFile(inp) {
   const file = inp.files[0];
@@ -1649,7 +1849,10 @@ function glyphBits(code, f) {
   o.textBaseline = 'alphabetic';
   o.font = (f.bold ? 'bold ' : '') + Math.round(em * 0.92) + 'px ' + f.family;
   o.fillText(String.fromCharCode(code),
-             inkOffset(String.fromCharCode(code), f.family, f.bold, em, cw),
+             // V5.0: an FNT3 glyph is rasterised at its OWN ORIGIN (x = 0) - the node advances the pen by
+             // the glyph's own advance, so the ink has to start where the pen is instead of being centred
+             // in a cell. An FNT1/FNT2 glyph keeps the ink centre (inkOffset) it has always had.
+             f.fnt3 ? 0 : inkOffset(String.fromCharCode(code), f.family, f.bold, em, cw),
              (f.asc !== undefined && f.asc !== null && f.asc > 0) ? f.asc
                                                                  : baselineFor(f.chars, f.family, f.bold, chh));
   const px = o.getImageData(0, 0, cw, chh).data;
@@ -1678,6 +1881,21 @@ function fontObject(slot, tbl) {
   // string (FONT_TBL[i].chars), so a raster and its preview cannot put the ink on different rows.
   const gf = Object.assign({}, f, { chars: f.chars || codes.map(function (c) { return String.fromCharCode(c); }).join('') });
   const w = wr();
+  // V5.0 FNT3: the FNT2 header plus ONE ADVANCE PER GLYPH (count x u8, between the codes and the bitmaps).
+  // The advance is the width the typeface itself gives that glyph, which is what the preview draws with
+  // (glyphAdvance) - so an "FNT3" pack and the canvas agree on the run. Slot 0 (the node's own menu font)
+  // stays FNT1: menu.c advances by the cell, and its glyphs are ink-centred in it.
+  if (slot !== FONT_SLOT_SYS && f.fnt3) {
+    w.str('FNT3'); w.u8(slot); w.u16(f.cellW); w.u16(f.cellH); w.u8(1);
+    w.u16(codes.length);
+    codes.forEach(function (c) { w.u8(c & 0xFF); });
+    codes.forEach(function (c) {
+      const a = glyphAdvance(String.fromCharCode(c), gf.family, gf.bold, gf.em || gf.cellH);
+      w.u8(Math.max(1, Math.min(f.cellW, a)));
+    });
+    codes.forEach(function (c) { const g = glyphBits(c, gf); for (let i = 0; i < g.length; i++) w.u8(g[i]); });
+    return w.out();
+  }
   // V2.12: FNT2 = u16 cell dimensions, so a 400 px cell is expressible at all (a u8 caps the cell at 255 rows)
   // and the node draws it 1:1 instead of blowing a 100-row bitmap up x4. A cell that still fits the OLD limits
   // (96 x 128) is emitted as FNT1 instead, because that is what firmware before V2.12 can draw - its glyph
@@ -1710,7 +1928,15 @@ function layoutObject(index, tbl) {
   // LYT2: the same header, 18-byte element records. p[16] = letter spacing (signed px, added to the node's
   // cell advance) and p[17] = the height's high byte, so a floor number is no longer capped at 255 px. A pack
   // built by an older version stays LYT1 (16-byte records) and still loads on this firmware.
-  w.str('LYT2'); w.u8(index); w.u8(fm.bg); w.u8(fm.els.length);
+  // V5.0: LYT3 = the same record + six bytes (fg R,G,B then bg R,G,B) for an element colour that is NOT one
+  // of the six palette entries. Only the designs that really need it are written as LYT3, because a V4.6
+  // node cannot read that magic at all (layout.c design_read -> d->valid = 0: the design draws nothing), so
+  // a design whose colours are all palette entries stays LYT2 and works on every node.
+  const full = fm.els.some(function (e) {
+    if (!isPalColour(elColHex(e, 'fg'))) return true;
+    return (e.bg !== undefined && e.bg !== 255 && !isPalColour(elColHex(e, 'bg')));
+  });
+  w.str(full ? 'LYT3' : 'LYT2'); w.u8(index); w.u8(fm.bg); w.u8(fm.els.length);
   fm.els.forEach(function (e) {
     const sp = fontSpec(e);
     w.u8(TYPE_ID[e.type] || 1);
@@ -1752,6 +1978,15 @@ function layoutObject(index, tbl) {
     w.u8(e.arrow || 0);                                  // p[15] arrow glyph set index
     w.u8(((e.spacing || 0) + 256) & 255);                // p[16] letter spacing, signed
     w.u8((px >> 8) & 255);                               // p[17] height, high byte
+    // V5.0 LYT3: the colours the node really draws. fg is always meaningful; bg only when the element has a
+    // fill (p[13] != 255) - "no fill" stays that byte, so the RGB there is don't-care.
+    if (full) {
+      const fgC = hexToRgb(elColHex(e, 'fg') || '#ffffff');
+      const bgC = (e.bg === undefined || e.bg === 255) ? { r: 0, g: 0, b: 0 }
+                                                       : hexToRgb(elColHex(e, 'bg') || '#000000');
+      w.u8(fgC.r); w.u8(fgC.g); w.u8(fgC.b);             // p[18..20] fg R,G,B
+      w.u8(bgC.r); w.u8(bgC.g); w.u8(bgC.b);             // p[21..23] bg R,G,B
+    }
   });
   fm.els.forEach(function (e) {
     if (isPoolTextType(e.type)) { w.str(e.text || ''); w.u8(0); }
@@ -1765,9 +2000,46 @@ function mapObject() {
   w.str('MAP1'); w.u8(MAP.length);
   MAP.slice().sort(function (a, b) { return a.crep - b.crep; }).forEach(function (m) {
     const s = (m.label || '').slice(0, 8);
-    w.u8(m.crep & 63); w.u8(m.fmt & 3); w.u8(s.length); w.str(s);
+    w.u8(m.crep & 63); w.u8((m.fmt || 0) & 3); w.u8(s.length); w.str(s);
   });
   return w.out();
+}
+
+// ---- V4.7 GUI: a PK02 pack from an explicit object list ----------------------------------------
+// The same container buildPackNow() writes ("PK02", count, [id, len u32, data]...), for a pack that is
+// not the whole design - today the CREP map alone (object kind 3 = STORE_MAP, the MAP1 object).
+function packOfObjects(list) {
+  let total = 5;
+  list.forEach(function (o) { total += 5 + o.data.length; });
+  const buf = new Uint8Array(total);
+  let i = 0;
+  const put = function (v) { buf[i++] = v & 255; };
+  [0x50, 0x4B, 0x30, 0x32].forEach(put);
+  put(list.length);
+  list.forEach(function (o) {
+    put(o.id);
+    put(o.data.length & 255); put((o.data.length >>> 8) & 255);
+    put((o.data.length >>> 16) & 255); put((o.data.length >>> 24) & 255);
+    for (let k = 0; k < o.data.length; k++) buf[i++] = o.data[k];
+  });
+  return buf;
+}
+
+// Send ONLY the CREP map (MAP1) to the ticked nodes with the V4.6 batch method (SID + one broadcast
+// DATA stream).  The node re-parses MAP1 when the object commits (STORE_End -> store_refresh ->
+// map_load) and repaints on the reload-pending flag, so the new labels show up without touching the
+// designs, the fonts or the picture.
+function uploadMapOnly() {
+  const st = document.getElementById('mapstat');
+  function note(t, col) { if (st) { st.textContent = t; st.style.color = col || ''; } }
+  if (!MAP.length) { msg('the CREP map is empty - add at least one row first'); note('not sent: the CREP map is empty', '#fc8'); return; }
+  if (typeof window.v46UploadPack !== 'function') { msg('no V4.6 uploader on this page'); note('not sent: no V4.6 uploader on this page', '#fc8'); return; }
+  const data = mapObject();
+  const pk = packOfObjects([{ id: 3, data: data }]);
+  msg('sending the CREP map only (' + MAP.length + ' row(s), ' + data.length + ' B) to the ticked node(s) ...');
+  window.mapOnlyPending = true;                      /* the V4.6 batch follows it in #mapstat too */
+  note('CREP map (' + MAP.length + ' row(s), ' + data.length + ' B): starting the batch ...', '');
+  window.v46UploadPack(pk, 'CREP map only (MAP1, ' + MAP.length + ' rows, ' + data.length + ' B)');
 }
 
 function orientation() {
@@ -1818,9 +2090,12 @@ function bgObject(index) {
   w.str('BGD1'); w.u8(index);
 
   if (!f.bgImage) {
-    // no picture: send the palette colour so the node is explicit about what to paint
+    // no picture: send the colour so the node is explicit about what to paint. V5.0: the colour word is
+    // 24-bit in this object already (layout.c bg_restore RLE_SOLID -> LCD_FillArea), so a flat background
+    // chosen in the Windows dialog is full colour on a V4.6 AND a V5 node - nothing else is needed here.
+    const bc = hexToRgb(f.bgHex || PAL[f.bg] || '#000000');
     w.u16(0); w.u16(0); w.u8(0);
-    w.u32(NODE_COLOR[f.bg | 0] || 0);
+    w.u32(nodeColour(bc.r, bc.g, bc.b));
     return w.out();
   }
   // V2.24: THIS design's picture (bgImageFor(index)), not a single shared Image - see the note there.
@@ -1864,7 +2139,7 @@ function bgPixels(index) {
   // Fit, never stretch: keep the picture's own aspect ratio and letterbox it with the design's
   // background colour (the colour the node paints under the elements). Stretching a 1672x941 picture
   // into 854x480 distorted it by 1.79:1 vs 2.0:1 - circles became ellipses on the glass.
-  o.fillStyle = cssColour(NODE_COLOR[f.bg | 0] || 0);
+  o.fillStyle = f.bgHex || cssColour(NODE_COLOR[f.bg | 0] || 0);   /* V5.0: the 24-bit background colour */
   o.fillRect(0, 0, W, H);
   const sc = Math.min(W / im.naturalWidth, H / im.naturalHeight);
   const dw = Math.max(1, Math.round(im.naturalWidth * sc));
@@ -2016,7 +2291,12 @@ let   arrowMaskPx = 0;          // V2.17: explicit mask size (0 = follow the lar
 // built from a blob: URL does not survive the page, and the pack would silently fall back to the triangle.
 const arrowPng = {};
 
-function arrowBitmapFromImage(img, W, H) {
+// `mode` (V5.0): 1 / undefined = the V4.6 threshold (alpha > 100 && lum > 40) - a light background of the
+// PNG is INK, which is the frame the operator sees on the glass; 2 = the V5 proposal: an opaque light pixel
+// is BACKGROUND (alpha < 250), and when that still lights almost the whole mask (a dark arrow on a white or
+// photographic background) the polarity flips, so the ink is always the minority. arrowObject() (the pack)
+// keeps mode 1 until the firmware is updated.
+function arrowBitmapFromImage(img, W, H, mode) {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -2024,23 +2304,100 @@ function arrowBitmapFromImage(img, W, H) {
   g.drawImage(img, 0, 0, W, H);
   let data;
   try { data = g.getImageData(0, 0, W, H).data; } catch (e) { return null; }
-  const rb = (W + 7) >> 3, rows = [];
+  const v5 = (mode === 2);
+  const on = new Uint8Array(W * H);
+  let lit = 0;
   for (let y = 0; y < H; y++) {
-    const row = new Uint8Array(rb);
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
       const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      if (data[i + 3] > 100 && lum > 40) row[x >> 3] |= (0x80 >> (x & 7));
+      const v = (data[i + 3] > 100 && lum > 40 && (!v5 || data[i + 3] < 250)) ? 1 : 0;
+      on[y * W + x] = v;
+      lit += v;
     }
+  }
+  if (v5 && lit > (W * H * 3) / 4)          /* almost everything lit: that is a background, not an arrow */
+    for (let k = 0; k < on.length; k++) on[k] = on[k] ? 0 : 1;
+  const rb = (W + 7) >> 3, rows = [];
+  for (let y = 0; y < H; y++) {
+    const row = new Uint8Array(rb);
+    for (let x = 0; x < W; x++)
+      if (on[y * W + x]) row[x >> 3] |= (0x80 >> (x & 7));
     rows.push(row);
   }
   return rows;
 }
 
+// V5.0 PROPOSAL (preview): the mask the node would DRAW, as an image, so the canvas can stretch it into the
+// element box exactly the way draw_arrow() does (nearest neighbour, lit pixels only, nothing filled behind).
+//   V4.6 view -> the whole mask rectangle (that is the frame on the glass);
+//   V5   view -> trimmed to the ink bounding box, so the arrow fills the box and no border is left. That is
+//                the mask arrowObject() will emit once the firmware carries the render.
+const _arrowMaskCache = {};
+function arrowMaskCanvas(set, colour) {
+  const v5 = (previewMode() === V5_VIEW), sz = arrowSize(), img = arrowImages[set];
+  const ck = set + '|' + colour + '|' + sz.w + 'x' + sz.h + '|' + (v5 ? 'v5' : 'v46');
+  const hit = _arrowMaskCache[ck];
+  if (hit && hit.img === img) return hit.cv;                 /* a replaced picture is a new Image object */
+  const rows = img ? arrowBitmapFromImage(img, sz.w, sz.h, v5 ? 2 : 1) : null;
+  if (!rows) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }
+  let x0 = sz.w, x1 = -1, y0 = sz.h, y1 = -1;
+  for (let y = 0; y < sz.h; y++)
+    for (let x = 0; x < sz.w; x++)
+      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 < 0) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }   /* nothing lit: no answer */
+  if (!v5) { x0 = 0; y0 = 0; x1 = sz.w - 1; y1 = sz.h - 1; }                  /* V4.6: the mask is the rectangle */
+  const c = document.createElement('canvas');
+  c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+  const g = c.getContext('2d');
+  g.fillStyle = colour;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++)
+      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) g.fillRect(x - x0, y - y0, 1, 1);
+  _arrowMaskCache[ck] = { img: img, cv: c };
+  return c;
+}
+
 function arrowObject(index) {
-  const sz = arrowSize(), W = sz.w, H = sz.h, rb = (W + 7) >> 3;
-  let rows = arrowImages[index] ? arrowBitmapFromImage(arrowImages[index], W, H) : null;
+  const sz = arrowSize(), W = sz.w, H = sz.h;
+  let mw = W, mh = H;
+  // V5.0: the uploaded picture is thresholded with the V5 rule (an opaque light background is BACKGROUND,
+  // and the polarity flips when almost everything is lit) and the mask is TRIMMED to its ink bounding box.
+  // draw_arrow() stretches the mask into the element box (layout.c:531-553), so a trimmed mask fills the box
+  // with the arrow and leaves NO frame - that frame WAS the mask: the PNG background, thresholded as ink.
+  let rows = arrowImages[index] ? arrowBitmapFromImage(arrowImages[index], W, H, 2) : null;
+  if (rows) {
+    let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 < 0) {
+      rows = null;                             /* nothing lit: fall back to the built-in triangle */
+    } else {
+      mw = x1 - x0 + 1; mh = y1 - y0 + 1;
+      const tr = [];
+      for (let y = 0; y < mh; y++) {
+        const row = new Uint8Array((mw + 7) >> 3);
+        for (let x = 0; x < mw; x++)
+          if ((rows[y0 + y][(x0 + x) >> 3] >> (7 - ((x0 + x) & 7))) & 1) row[x >> 3] |= (0x80 >> (x & 7));
+        tr.push(row);
+      }
+      rows = tr;
+    }
+  }
   if (!rows) {
+    mw = W; mh = H;
+    const rb = (W + 7) >> 3;
     rows = [];
     for (let y = 0; y < H; y++) rows.push(new Uint8Array(rb));
 
@@ -2062,9 +2419,10 @@ function arrowObject(index) {
   }
 
   const w = wr();
-  w.str('ARR1'); w.u8(index); w.u16(W); w.u16(H); w.u8(0);
-  for (let y = 0; y < H; y++)
-    for (let i = 0; i < rb; i++) w.u8(rows[y][i]);
+  const mrb = (mw + 7) >> 3;
+  w.str('ARR1'); w.u8(index); w.u16(mw); w.u16(mh); w.u8(0);
+  for (let y = 0; y < mh; y++)
+    for (let i = 0; i < mrb; i++) w.u8(rows[y][i]);
   return w.out();
 }
 
@@ -2415,6 +2773,10 @@ function verifyNode() {
 }
 
 function sendVia() {
+  /* ONE UPLOAD AT A TIME: a second click while the first POST is still running queued a second serial run
+     behind the first (two runs, two node resets, and the CAN upload session dies). Refuse here; the button
+     is disabled while the request is in the air. The server refuses a second upload too (shared lock). */
+  if (sendVia.busy) { plog('an upload from this button is already running - wait for it'); return; }
   const sel = document.getElementById('via');
   const via = (sel && sel.value) || 'uart';
   if (!pack) { msg('build the pack first'); plog('nothing to send: build the pack first'); return; }
@@ -2479,10 +2841,14 @@ function sendVia() {
     }, 700);
   }
   const stopIt = function () { if (stopPoll) { clearInterval(stopPoll); stopPoll = null; } };
+  sendVia.busy = true;
+  const sb = document.getElementById('sendNow'); if (sb) sb.disabled = true;
+  const release = function () { sendVia.busy = false; const b2 = document.getElementById('sendNow'); if (b2) b2.disabled = false; };
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: btoa(bin) })
     .then(function (r) { return r.json(); })
     .then(function (d) {
       stopIt();
+      release();
       const box = document.getElementById('nodeverdict');
       if (d.ident) { box.textContent = describeIdent(d.ident); plog('node says: ' + describeIdent(d.ident)); }
       if (d.ok) {
@@ -2499,6 +2865,7 @@ function sendVia() {
     })
     .catch(function () {
       stopIt();
+      release();
       dl('lcd-node-pack.bin', new Blob([pack]));
       plog('no /panel/lcd route on this server - pack downloaded, use tools\\lcd-upload-uart.ps1 (serial) or lcd-upload.js (CAN)');
       msg('no /panel/lcd route on this server - pack downloaded, use the CLI uploader');
@@ -2511,306 +2878,583 @@ formats = presets();
   applyOrient();                     /* V2.17: the canvas takes the first design's orientation (H = 854x480) */
   buildMap();
   refreshCrepList();
-  buildFonts();
+  initFonts();                       /* V5.0: the font list is the Windows font list (cached, then live) */
   drawBg();
   const s = document.getElementById('pcrep');
   if (s && s.options.length) { s.selectedIndex = 0; pickCrep(); } else { draw(); }
 })();
 </script>
 
-<!-- ============================================================================
-     V3.6 CAN upload window  (separate on purpose)
-     ----------------------------------------------------------------------------
-     The upload above is the V2 path: it begins a transfer with no session, so a
-     V3 node answers NAK 10 and nothing moves. This window speaks the V3 session
-     protocol through tools/lcd-v36-upload-server.ps1 + lcd-can-v36-upload.js.
-     The serial send ("via = serial") and sendVia() are untouched.
-     ============================================================================ -->
-<section id="v36up" style="margin:28px 0 40px 0;padding:14px 16px;border:1px solid #455;
-                           border-radius:8px;background:#12181f;color:#dbe6f0;font:13px/1.5 system-ui,sans-serif">
-  <h2 style="margin:0 0 6px 0;font-size:16px;color:#8fd">CAN upload — V3.6 (UID session)</h2>
-  <div style="opacity:.75;margin-bottom:8px">
-    Needs the V3 firmware (IDENT <code>d3 = 0x06</code>) and a <b>500 kbit/s</b> bus.
-    The dongle serves one client; this window asks the GUI to release its CAN link for each run
-    (<code>/api/can/close</code>) and the GUI reopens it afterwards — nothing to click.
+
+<!-- ============================ V4.6 NODE UPDATE (additive) ============================ -->
+<section id="v46up" style="margin:28px 0 40px 0;padding:14px 16px;border:1px solid #455;border-radius:8px">
+  <h3 style="margin:0 0 8px 0">V4.6 — update the nodes (one shared DATA stream)</h3>
+  <div style="font:12px ui-monospace,monospace;opacity:.85;margin-bottom:8px">
+    Every participating node receives the SAME DATA frame at the same time - each frame is transmitted once.
+    Needs V4.6 firmware (SID assignment + OP_BATCH). The design comes from a <b>designer .json</b> (load it
+    here, or use the design open above) and travels in <b>two independent updates</b>: the <b>graphic pack</b>
+    (designs, fonts, CREP map, settings - <b>no background picture</b>) and the <b>background pictures</b>
+    (only the BGD1 objects, for every design that has one: Cabin H, Cabin V, Landing H, Landing V).
   </div>
-  <div id="v36stat" style="font:12px ui-monospace,monospace;opacity:.85;margin-bottom:10px">checking the dongle …</div>
-  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
-    <label>UID (24 hex — filled automatically)<br>
-      <input id="v36uid" size="30" value="" placeholder="detecting the node …" spellcheck="false"
-             autocomplete="off" style="font-family:ui-monospace,monospace;padding:4px"></label>
-    <button id="v36id" style="padding:6px 12px;cursor:pointer">0 · detect the node</button>
-    <label>SID<br><input id="v36sid" type="number" min="1" max="127" value="1" style="width:70px;padding:4px"></label>
-    <label>GEN<br><input id="v36gen" type="number" min="1" max="65535" placeholder="auto" style="width:90px;padding:4px"></label>
-    <label>only object #<br><input id="v36obj" type="number" min="1" placeholder="all" style="width:80px;padding:4px"></label>
-    <label>kbit/s<br>
-      <select id="v36kbps" style="padding:4px"><option>500</option><option>100</option><option>250</option></select></label>
-    <button id="v36probe" style="padding:6px 12px;cursor:pointer">1 · check session</button>
-    <button id="v36send" style="padding:6px 12px;cursor:pointer">2 · send the designer's pack</button>
+
+  <!-- 1. design source: the .json, not a pack file -->
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button id="v46jsonload" onclick="importJson()" style="padding:6px 12px;cursor:pointer">load design .json</button>
+    <button id="v46jsonsave" onclick="exportJson()" style="padding:6px 12px;cursor:pointer">save design .json</button>
+    <span id="v46jsoninfo" style="font:12px ui-monospace,monospace;opacity:.8">no .json loaded - the design open in the designer above is used</span>
   </div>
-  <div id="v36objs" style="margin:8px 0 8px 0;font:12px ui-monospace,monospace">
-    <button id="v36list" style="padding:4px 10px;cursor:pointer">list the pack's objects</button>
-    <span id="v36objinfo" style="opacity:.8;margin-left:8px">press it to see every object in the built pack and tick what to send</span>
-    <div id="v36objrows" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 14px"></div>
+
+  <!-- 2. nodes -->
+  <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <label style="font:12px ui-monospace,monospace">session <input id="v46ses" value="1" style="width:48px"></label>
+    <label style="font:12px ui-monospace,monospace" title="ACK gate: how many 64-frame node ACKs one host pause covers. The node ACKs every 64 frames; the host only STOPS to wait for one every MULT-th ACK. Each pause costs one dongle round trip (~0.4 s on WiFi), so bigger = faster, but a lost frame is noticed later. 16x = pause every 1024 frames (the maximum the upload server accepts).">ACK gate
+      <select id="v46ack">
+        <option value="1">1x (64)</option>
+        <option value="2">2x (128)</option>
+        <option value="4">4x (256)</option>
+        <option value="6">6x (384)</option>
+        <option value="8">8x (512)</option>
+        <option value="10">10x (640)</option>
+        <option value="12">12x (768)</option>
+        <option value="16" selected>16x (1024) - max</option>
+      </select>
+    </label>
+    <label style="font:12px ui-monospace,monospace" title="V5.0: the node reports the accepted-frame count in 16 bits (d1 = low, d3 = high), so a gate above 256 frames can be verified and the uploader's 256-frame clamp is lifted. Tick ONLY when every node of this batch runs V5.0 or newer - a V4.6 node puts floor_base in d3."><input type="checkbox" id="v46ack16"> 16-bit ACK count (V5 nodes)</label>
+    <label style="font:12px ui-monospace,monospace" title="progress: one OP_BATCH PROGRESS round (every node answers how far its store got) every N bursts of 24 frames. Bigger = fewer round trips, but a stalled upload is noticed later. 64 = every 1536 frames (the maximum the upload server accepts).">progress
+      <select id="v46every">
+        <option value="8">8 (192)</option>
+        <option value="16">16 (384)</option>
+        <option value="24">24 (576)</option>
+        <option value="32">32 (768)</option>
+        <option value="48">48 (1152)</option>
+        <option value="64" selected>64 (1536) - max</option>
+      </select>
+    </label>
+    <button id="v46detect" style="padding:6px 12px;cursor:pointer">detect nodes (fills the list)</button>
+    <button id="v46build" style="padding:6px 12px;cursor:pointer">build the pack from this design</button>
+    <span id="v46packinfo" style="font:12px ui-monospace,monospace;opacity:.8">no pack yet</span>
   </div>
-  <div id="v36state" style="margin:10px 0 6px 0;font-weight:600">—</div>
-  <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px 0">
-    <div style="flex:1;height:10px;background:#1b2430;border-radius:5px;overflow:hidden">
-      <div id="v36barfill" style="height:100%;width:0%;background:linear-gradient(90deg,#2f9,#8fd);transition:width .2s"></div>
+  <div id="packinfo" class="dim" style="margin-top:4px">no pack built yet</div>
+  <div id="v46objs" style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font:12px ui-monospace,monospace"></div>
+
+  <div style="margin-top:8px">
+    <div style="font:12px ui-monospace,monospace;opacity:.8">
+      detected nodes - tick the node(s) to update (SID 1, 2, ... in this order, max 64);
+      <b>set floor</b> writes the node's own NODE FLOOR setting (0..63) - the same action as the menu button on
+      the CAN doctor page
     </div>
-    <div id="v36bartext" style="font:11px ui-monospace,monospace;opacity:.85;min-width:260px">no transfer yet</div>
+    <div id="v46pick" style="display:flex;flex-direction:column;gap:4px;margin-top:4px;font:12px ui-monospace,monospace"></div>
+    <div id="v46picknone" style="font:12px ui-monospace,monospace;opacity:.7;margin-top:4px">no node detected yet - press "detect nodes"</div>
   </div>
-  <pre id="v36log" style="max-height:320px;overflow:auto;background:#0b0f14;padding:10px;border-radius:6px;
-                          margin:0;white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace"></pre>
+
+  <!-- 3. the two uploads + batch control -->
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button id="v46start" style="padding:6px 12px;cursor:pointer">upload graphic pack (no background)</button>
+    <button id="v46bg" style="padding:6px 12px;cursor:pointer">upload background pictures only</button>
+    <button id="v46sel" style="padding:6px 12px;cursor:pointer" title="send only the objects ticked in the list above">upload ticked objects</button>
+    <button id="v46stop" style="padding:6px 12px;cursor:pointer" disabled>stop</button>
+    <button id="v46recover" style="padding:6px 12px;cursor:pointer" disabled>recover (reconcile)</button>
+    <span id="v46hint" style="font:12px ui-monospace,monospace;opacity:.8"></span>
+  </div>
+
+  <div id="v46stat" style="font:12px ui-monospace,monospace;opacity:.85;margin:8px 0">no V4.6 update yet</div>
+  <div id="v46gbar" style="height:16px;background:#223;border-radius:4px;overflow:hidden;margin:6px 0">
+    <div id="v46gfill" style="height:100%;width:0%;background:linear-gradient(90deg,#2f9,#8fd)"></div>
+  </div>
+  <div id="v46gtext" style="font:11px ui-monospace,monospace;opacity:.9">global DATA 0 % · verified 0 / 0 node(s)</div>
+  <div id="v46nodes" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
+  <pre id="v46log" style="max-height:220px;overflow:auto;background:#0b0f14;padding:10px;border-radius:6px;
+                          margin:10px 0 0 0;white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace"></pre>
+  <div class="dim" style="margin-top:6px">
+    <a href="/flash" target="_blank" style="color:#7fd1ff">flash the firmware &rarr;</a>
+    (upload a .hex/.bin; the FTDI arms BOOT0/RESET itself, no jumper and no RESET press)
+  </div>
+  <!-- the old pack-file input: kept hidden until the backend stops reading it -->
+  <input id="v46pack" type="file" accept=".pkr,.bin,.pack" style="display:none">
 </section>
 <script>
 (function () {
-  var S = 'http://127.0.0.1:8092';
-  var el = function (i) { return document.getElementById(i); };
-  var L = el('v36log'), ST = el('v36state');
-  function say(t) { L.textContent += t + '\n'; L.scrollTop = L.scrollHeight; }
-  function state(t, col) { ST.textContent = t; ST.style.color = col || '#dbe6f0'; }
-  function uid() { return (el('v36uid').value || '').replace(/[^0-9A-Fa-f]/g, ''); }
-  function qs(forUpload) {
-    /* NOTE: no leading slash - these strings are appended to '/probe' and '/upload'. It used to start
-       with '/?', so the buttons requested /probe/?uid=... (path "/probe/") and every click answered
-       {"error":"unknown route"} while the identify button kept working. */
-    var q = '?uid=' + encodeURIComponent(uid()) + '&sid=' + (el('v36sid').value || 1) +
-            '&kbps=' + el('v36kbps').value;
-    if (el('v36gen').value) q += '&gen=' + el('v36gen').value;
-    /* "only object #N" - one object, for isolating a refusal. Sent with the upload only (a probe has no objects). */
-    if (forUpload && el('v36obj') && el('v36obj').value) q += '&obj=' + encodeURIComponent(el('v36obj').value);
-    return q;
+  /* V4.7: ONE PORT. The upload routes (/v46/*, /identify, ...) are served by the GUI server on 8088
+     itself (tools\icangui-web.ps1 forwards them to its loopback backend), so every URL here is
+     same-origin: S = '' -> '/v46/batch', '/identify'.  The old second origin http://127.0.0.1:8092 is
+     gone from the page: it needed a second server AND a hand-over of the dongle on every call. */
+  var S = '';
+  var $ = function (id) { return document.getElementById(id); };
+  var batch = null;       /* { nodes, seen, timer } while a V4.6 batch is being followed */
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  function say46(s) { $('v46hint').textContent = s || ''; }
+
+  /* ---- the node pick list ----------------------------------------------------------------
+     Detection used to fill a textarea and the operator DELETED the lines of the nodes he did not
+     want.  A tick list is what was asked for instead: one row per detected node with a check box,
+     nothing is removed by editing text, and the ticks (not a text edit) are what the batch is
+     built from.  Ticked rows, in list order, are SID 1, 2, ...
+     A node whose 24-hex UID is not known (the wire carries 20 of the 24 hex; the last 4 come from
+     the cache / the console) cannot be started: its box stays disabled and says why. */
+  var v46list = [];                       /* [{ uid, uid10, floor, flags, ticked }] */
+  var V46PICK_KEY = 'v46pick.list';
+  function v46Save() {
+    try { localStorage.setItem(V46PICK_KEY, JSON.stringify(v46list)); } catch (e) { }
   }
-  function handle(d) {
-    if (d.session) {
-      var map = { accepted: ['session OPEN (8B 00)', '#6f6'], 'no-session': ['refused: NAK 10 - no session', '#f88'],
-                  'uid-bad': ['refused: 8B 02 the UID is not this board', '#f88'],
-                  'uid-wanted': ['the node asked for the 96 bits again - the halves were lost on the lead; press 1 once more', '#fc8'],
-                  net: ['refused: SES_NET - not a 500 kbit/s programming bus', '#f88'],
-                  'stale-gen': ['refused: 8B 03 generation not newer', '#f88'],
-                  'bad-id': ['refused: 8B 05 session id 0', '#f88'],
-                  'no-node': ['no node answered at this rate', '#f88'], 'no-uid': ['UID incomplete', '#f88'],
-                  unknown: ['no verdict', '#fc8'] };
-      var m = map[d.session] || map.unknown;
-      state(m[0], m[1]);
+  function v46Load() {
+    try {
+      var a = JSON.parse(localStorage.getItem(V46PICK_KEY) || '[]');
+      if (Array.isArray(a)) v46list = a;
+    } catch (e) { v46list = []; }
+  }
+  function v46Ticked() {
+    var out = [];
+    for (var i = 0; i < v46list.length; i++) if (v46list[i].ticked && String(v46list[i].uid || '').length === 24) out.push(v46list[i].uid);
+    return out;
+  }
+  function v46RenderPick() {
+    var h = '';
+    for (var i = 0; i < v46list.length; i++) {
+      var n = v46list[i];
+      var ok = String(n.uid || '').length === 24;
+      var short = ok ? (n.uid.slice(0, 10) + '…' + n.uid.slice(-6)) : (String(n.uid10 || '') + '… (4 hex unknown)');
+      var fl = (n.floor === null || n.floor === undefined) ? '' : n.floor;
+      /* V4.7 GUI: a <div>, not a <label> - the row now holds an input of its own, and inside a <label> every
+         click on the floor box would toggle the "update this node" tick as well. */
+      h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" title="' + esc(ok ? n.uid : (n.uid10 || '')) + '">' +
+           '<input type="checkbox" data-i="' + i + '"' + (n.ticked ? ' checked' : '') + (ok ? '' : ' disabled') + '>' +
+           '<span style="min-width:230px">' + esc(short) + '</span>' +
+           '<span style="opacity:.7">floor ' + esc(fl === '' ? '-' : fl) +
+           (n.flags ? ('  flags 0x' + esc(n.flags)) : '') + '</span>' +
+           '<label style="opacity:.8">new floor <input type="number" min="0" max="63" data-fl="' + i + '" value="' +
+           esc(fl) + '" style="width:52px"></label>' +
+           '<button data-setfloor="' + i + '"' + (ok ? '' : ' disabled') +
+           ' style="padding:2px 8px;cursor:pointer" title="write the node\'s NODE FLOOR over CAN the V4.6 way: SID, wake, TARGET_SID, OP_APPLY(APPLY_FLOOR)">set floor</button>' +
+           (ok ? '' : '<span style="color:#f88">no 24-hex UID - cannot be updated (press "detect nodes" after the console line id: uid=)</span>') +
+           '</div>';
     }
-    if (typeof d.committed === 'number' && d.session === 'accepted') {
-      var good = (d.ok !== false) && d.committed > 0;
-      state((good ? 'session open · ' : 'session open · only ') + d.committed + ' object(s) committed' +
-            (d.ok === false ? ' — run FAILED (exit ' + d.exit + '), read the log above' : ''), good ? '#6f6' : '#f88');
+    $('v46pick').innerHTML = h;
+    $('v46picknone').style.display = v46list.length ? 'none' : '';
+    var boxes = $('v46pick').querySelectorAll('input[type=checkbox]');
+    for (var k = 0; k < boxes.length; k++) {
+      boxes[k].onchange = function () {
+        var j = parseInt(this.getAttribute('data-i'), 10);
+        if (v46list[j]) { v46list[j].ticked = !!this.checked; v46Save(); }
+      };
     }
-    (d.lines || []).forEach(line);
-    if (d.error) { say('ERROR: ' + d.error); state(d.error, '#f88'); }
-  }
-  /* PROGRESS LINES DRIVE A REAL BAR. The tool prints
-        PROGRESS <obj>/<total> <doneBytes>/<totalBytes> <pct> <KIND> <len>
-     once before and once after every object, so the bar moves while an object is retried as well. These lines
-     are consumed here and never dumped into the log box - the box stays readable. */
-  function bar(l) {
-    var m = String(l).match(/^PROGRESS (\d+)\/(\d+) (\d+)\/(\d+) (\d+) (\S+) (\d+)/);
-    if (!m) return;
-    var pct = parseInt(m[5], 10);
-    var f = document.getElementById('v36barfill'), t = document.getElementById('v36bartext');
-    if (f) f.style.width = pct + '%';
-    if (t) t.textContent = 'object ' + m[1] + '/' + m[2] + '  ·  ' + m[3] + ' / ' + m[4] + ' B  ·  ' + pct + ' %' +
-                           '  ·  ' + m[6] + ' ' + (m[7] === '0' ? '(working)' : m[7] + ' B');
-  }
-  function line(l) { if (/^PROGRESS /.test(l)) bar(l); else say(l); }
-  /* LIVE INDICATOR. The server used to return the tool's output only when the run had finished, so the window
-     showed "working …" with nothing behind it. The tool now writes to a file as it goes and /log tails it, so
-     this poller can show that frames are actually moving, how long, and which object is in flight. */
-  /* OBJECT CHOOSER. The pack is PK01/PK02: bytes 0..3 magic, byte 4 object count, then per object
-     1 byte kind-id, 2-or-4 bytes length (PK01/PK02), then the payload. The kind-id is NOT unique (five
-     fonts all carry id 1) - the index is byte 4 of the payload; MAP1/SET1 have none and are index 0.
-     Mirrors lcd-can-v36-upload.js:94-103 and proto.c:6-9. */
-  var KINDNAME = { 1: 'FONT', 2: 'LAYOUT', 3: 'MAP', 4: 'SET', 5: 'ARROW', 6: 'BG' };
-  function packObjects(p) {
-    var res = [];
-    if (!p || p.length < 5) return res;
-    var magic = String.fromCharCode(p[0], p[1], p[2], p[3]);
-    if (magic !== 'PK01' && magic !== 'PK02') return res;
-    var lb = (magic === 'PK02') ? 4 : 2, q = 5, n = p[4];
-    for (var i = 0; i < n && q + 1 + lb <= p.length; i++) {
-      var id = p[q];
-      var len = lb === 4
-        ? (p[q + 1] | (p[q + 2] << 8) | (p[q + 3] << 16) | (p[q + 4] << 24)) >>> 0
-        : (p[q + 1] | (p[q + 2] << 8));
-      var st = q + 1 + lb;
-      var tag = String.fromCharCode(p[st], p[st + 1], p[st + 2], p[st + 3]);
-      var idx = (id === 3 || id === 4) ? 0 : p[st + 4];
-      res.push({ n: i + 1, id: id, len: len, tag: tag, idx: idx });
-      q = st + len;
+    /* V4.7 GUI: "set floor" writes ONE node's NODE FLOOR over CAN the V4.6 way - SID, wake 'P',
+       TARGET_SID, OP_APPLY(APPLY_FLOOR, n, ses).  The legacy broadcast APPLY (the CAN doctor's menu
+       button) carries no session and a V4.6 node refuses it on CAN (NAK_BAD_SESSION), so the server
+       runs tools\lcd-can-v46-floor.js for this one UID (/v46/floor). */
+    var sb = $('v46pick').querySelectorAll('button[data-setfloor]');
+    for (var m = 0; m < sb.length; m++) {
+      sb[m].onclick = function () {
+        var btn = this;
+        var j = parseInt(btn.getAttribute('data-setfloor'), 10);
+        var n = v46list[j];
+        if (!n) return;
+        var inp = $('v46pick').querySelector('input[data-fl="' + j + '"]');
+        var f = parseInt(inp ? inp.value : '', 10);
+        if (!(f >= 0 && f <= 63)) { say46('floor must be 0..63'); return; }
+        if (String(n.uid || '').length !== 24) { say46('this node has no 24-hex UID - cannot address it'); return; }
+        btn.disabled = true;
+        say46('setting floor ' + f + ' on ' + n.uid.slice(0, 12) + '…  (SID -> wake -> TARGET_SID -> APPLY_FLOOR)');
+        fetch(S + '/v46/floor?uid=' + encodeURIComponent(n.uid) + '&floor=' + f)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            btn.disabled = false;
+            if (d && d.ok) {
+              n.floor = f; v46Save(); v46RenderPick();
+              say46('node ' + n.uid.slice(0, 12) + '… : floor ' + f + ' written and acknowledged (APPLY_FLOOR)');
+            } else {
+              say46('floor write failed: ' + ((d && d.error) || 'no answer from the upload server'));
+            }
+          })
+          .catch(function (e) { btn.disabled = false; say46('floor write failed: ' + e.message); });
+      };
     }
-    return res;
   }
-  function renderObjs() {
-    var p = (typeof pack !== 'undefined') ? pack : null;
-    var objs = packObjects(p), host = el('v36objrows');
-    host.innerHTML = '';
-    el('v36objinfo').textContent = objs.length
-      ? (objs.length + ' object(s) — untick what you do NOT want, then press 2')
-      : 'no pack built yet — press the button that builds the designer pack first';
-    objs.forEach(function (o) {
-      var lab = document.createElement('label');
-      lab.style.cssText = 'white-space:nowrap;cursor:pointer';
-      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
-      cb.className = 'v36pick'; cb.value = o.n;
-      lab.appendChild(cb);
-      lab.appendChild(document.createTextNode(' #' + o.n + ' ' + o.tag + ' ' + (KINDNAME[o.id] || ('kind' + o.id)) +
-                                               ' idx' + o.idx + ' (' + o.len + ' B)'));
-      host.appendChild(lab);
+  /* merge one /identify node into the list; a node seen for the first time starts ticked */
+  function v46Add(n) {
+    var u = String(n.uid || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    var u10 = String(n.uid10 || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    if (u.length === 20 && !u10) u10 = u;
+    for (var i = 0; i < v46list.length; i++) {
+      var e = v46list[i];
+      if ((u.length === 24 && e.uid === u) || (u.length !== 24 && u10 && e.uid10 === u10)) {
+        if (u.length === 24) e.uid = u;
+        e.floor = n.floor; e.flags = n.flags;
+        return false;
+      }
+    }
+    v46list.push({ uid: (u.length === 24 ? u : ''), uid10: u10, floor: n.floor, flags: n.flags, ticked: true });
+    return true;
+  }
+
+  function nodeRow(n) {
+    var uid = String(n.uid || '');
+    var short = uid.length > 16 ? (uid.slice(0, 10) + '…' + uid.slice(-6)) : uid;
+    var end2 = n.end2 === 'ok' ? 'END2 ok' : (n.end2 ? ('END2 ' + n.end2) : 'END2 -');
+    var st = n.nak ? ('NAK ' + n.nak.code) : end2;
+    var prog = (n.progress === null || n.progress === undefined) ? '-' : (n.progress === 255 ? 'no upload' : n.progress + ' %');
+    return '<div style="font:12px ui-monospace,monospace" title="' + esc(uid) + '">' +
+      'SID ' + esc(n.sid) + ' · ' + esc(short) + ' · ' + (n.sidOk ? 'SID ok' : 'SID -') + ' · ' +
+      (n.session || 'no session') + ' · ack ' + (n.ackSeq === null || n.ackSeq === undefined ? '-' : n.ackSeq) +
+      ' · progress ' + esc(prog) + ' · ' + esc(st) + '</div>';
+  }
+
+  /* global progress = bytes the SERVER sent once (never a per-node sum); success only when EVERY
+     node reports END2 ok - 100 % DATA alone is not success. */
+  function render(j, running) {
+    if (!j) { return; }
+    var nodes = j.nodes || [];
+    var ver = 0;
+    for (var i = 0; i < nodes.length; i++) if (nodes[i].end2 === 'ok') ver++;
+    var pct = j.totalBytes ? Math.min(100, Math.floor(100 * j.sentBytes / j.totalBytes)) : 0;
+    $('v46gfill').style.width = pct + '%';
+    $('v46gtext').textContent = 'global DATA ' + pct + ' % (' + (j.sentBytes || 0) + ' / ' + (j.totalBytes || 0) +
+      ' B, sent once) · verified ' + ver + ' / ' + nodes.length + ' node(s)' +
+      (ver === nodes.length && nodes.length && !running ? ' · BATCH VERIFIED' : '');
+    $('v46nodes').innerHTML = nodes.map(nodeRow).join('');
+    /* A journal that still says state=running while no uploader process exists is STALE (the process was
+       killed - e.g. the 8092 server was restarted, which hard-kills the sender).  It is what the server
+       refuses the next start with ("a previous V4.6 batch did not close ... POST /v46/recover"), so say
+       it here instead of showing a "running" batch that is not running. */
+    var stale = (j.state === 'running' && !running);
+    $('v46stat').textContent = 'batch ' + j.batch + ' · state ' + j.state + ' · phase ' + j.phase +
+      (j.error ? (' · ' + j.error) : '') + (running ? ' · running' : '') +
+      (stale ? ' · STALE: the uploader process is gone and the journal was never closed - press "recover (reconcile)"'
+             : (running ? '' : ' · (last batch, from the journal - nothing is running now)'));
+    $('v46stat').style.color = stale ? '#fc8' : '';
+    $('v46stop').disabled = !running;
+    $('v46recover').disabled = !(j.state === 'running' && !running);
+    /* V4.7: a batch started from the CREP map card reports in that card too (the V4.6 log box is far down
+       the page: the operator pressed "upload CREP map to nodes" and saw nothing at all). */
+    if (batch && batch.mapOnly) {
+      var ms = $('mapstat');
+      ms.textContent = 'CREP map: ' + (running ? 'uploading' : 'finished') + ' · ' + pct + ' % (' +
+        (j.sentBytes || 0) + ' / ' + (j.totalBytes || 0) + ' B) · verified ' + ver + ' / ' + nodes.length +
+        ' node(s) · ' + (j.error ? j.error : ('phase ' + j.phase));
+      ms.style.color = j.error ? '#fc8' : ((ver === nodes.length && nodes.length && !running) ? '#8f8' : '');
+    }
+  }
+
+  function poll() {
+    if (!batch) { return; }
+    fetch(S + '/v46/log?from=' + batch.seen).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && Array.isArray(d.lines) && d.lines.length) {
+        var el = $('v46log');
+        el.textContent += d.lines.join('\n') + '\n';
+        el.scrollTop = el.scrollHeight;
+        batch.seen = d.total;
+      }
+      if (d && d.journal) render(d.journal, !!d.running);
+      if (d && d.done && !d.running) {
+        clearInterval(batch.timer);
+        var j = d.journal || {}, nodes = j.nodes || [];
+        var allOk = nodes.length > 0 && nodes.every(function (n) { return n.end2 === 'ok'; });
+        $('v46stat').textContent = 'batch ' + (j.batch || '') + ' · finished, exit ' + d.exit + ' · ' +
+          (allOk && d.exit === 0 ? 'every node verified (END2 ok)' : 'NOT verified - see the node states and the log');
+        $('v46stop').disabled = true;
+        if (batch.mapOnly) {
+          var mf = $('mapstat');
+          var okMap = allOk && d.exit === 0;
+          mf.textContent = 'CREP map: ' + (okMap
+            ? ('UPLOADED - committed on ' + nodes.length + ' / ' + nodes.length + ' node(s) (END2 ok), exit 0')
+            : ('NOT verified - exit ' + d.exit + (j.error ? (' · ' + j.error) : '') + ' - see the V4.6 log below'));
+          mf.style.color = okMap ? '#8f8' : '#fc8';
+        }
+        batch = null;
+        /* V4.7: the batch was started through the 8088 proxy, which held the dongle for the run
+           (Invoke-UploadProxy).  The batch is over - give the CAN tabs their link back at once. */
+        try { fetch('/api/can/close?hold=0').catch(function () { }); } catch (e) { }
+      }
+    }).catch(function (e) { say46('status poll: ' + e.message); });
+  }
+
+  function readPack(file) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () {
+        var u8 = new Uint8Array(r.result), bin = '';
+        for (var i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+        res(btoa(bin));
+      };
+      r.onerror = function () { rej(new Error('cannot read the pack')); };
+      r.readAsArrayBuffer(file);
     });
   }
-  function pickedObjs() {
-    var cbs = document.querySelectorAll('#v36objrows input.v36pick');
-    if (!cbs.length) return '';                    /* list not shown yet -> everything */
-    var on = [];
-    for (var i = 0; i < cbs.length; i++) if (cbs[i].checked) on.push(cbs[i].value);
-    if (!on.length) return null;                   /* nothing ticked -> refuse */
-    if (on.length === cbs.length) return '';       /* all ticked -> send everything */
-    return on.join(',');
-  }
-  el('v36list').onclick = renderObjs;
-  var poll = null, t0 = 0;
-  function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
-  function finish(d) {
-    /* the final result, delivered by /log once the sender has exited */
-    stopPoll();
-    handle({ session: d.session, committed: d.committed, ok: d.ok, exit: d.exit, lines: [] });
-  }
-  function startPoll() {
-    var seen = 0;
-    t0 = Date.now();
-    poll = setInterval(function () {
-      fetch(S + '/log').then(function (r) { return r.json(); }).then(function (d) {
-        var ls = d.lines || [];
-        for (var i = seen; i < ls.length; i++) line(ls[i]);
-        if (ls.length > seen) seen = ls.length;
-        var secs = ((Date.now() - t0) / 1000).toFixed(1);
-        if (d.done) { finish(d); return; }
-        if (d.running) {
-          var last = '';
-          for (var k = ls.length - 1; k >= 0 && !last; k--) if (!/^PROGRESS /.test(ls[k])) last = ls[k];
-          state('TRANSMITTING  ' + secs + ' s · ' + ls.length + ' line(s)' +
-                (last ? ' · ' + String(last).slice(0, 70) : ''), '#fc8');
-        }
-      }).catch(function () { });
-    }, 700);
-  }
-  function call(path, body) {
-    L.textContent = ''; state('working …', '#fc8');
-    startPoll();
-    fetch(S + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: body || '' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        /* THE SERVER IS ASYNCHRONOUS NOW: /upload answers {started:true} at once and /log carries the live
-           lines and then the final result ({done:true}). Stopping the poller here is what made the window
-           look dead for the whole transfer. */
-        if (d && d.started) { state('run started — following the live log …', '#fc8'); return; }
-        stopPoll(); L.textContent = ''; handle(d);
-      })
-      .catch(function (e) {
-        stopPoll();
-        state('the V3.6 upload server is not running', '#f88');
-        say('start it with:  powershell -ExecutionPolicy Bypass -File tools\\lcd-v36-upload-server.ps1');
-        say(String(e));
-      });
-  }
-  function badUid() {
-    state('UID incomplete: ' + uid().length + '/24 hex', '#fc8');
-    if (uid().length === 20) say('the bus delivered 10 bytes; add the 4 missing hex from the console line  id: uid=…');
-    el('v36uid').focus();
-  }
-  /* AUTOMATIC UID. The window asks the node who it is (0x7E0 'I', read-only: no session, nothing written).
-     The answer carries TEN of the twelve UID bytes - uid[6..9] + floor + flags (firmware proto.h:65) - so the
-     tail of four hex is completed from the server's cache, keyed by those ten. First run: paste the full 24
-     once and it is remembered; every run after that needs no typing at all. */
-  function fillUid(d) {
-    var f = el('v36uid');
-    if (d.uid) {
-      f.value = d.uid;
-      state('node on floor ' + (d.floor || '?') + ' · UID read from the bus', '#6f6');
-      return;
+  /* ---- pack source: a .pkr/.bin file, or the DESIGNER PACK built in this page (the designer's own
+     buildPack() fills the page global `pack`).  A designer .json is a project, not a node pack. ---- */
+  function packInfo(u8) {
+    if (!u8 || u8.length < 5) return null;
+    var m = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+    if (m !== 'PK01' && m !== 'PK02') return null;
+    var lb = (m === 'PK02') ? 4 : 2, n = u8[4], q = 5, bytes = 0, obj = 0;
+    for (var i = 0; i < n; i++) {
+      if (q + 1 + lb > u8.length) return null;
+      var len = (lb === 4) ? ((u8[q + 1] | (u8[q + 2] << 8) | (u8[q + 3] << 16) | (u8[q + 4] << 24)) >>> 0)
+                           : (u8[q + 1] | (u8[q + 2] << 8));
+      q += 1 + lb + len; bytes += len; obj++;
     }
-    if (d.uid10) {
-      f.value = d.uid10;
-      state('UID 10 of 12 bytes read from the bus — the last 4 hex are not on the wire', '#fc8');
-      say('the identity answer is uid[6..9] + floor + flags (10 B); the other two bytes have no CAN route.');
-      say('append the 4 missing hex from the console line  id: uid=…  once — it is then cached for this node.');
-      return;
+    return obj ? { magic: m, objects: obj, bytes: bytes } : null;
+  }
+  function designerPackBytes() {
+    try { return (typeof pack !== 'undefined' && pack && packInfo(pack)) ? pack : null; } catch (e) { return null; }
+  }
+  function info46(name, u8) {
+    var i = packInfo(u8);
+    $('v46packinfo').textContent = i ? (name + '  —  ' + i.objects + ' object(s), ' + i.bytes + ' B (' + i.magic + ')')
+                                     : (name + ' — not a PK01/PK02 pack');
+  }
+  /* V4.7 GUI: the objects of a pack - kind, length, the four magic characters and the index byte the
+     kinds carry.  The operator ticks which of them to send; "graphic pack" / "backgrounds only" are
+     just presets of that selection (no separate route: the same /v46/batch sends the filtered pack). */
+  function packObjects(u8) {
+    if (!u8 || u8.length < 5) return [];
+    var m = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+    if (m !== 'PK01' && m !== 'PK02') return [];
+    var lb = (m === 'PK02') ? 4 : 2, n = u8[4], q = 5, out = [];
+    for (var i = 0; i < n; i++) {
+      if (q + 1 + lb > u8.length) break;
+      var kind = u8[q];
+      var len = (lb === 4) ? ((u8[q + 1] | (u8[q + 2] << 8) | (u8[q + 3] << 16) | (u8[q + 4] << 24)) >>> 0)
+                           : (u8[q + 1] | (u8[q + 2] << 8));
+      var st = q + 1 + lb;
+      var data = u8.subarray(st, st + len);
+      var magic = String.fromCharCode(data[0] || 32, data[1] || 32, data[2] || 32, data[3] || 32);
+      var idx = '';
+      if (kind === 1) idx = ' slot ' + data[4];
+      else if (kind === 2 || kind === 6) idx = ' design ' + data[4];
+      else if (kind === 5) idx = ' ' + (['up', 'down', 'both'][data[4]] || ('#' + data[4]));
+      out.push({ i: i, kind: kind, len: len, magic: magic, data: data, label: magic + idx });
+      q = st + len;
     }
-    state('no identity answer — the node is not listening at ' + el('v36kbps').value + ' kbit/s', '#f88');
+    return out;
   }
-  function detect() {
-    say("detecting the node: identity request 0x7E0 'I' (read-only) …");
-    fetch(S + '/identify?kbps=' + el('v36kbps').value)
-      .then(function (r) { return r.json(); })
-      .then(function (d) { (d.lines || []).forEach(function (l) { say(l); }); fillUid(d); })
-      .catch(function () { state('the V3.6 upload server is not running', '#f88'); });
+  /* one check box per object of the built pack.  `mode` is the button that asked for the list:
+     'gfx'  = graphic pack (everything but BGD1)   'bg' = background pictures only
+     'ticked' = keep the ticks the operator made    (nothing) = same as 'gfx' */
+  function v46RenderObjs(u8, mode) {
+    var objs = packObjects(u8), h = '';
+    var had = $('v46objs').querySelectorAll('input[type=checkbox]').length;
+    var keep = (mode === 'ticked' && had === objs.length) ? v46TickedObj() : null;
+    for (var i = 0; i < objs.length; i++) {
+      var o = objs[i];
+      var on;
+      if (mode === 'bg') on = (o.magic === 'BGD1');
+      else if (keep) on = !!keep[i];
+      else on = (o.magic !== 'BGD1');
+      h += '<label style="display:flex;gap:6px;align-items:center">' +
+           '<input type="checkbox" data-obj="' + i + '"' + (on ? ' checked' : '') + '>' +
+           '<span style="min-width:52px;opacity:.75">obj ' + (i + 1) + '</span>' +
+           '<span style="min-width:230px">' + esc(o.label) + '</span>' +
+           '<span style="opacity:.7">' + o.len + ' B' + (o.kind === 3 ? '  (CREP map)' : '') + '</span></label>';
+    }
+    $('v46objs').innerHTML = h || '<span style="opacity:.7">no pack built yet - press "build the pack from this design"</span>';
   }
-  function remember() {
-    if (uid().length !== 24) return;
-    fetch(S + '/remember?uid=' + uid()).catch(function () { });
+  function v46TickedObj() {
+    var out = {};
+    var boxes = $('v46objs').querySelectorAll('input[type=checkbox]');
+    for (var k = 0; k < boxes.length; k++) if (boxes[k].checked) out[parseInt(boxes[k].getAttribute('data-obj'), 10)] = 1;
+    return out;
   }
-  el('v36id').onclick = detect;
-  el('v36probe').onclick = function () {
-    if (uid().length !== 24) { badUid(); return; }
-    remember();
-    call('/probe' + qs(false), '');
+  /* a pack holding only the objects `pick(o, i)` accepts (packOfObjects is the designer's PK02 builder) */
+  function v46PackFrom(u8, pick) {
+    var objs = packObjects(u8), list = [];
+    for (var i = 0; i < objs.length; i++) if (pick(objs[i], i)) list.push({ id: objs[i].kind, data: objs[i].data });
+    if (!list.length) return null;
+    return packOfObjects(list);
+  }
+  function b64u8(u8) {
+    var s = '', step = 0x8000;
+    for (var i = 0; i < u8.length; i += step) s += String.fromCharCode.apply(null, u8.subarray(i, i + step));
+    return btoa(s);
+  }
+  function readRaw(file, cb) {
+    var r = new FileReader();
+    r.onload = function () { cb(new Uint8Array(r.result), null); };
+    r.onerror = function () { cb(null, 'cannot read ' + file.name); };
+    r.readAsArrayBuffer(file);
+  }
+  /* the pack for the batch: the chosen file, else the designer pack (built now if needed) */
+  function packForBatch(cb) {
+    var f = $('v46pack').files && $('v46pack').files[0];
+    if (f) { readRaw(f, function (u8, err) { cb(err ? null : u8, err ? null : f.name, err); }); return; }
+    var d = designerPackBytes();
+    if (d) { cb(d, 'designer-build', null); return; }
+    if (typeof buildPack !== 'function') { cb(null, null, 'no pack file and no designer builder in this page'); return; }
+    say46('building the designer pack from the design in this page …');
+    try { buildPack(); } catch (e) { cb(null, null, 'buildPack failed: ' + e); return; }
+    var t0 = Date.now();
+    (function wait() {
+      var p = designerPackBytes();
+      if (p) { cb(p, 'designer-build', null); return; }
+      if (Date.now() - t0 > 20000) { cb(null, null, 'the designer pack was not built (is a design loaded in this page?)'); return; }
+      setTimeout(wait, 200);
+    })();
+  }
+  $('v46build').onclick = function () {
+    if (typeof buildPack !== 'function') { say46('this page has no designer pack builder'); return; }
+    say46('building the designer pack from the design in this page …');
+    try { buildPack(); } catch (e) { say46('buildPack failed: ' + e); return; }
+    var t0 = Date.now();
+    (function wait() {
+      var p = designerPackBytes();
+      if (p) {
+        info46('designer-build', p); v46RenderObjs(p);
+        say46('pack ready - tick the objects to send: graphic pack = everything but BGD1, backgrounds = BGD1 only');
+        return;
+      }
+      if (Date.now() - t0 > 20000) { say46('the designer pack could not be built (load the design .json first)'); return; }
+      setTimeout(wait, 200);
+    })();
   };
-  el('v36send').onclick = function () {
-    if (uid().length !== 24) { badUid(); return; }
-    /* use the pack the designer has already built - the same `pack` variable sendVia() posts */
-    var p = (typeof pack !== 'undefined') ? pack : null;
-    if (!p || !p.length) { state('build the pack first (the button above the designer)', '#f88'); return; }
-    /* Show the object list on the first send so the tick boxes exist; afterwards use what is ticked. */
-    if (!document.querySelectorAll('#v36objrows input.v36pick').length) renderObjs();
-    var pick = pickedObjs();
-    if (pick === null) { state('nothing is ticked — tick at least one object', '#f88'); return; }
-    remember();
-    var s = '', i;
-    for (i = 0; i < p.length; i++) s += String.fromCharCode(p[i]);
-    say('sending ' + p.length + ' B over CAN at ' + el('v36kbps').value + ' kbit/s (UID session)' +
-        (pick ? ' — objects ' + pick : ' — all objects') + ' …');
-    call('/upload' + qs(true) + (pick ? ('&only=' + encodeURIComponent(pick)) : ''), btoa(s));
+  $('v46pack').onchange = function () {
+    var f = $('v46pack').files && $('v46pack').files[0];
+    if (!f) { say46('no pack file chosen - the designer pack will be used'); return; }
+    if (/\.json$/i.test(f.name)) {
+      info46(f.name, null);
+      say46(f.name + ' is a designer PROJECT (.json), not a node pack: load it with the designer\'s "load .json", then build the designer pack (or choose the designer\'s "download pack" file)');
+      return;
+    }
+    readRaw(f, function (u8, err) { if (err) { say46(err); return; } info46(f.name, u8); });
+  };
+  $('v46detect').onclick = function () {
+    say46('scanning the bus for nodes (one round = 0.64 s; many nodes can take a few minutes) …');
+    fetch(S + '/identify?kbps=100').then(function (r) { return r.json(); }).then(function (d) {
+      var list = (d && d.nodes) ? d.nodes : [];
+      if (!list.length && d && d.uid) list = [{ uid: d.uid, uid10: d.uid10, floor: d.floor, flags: d.flags }];
+      var added = 0, partial = 0;
+      list.forEach(function (n) {
+        if (v46Add(n)) added++;
+        if (String(n.uid || '').replace(/[^0-9A-Fa-f]/g, '').length !== 24) partial++;
+      });
+      if (list.length) {
+        v46Save(); v46RenderPick();
+        say46('found ' + list.length + ' node(s): ' + added + ' new' +
+              (partial ? ('; ' + partial + ' node(s) reported only 20 of 24 hex - the last 4 hex come from the cache/console, their box stays disabled') : '') +
+              ' - tick the node(s) to update');
+        return;
+      }
+      if (d && d.dongle === 'no answer') say46('the dongle did not answer at ' + (d.host || '192.168.1.52') + ':8090 - power-cycle it');
+      else say46((d && d.error) ? String(d.error) : 'no node answered (is the dongle free?)');
+    }).catch(function () { say46('upload server 8092 not reachable'); });
   };
 
-  /* On load, answer the question that was unanswerable before: can this window actually reach the dongle?
-     Three modules each thought they owned the link, so the state was invisible. Now it is printed. */
-  /* ON LOAD, NOTHING TOUCHES THE DONGLE.
-     The bridge serves ONE client and the GUI owns it. This window used to call /identify by itself on load,
-     and the server's "/" route opened a TCP socket to 8090 to test reachability - so merely opening this page
-     took the dongle's slot away from the GUI, which then reported "its listener is taken by one client".
-     Now: "/" = is the server up, "/uid" = the UID already known (cache file, no bus), "/gui" = the GUI's own
-     link state through its API. The bus is opened only when you press a button. */
-  function showLink(g) {
-    var b = {};
-    try { b = JSON.parse(g.body); } catch (e) { }
-    var st = el('v36stat');
-    st.textContent += (b.connected ? '   ·   GUI link: connected at ' + b.ip + ' (' + b.kbps + ' kbit/s)'
-                                   : '   ·   GUI link: not connected' + (b.error ? ' (' + b.error + ')' : ''));
-    st.style.color = b.connected ? '#8fd' : '#fc8';
+  /* one place that posts a pack to /v46/batch; every button ends up here */
+  function v46StartBatch(u8, name) {
+    var mapOnly = !!window.mapOnlyPending;
+    window.mapOnlyPending = false;
+    function mapNote(t, col) {
+      var e = document.getElementById('mapstat');
+      if (mapOnly && e) { e.textContent = t; e.style.color = col || ''; }
+    }
+    if (batch) { say46('a V4.6 batch is already being followed in this window'); mapNote('not sent: a V4.6 batch is already running', '#fc8'); return; }
+    var uids = v46Ticked();
+    if (!uids.length) { say46('tick at least one node in the list above (press "detect nodes" first)'); mapNote('not sent: tick at least one node in the list above (press "detect nodes" first)', '#fc8'); return; }
+    var ses = parseInt($('v46ses').value, 10);
+    if (!(ses >= 1 && ses <= 127)) { say46('session id must be 1..127'); return; }
+    if (!packInfo(u8)) { say46(name + ' is not a PK01/PK02 node pack'); return; }
+    info46(name, u8);
+    var b64 = b64u8(u8);
+    /* every detected node whose box is NOT ticked travels as "others": the engine clears its SID
+       (SID_SET 0) before the batch assigns SID 1, so TARGET_SID cannot open a session on it */
+    var others = [];
+    for (var i = 0; i < v46list.length; i++) {
+      var ln = v46list[i];
+      if (!ln.ticked && String(ln.uid || '').length === 24) others.push(ln.uid);
+    }
+    var payload = { nodes: uids.map(function (u) { return { uid: u, sid: ses, packName: name, pack: b64 }; }), others: others,
+                    ackMult: parseInt($('v46ack').value, 10) || 0,
+                    ack16: !!($('v46ack16') && $('v46ack16').checked),
+                    everyBursts: parseInt($('v46every').value, 10) || 0 };
+    fetch(S + '/v46/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { say46('refused: ' + (d.error || '?')); mapNote('REFUSED: ' + (d.error || '?'), '#fc8'); if (d.recovery) $('v46recover').disabled = false; return; }
+        $('v46log').textContent = '';
+        batch = { nodes: d.nodes, seen: 0, timer: null, mapOnly: mapOnly };
+        say46('started, pid ' + d.pid + ' · ' + name + ' · ' + uids.length + ' node(s)' +
+              (others.length ? (' · ' + others.length + ' other node(s) on the bus: SID cleared') : ''));
+        if (!mapOnly) { var ms0 = $('mapstat'); if (ms0) { ms0.textContent = ''; ms0.style.color = ''; } }
+        render({ batch: 'starting', state: 'running', phase: 'sid', nodes: d.nodes.map(function (n) {
+          return { uid: n.uid, sid: n.planSid || n.index, sidOk: false, session: '', ackSeq: null, progress: null, end2: null, nak: null };
+        }), sentBytes: 0, totalBytes: 0 }, true);
+        batch.timer = setInterval(poll, 500);
+      }).catch(function (e) { say46('start failed: ' + e.message); mapNote('START FAILED: ' + e.message, '#fc8'); });
   }
-  fetch(S + '/').then(function (r) { return r.json(); }).then(function (d) {
-    var st = el('v36stat');
-    st.textContent = 'upload server 8092: ok · dongle ' + d.host + ' · ' + d.kbps + ' kbit/s';
-    st.style.color = '#8fd';
-    fetch(S + '/uid').then(function (r) { return r.json(); }).then(function (u) {
-      if (u && u.uid) {
-        el('v36uid').value = u.uid;
-        state('UID known: ' + u.uid + '  (from the cache - nothing was sent to the node)', '#6f6');
-      } else {
-        state('UID not known yet - press "0 · detect the node" (that opens the dongle once)', '#fc8');
+  /* called by the CREP map card: send ONLY the CREP map (MAP1) to the ticked nodes */
+  window.v46UploadPack = function (u8, label) { v46StartBatch(u8, label || 'pack'); };
+
+  /* the three upload buttons: the same batch, a different object selection out of the built pack */
+  function v46UploadChosen(which) {
+    packForBatch(function (u8, name, err) {
+      if (err) { say46(err); return; }
+      if (!packInfo(u8)) { say46(name + ' is not a PK01/PK02 node pack'); return; }
+      v46RenderObjs(u8, which);          /* the tick boxes show what THIS button is about to send */
+      var pk, what;
+      if (which === 'gfx') { pk = v46PackFrom(u8, function (o) { return o.magic !== 'BGD1'; }); what = 'graphic pack (no background)'; }
+      else if (which === 'bg') { pk = v46PackFrom(u8, function (o) { return o.magic === 'BGD1'; }); what = 'background pictures only'; }
+      else {
+        var t = v46TickedObj();
+        pk = v46PackFrom(u8, function (o, i) { return !!t[i]; });
+        what = 'ticked object(s)';
       }
-    }).catch(function () { });
-    fetch(S + '/gui').then(function (r) { return r.json(); }).then(showLink).catch(function () { });
-  }).catch(function () {
-    var st = el('v36stat');
-    st.textContent = 'upload server 8092: NOT running - start it with:  ' +
-                     'powershell -ExecutionPolicy Bypass -File tools\\lcd-v36-upload-server.ps1';
-    st.style.color = '#f88';
-  });
+      if (!pk) { say46('nothing to send: there is no ' + what + ' in this pack'); return; }
+      v46StartBatch(pk, what);
+    });
+  }
+  $('v46start').onclick = function () { v46UploadChosen('gfx'); };
+  $('v46bg').onclick    = function () { v46UploadChosen('bg'); };
+  $('v46sel').onclick   = function () { v46UploadChosen('ticked'); };
+
+  /* the .json is the design source now: say so when one is loaded */
+  (function () {
+    var fi = document.getElementById('file');
+    if (fi) fi.addEventListener('change', function () {
+      var f = fi.files && fi.files[0];
+      $('v46jsoninfo').textContent = f ? ('design loaded: ' + f.name + ' - press "build the pack from this design"')
+                                       : 'no .json loaded - the design open in the designer above is used';
+    });
+  })();
+
+  /* NOTE: the body '{}' is MANDATORY, not decoration.  The GUI listener is .NET HttpListener: a POST with
+     no Content-Length is answered by ITSELF with "411 Length Required" and an HTML page (DOCTYPE ...) before
+     our route code ever runs - the page then did r.json() on that HTML and said
+     "stop failed: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON" (measured 2026-12-27). */
+  $('v46stop').onclick = function () {
+    fetch(S + '/v46/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json(); }).then(function (d) {
+      say46(d.ok ? 'stop requested - the uploader clears the SIDs and closes the batch' : ('stop refused: ' + d.error));
+    }).catch(function (e) { say46('stop failed: ' + e.message); });
+  };
+
+  $('v46recover').onclick = function () {
+    fetch(S + '/v46/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) { say46('recover refused: ' + d.error); return; }
+      $('v46log').textContent = '';
+      batch = { nodes: [], seen: 0, timer: null };
+      say46('reconciliation started, pid ' + d.pid + ' (fresh SIDs, new generation, OP_BATCH check)');
+      batch.timer = setInterval(poll, 500);
+    }).catch(function (e) { say46('recover failed: ' + e.message); });
+  };
+
+  /* page load: restore the tick list of the last detection, then show a journal left by an earlier
+     run (an unclosed one enables "recover") */
+  v46Load(); v46RenderPick();
+  fetch(S + '/v46/status').then(function (r) { return r.json(); }).then(function (d) {
+    if (d && d.journal) render(d.journal, !!d.running);
+    if (d && d.running) $('v46stat').textContent += ' · running (started ' + d.started + ')';
+    else if (d && d.journal) {
+      say46('showing the journal of the last batch - nothing is running now' +
+            ((d.journal.state === 'running') ? ' (it never closed: press "recover (reconcile)" before starting another)' : ''));
+    }
+  }).catch(function () { });
+
+
 })();
 </script>
+
+
+
+
+
+
+
 </body></html>

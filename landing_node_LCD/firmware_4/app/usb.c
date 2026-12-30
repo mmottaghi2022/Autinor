@@ -48,6 +48,11 @@ typedef struct {
 #define UREG        ((UsbRegs *)0x40005C00UL)
 #define UPMA        ((volatile uint16_t *)0x40006000UL)   /* packet memory: 16-bit access only */
 
+/* The two Mini-USB pins live in board.h next to the rest of the pin-out (PA11 = D-, PA12 = D+).
+   GPIOA->CRH covers PA8..PA15 with four bits per pin, so the field of pin N starts at (N - 8) * 4. */
+#define USB_DM_CRH  ((PIN_USB_DM - 8) * 4)
+#define USB_DP_CRH  ((PIN_USB_DP - 8) * 4)
+
 /* CNTR */
 #define CNTR_FRES       0x0001
 #define CNTR_RESETM     0x0400
@@ -870,14 +875,16 @@ void USB_Init(void)
        V2.1 first used floating inputs, and that cannot work: in input mode the transceiver's output
        driver is disconnected, so the board presented its 1.5k pull-up on D+ (the host therefore saw a
        device) but never transmitted a single bit - Windows reports that as error 43, "device
-       descriptor request failed", and the line status read back as the impossible SE1. */
-    GPIOA->CRH = (GPIOA->CRH & ~((0xFUL << 12) | (0xFUL << 16)))
-               |  (0x7UL << 12) | (0x7UL << 16);        /* PA11/PA12: open-drain output, 50 MHz */
-    GPIOA->BRR = (1UL << 11) | (1UL << 12);             /* SE0: force a disconnect                */
+       descriptor request failed", and the line status read back as the impossible SE1.
+       V4.0: the pin numbers come from board.h (PIN_USB_DM = PA11, PIN_USB_DP = PA12 - the Mini-USB
+       port, docs\hw\pinout-hardware-vs-firmware.md §2.3); CRH holds PA8..PA15, four bits per pin. */
+    GPIOA->CRH = (GPIOA->CRH & ~((0xFUL << USB_DM_CRH) | (0xFUL << USB_DP_CRH)))
+               |  (0x7UL << USB_DM_CRH) | (0x7UL << USB_DP_CRH);  /* D-/D+: open-drain output, 50 MHz */
+    GPIOA->BRR = LO(PIN_USB_DM) | LO(PIN_USB_DP);                     /* SE0: force a disconnect         */
     for (d = 0; d < 20000; d++)
         ;
-    GPIOA->CRH = (GPIOA->CRH & ~((0xFUL << 12) | (0xFUL << 16)))
-               |  (0xBUL << 12) | (0xBUL << 16);        /* PA11/PA12: AF push-pull, 50 MHz        */
+    GPIOA->CRH = (GPIOA->CRH & ~((0xFUL << USB_DM_CRH) | (0xFUL << USB_DP_CRH)))
+               |  (0xBUL << USB_DM_CRH) | (0xBUL << USB_DP_CRH);  /* D-/D+: AF push-pull, 50 MHz     */
 
     /* force a peripheral reset, then start from a known state */
     UREG->CNTR = CNTR_FRES;

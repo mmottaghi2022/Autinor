@@ -379,6 +379,28 @@ Yes, and the polling has no mode gate:
   interrupt queue and are applied immediately afterwards.
 
 
+### 4.8 CAN health counters (console key `I`, V4.2)
+
+`I` prints **one line** on demand and nothing per frame:
+
+```
+can: txnom=0 fovr=0 ldata=0 lctl=0 over=0 txwmax=37 irq=1 polldrn=0
+```
+
+| token | meaning |
+|---|---|
+| `txnom` | answers `ICAN_Send()` could not queue because all three bxCAN transmit mailboxes were busy (a dropped answer) |
+| `fovr` | FIFO0 overrun events seen — a frame lost in hardware (nothing else can reveal it) |
+| `ldata` / `lctl` / `over` | receive-ring losses: bulk DATA dropped, session-control frames dropped (**must stay 0**), frames replaced in a full ring |
+| `txwmax` | longest transmit-mailbox wait ever seen, in poll iterations: 720 = one worst-case 8-byte frame at 500 kbit/s = 0.23–0.26 ms |
+| `irq` / `polldrn` | 1 = the RX0 interrupt / the main-loop drain has carried at least one frame since boot |
+
+All values are **cumulative since reset**: press `I` before and after a run and subtract. The counters exist in
+every build; `I` is the only thing that prints them outside a `DIAG_TRACE` build (which prints per frame and is
+not usable for a full-size upload). In a production build `I` answers only when no upload is open — the console
+is muted while `PROTO_IsBusy()` (`uart.c`); a DIAG build answers at any time.
+
+
 A font on the node is **one glyph raster**: one family, one weight, one cell height. `FONT_SLOTS` is 9;
 slot 0 is reserved because `menu.c` draws the whole on-glass menu with `FONT_DrawChar(0, ...)` — it must
 hold the full printable ASCII at 8×16. Slots 1-8 hold whatever the design uses (`ELEMENT_MAX` is 8, so every

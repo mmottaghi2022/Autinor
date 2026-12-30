@@ -82,22 +82,28 @@ byId.pa = new FakeEl('select'); byId.pa.value = '0';
 byId.fmt = new FakeEl('select'); byId.fmt.value = '0';
 
 const windowStub = { addEventListener() {}, prompt() { return '5'; } };
-class ImageStub { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }
+class ImageStub {
+  constructor() { this.complete = true; this.naturalWidth = 1; this.naturalHeight = 1; }
+  addEventListener() {}                    /* buildPack() waits on 'load' only when a picture is decoding */
+}
 class FileReaderStub { readAsText() {} }
 
 // ------------------------------------------------------------- the page's JS ---
 const html = fs.readFileSync(page, 'utf8');
 const a = html.indexOf('<script>') + '<script>'.length;
-const b = html.lastIndexOf('</script>');
+// V5.0: the FIRST </script> after it - the page carries a second <script> block (the V4.6 update section),
+// and slicing to the last one put HTML between the two blocks into `new Function(...)`.
+const b = html.indexOf('</script>', a);
 if (a < 8 || b < a) { console.error('could not find the inline <script> in ' + page); process.exit(2); }
 const src = html.slice(a, b);
 
 const api = new Function('document', 'window', 'Image', 'FileReader', 'setTimeout', src + `
 return {
   FONT_SLOTS, FONT_PX_MAX, FONT_CELL_H_MAX, SYS_FONT,
-  fontTable, rasterFor, fontSpec, fontKey, charset, fontObject, layoutObject, checkDesigns,
+  fontTable, rasterFor, fontSpec, charset, fontObject, layoutObject, checkDesigns,
   migrateProject, project, presets, buildPack,
-  drawProps, buildFonts, draw,
+  drawProps, draw, setSystemFonts, familyName, FONT_BASE,
+  getFontFamilies: function () { return FONTLIST.slice(); },
   setSel: function (n) { sel = n; },
   getFormats: function () { return formats; },
   setFormats: function (f) { formats = f; },
@@ -161,8 +167,8 @@ tbl.forEach(function (f) {
 });
 
 const floorEl = p.formats[0].els.filter(function (e) { return e.type === 'floor'; })[0];
-check(!!floorEl && floorEl.fontPx === api.FONT_PX_MAX,
-      'the 300 px floor of design 0 keeps a height (capped only by the wire byte)',
+check(!!floorEl && floorEl.fontPx >= 250,
+      'the 300 px floor of design 0 keeps its height (no longer cut to a 128 px raster)',
       floorEl ? floorEl.fontPx + ' px' : 'no floor element');
 const floorFont = tbl.filter(function (f) { return f.slot === floorEl._slot; })[0];
 check(!!floorFont && floorFont.cellH * floorFont.scale >= 250,
@@ -217,31 +223,46 @@ if (pack) {
     const len = dv.getUint32(q + 1, true);
     const s0 = q + 5;
     const magic = String.fromCharCode(pack[s0], pack[s0 + 1], pack[s0 + 2], pack[s0 + 3]);
-    if (magic === 'FNT1') {
+    if (magic === 'FNT1' || magic === 'FNT2' || magic === 'FNT3') {
       fonts++;
-      const slot = dv.getUint8(s0 + 4), cw = dv.getUint8(s0 + 5), ch = dv.getUint8(s0 + 6);
-      const cnt = dv.getUint16(s0 + 8, true);
-      fnts.push('slot ' + slot + ' ' + cw + 'x' + ch + ' (' + cnt + ' glyphs, ' + len + ' B)');
-      const need = 10 + cnt + cnt * Math.ceil(cw / 8) * ch;
-      check(need === len, 'FNT1 slot ' + slot + ' length matches its cell', need + ' vs ' + len);
-    } else if (magic === 'LYT1') {
+      const v3 = (magic === 'FNT3');                  /* V5.0: FNT2 + count x u8 advance */
+      const v2 = (magic === 'FNT2' || v3);
+      const slot = dv.getUint8(s0 + 4);
+      const cw = v2 ? dv.getUint16(s0 + 5, true) : dv.getUint8(s0 + 5);
+      const ch = v2 ? dv.getUint16(s0 + 7, true) : dv.getUint8(s0 + 6);
+      const cnt = dv.getUint16(s0 + (v2 ? 10 : 8), true);
+      fnts.push(magic + ' slot ' + slot + ' ' + cw + 'x' + ch + ' (' + cnt + ' glyphs, ' + len + ' B)');
+      const need = (v2 ? 12 : 10) + cnt + (v3 ? cnt : 0) + cnt * Math.ceil(cw / 8) * ch;
+      check(need === len, magic + ' slot ' + slot + ' length matches its cell', need + ' vs ' + len);
+      if (v3) {
+        /* the advance table: one byte per glyph, 1..cw, and the cell must fit a byte (cw <= 255) */
+        let bad = 0;
+        for (let k = 0; k < cnt; k++) {
+          const a = dv.getUint8(s0 + 12 + cnt + k);
+          if (a < 1 || a > cw) bad++;
+        }
+        check(cw <= 255 && bad === 0, 'FNT3 slot ' + slot + ': every advance is 1..cw (' + cw + '), cell fits a byte',
+              bad + ' bad of ' + cnt);
+      }
+    } else if (magic === 'LYT1' || magic === 'LYT2') {
       layouts++;
+      const v2 = (magic === 'LYT2'), rec = v2 ? 18 : 16;
       const cnt = dv.getUint8(s0 + 6);
       for (let k = 0; k < cnt; k++) {
-        const t = dv.getUint8(s0 + 7 + k * 16);
-        const font = dv.getUint8(s0 + 7 + k * 16 + 9);
-        const size = dv.getUint8(s0 + 7 + k * 16 + 14);
+        const t = dv.getUint8(s0 + 7 + k * rec);
+        const font = dv.getUint8(s0 + 7 + k * rec + 9);
+        const size = dv.getUint8(s0 + 7 + k * rec + 14) | (v2 ? (dv.getUint8(s0 + 7 + k * rec + 17) << 8) : 0);
         if (t === 1 || t === 2 || t === 7) {
           check(font >= 1 && font <= api.FONT_SLOTS - 1,
-                'LYT1 design ' + dv.getUint8(s0 + 4) + ' element ' + k + ' (type ' + t + ') has an element font slot',
+                magic + ' design ' + dv.getUint8(s0 + 4) + ' element ' + k + ' (type ' + t + ') has an element font slot',
                 'font ' + font + ', size ' + size + ' px');
         }
       }
     }
     q = s0 + len;
   }
-  console.log('   ' + n + ' objects: ' + fonts + ' FNT1 (' + fnts.join(', ') + '), ' + layouts + ' LYT1');
-  check(fonts === Math.min(tbl.length, api.FONT_SLOTS - 1) + 1, 'one FNT1 per used font plus the menu font',
+  console.log('   ' + n + ' objects: ' + fonts + ' FNT (' + fnts.join(', ') + '), ' + layouts + ' layout(s)');
+  check(fonts === Math.min(tbl.length, api.FONT_SLOTS - 1) + 1, 'one FNT per used font plus the menu font',
         fonts + ' of ' + (tbl.length + 1));
 }
 
@@ -257,7 +278,8 @@ check(propHtml.indexOf('id="pfontpx"') >= 0, 'the Element card has a per-element
 check(propHtml.indexOf('id="pbold"') >= 0, 'the Element card has a per-element bold switch');
 const hintM = propHtml.match(/node: slot (\d+), raster (\d+)x(\d+) px, drawn x(\d+) = (\d+) px tall/);
 check(!!hintM, 'the card states what the node will draw', hintM ? hintM[0] : propHtml.slice(0, 120));
-check(propHtml.indexOf('300') < 0 || propHtml.indexOf('300 px') < 0, 'no stale 300 px anywhere in the card');
+// (the old "no stale 300 px" check was written when a height was silently cut to a 128 px raster; the height
+// the element asks for is honoured now, so 300 px in the card is correct - the hint above already checks it)
 
 // a non-text element must NOT offer font controls
 const rectIdx = els0.findIndex(function (e) { return e.type === 'rect'; });
@@ -266,16 +288,19 @@ api.drawProps();
 const rectHtml = byId.props ? byId.props.innerHTML : '';
 check(rectIdx < 0 || rectHtml.indexOf('id="pfam"') < 0, 'a rect element offers no font controls');
 
-api.buildFonts();
-const fontHtml = byId.fonts ? byId.fonts.innerHTML + (byId.fonts.children || []).map(function (c) {
-  return (c.innerHTML || '') + (c.textContent || '') + (c.children || []).map(function (k) {
-    return (k.textContent || '') + (k.innerHTML || ''); }).join('');
-}).join(' ') : '';
-const fontRows = (byId.fonts ? byId.fonts.children : []).map(function (c) {
-  return (c.textContent || '') + (c.children || []).map(function (k) { return k.textContent || ''; }).join('');
-}).join(' | ');
-check(/element fonts \(\d+ of \d+/.test(fontRows), 'the Fonts card lists the element fonts it derived', fontRows.slice(0, 160));
-check(fontRows.indexOf('294') < 0, 'the Fonts card does not claim a bogus raster');
+// V5.0: the "Fonts" card is gone (the Element card names slot, raster and height of the selected element),
+// and the family <select> is meant to be the WINDOWS font list, not a shortlist.
+const fams0 = api.getFontFamilies();
+check(fams0.length >= 13, 'the font list starts from the built-in families', fams0.length + ' families');
+const added = api.setSystemFonts(['Arial', 'Zebra Neue', 'arial', 'Segoe UI', 'Tahoma']);
+check(added === 2, 'setSystemFonts() adds the installed families once each (built-in names are not repeated)',
+      'added ' + added);
+const fams1 = api.getFontFamilies();
+check(fams1.indexOf('"Zebra Neue",sans-serif') >= 0, 'an installed family is offered to the element font select');
+check(fams1.indexOf('"Arial",sans-serif') >= 0, 'Arial is offered');
+check(fams1.filter(function (f) { return api.familyName(f) === 'tahoma'; }).length === 1, 'Tahoma is not listed twice');
+check(api.familyName('"Arial Black",Impact,sans-serif') === 'arial black', 'familyName() reads the bare family name');
+check(fams1.length === fams0.length + 2, 'the list only grew by the two new families', fams1.length + ' vs ' + fams0.length);
 
 // ------------------------------------------------------------------ verdict ---
 console.log('\n' + (fails ? 'FAILED: ' + fails + ' check(s)' : 'all checks passed'));

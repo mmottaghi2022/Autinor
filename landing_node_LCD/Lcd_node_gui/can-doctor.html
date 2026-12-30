@@ -21,9 +21,11 @@
 </style></head><body>
 
 <h1>CAN doctor <span class="dim">- shaft view</span></h1>
-<div class="dim">Two things are shown, and only these two: <b>which nodes are alive</b> (each answers the
- <b>0x7E0</b> broadcast with its floor, version and state, on 0x7E0 itself) and <b>which call each node
- writes on the bus</b> - <b>0x040 + floor</b>, DLC 1, data 1 = up, 2 = down, 3 = both, 0 = released.
+<div class="dim">Two things are shown, and only these two: <b>which nodes are on this bus</b> (each V3.1+ node
+ answers the <b>0x7E0</b> discovery with its <b>96-bit UID</b>, and the doctor gives it a <b>short id
+ (SID)</b> over the 'S' channel - a node that answers no discovery, e.g. V2.44, is still listed by the
+ 0x4E answer with its floor, version and state) and <b>which call each node writes on the bus</b> -
+ <b>0x040 + floor</b>, DLC 1, data 1 = up, 2 = down, 3 = both, 0 = released.
  "floor 1 sent UP at 13:20:41" is the whole answer a dead BTN jack needs.
  <a href="/lcdui">back to the designer</a></div>
 
@@ -43,7 +45,7 @@
 <div class="row">
   <span class="dim">ask a node</span>
   <button onclick="pingNode()">PING node (0x2A0)</button>
-  <button onclick="findNodes()">FIND nodes (0x7E0)</button>
+  <button onclick="findNodes()">FIND nodes (UID + SID)</button>
   <span class="dim" id="askOut">idle - nothing asked yet</span>
 </div>
 
@@ -60,15 +62,35 @@
 
 <div class="dim" id="now">idle - press "watch the bus", then press a call button</div>
 
-<h2>nodes alive (0x7E0 answer, one per floor)</h2>
-<table><thead><tr><th>floor</th><th>firmware</th><th>content</th><th>TEC</th><th>REC</th><th>uptime</th><th>seen at</th><th>menu</th></tr></thead>
-<tbody id="nodeRows"><tr><td colspan="8" class="dim">not asked yet</td></tr></tbody></table>
+<h2>nodes on this bus, <b>by UID</b> (short id = SID, 1..64, asked over the 'S' channel)</h2>
+<div class="dim" style="font-size:11px;margin:-2px 0 4px 0">
+  The row is the node's 96-bit UID (0x7E0 'I' discovery, answered by V3.1+ firmware). The <b>SID</b> is the
+  V4.6 short id: the doctor assigns it over the field bus ('S' LO/HI/SET) and the node answers SID_ACK with its
+  uid[0..3] - that ack is what makes the UID certain, a mis-paired UID is answered by nobody (shown as
+  "not verified"). A node that does not answer discovery at all (V2.x) still shows floor / firmware / TEC / REC.
+</div>
+<table><thead><tr><th>uid</th><th>SID</th><th>floor</th><th>firmware</th><th>content</th><th>TEC</th><th>REC</th><th>uptime</th><th>seen at</th><th>menu</th></tr></thead>
+<tbody id="nodeRows"><tr><td colspan="10" class="dim">not asked yet</td></tr></tbody></table>
 
 <h2>calls on the bus (0x040 + floor, what the nodes write)
   <button id="resetCalls" style="margin-left:10px;padding:1px 8px;font-size:11px">reset list</button>
   <span class="dim" style="font-size:11px">last 20</span></h2>
 <table><thead><tr><th>time</th><th>floor</th><th>button</th><th>node</th></tr></thead>
 <tbody id="callRows"><tr><td colspan="4" class="dim">nothing yet</td></tr></tbody></table>
+
+<!-- V4.7: learn a node's floor from its own call. Type the floor the node must have, arm it, then
+     press the call button on that node: the node writes 0x040 + <its current floor>, the table row
+     with that floor names it, and the floor typed here is written to it with the SAME APPLY_FLOOR
+     the node popup's Submit uses (/panel/lcd/floor, + the V4.6 session sequence when the node is 4.6). -->
+<h2>set a node's floor from its call (press the button on the node after arming)</h2>
+<div class="row" style="margin:0 0 6px 0">
+  <span class="dim">floor</span>
+  <input id="learnFloor" type="number" min="0" max="63" style="width:72px" placeholder="0..63">
+  <button id="armLearn" onclick="armLearn()">Arm - next call sets this floor</button>
+  <button id="cancelLearn" onclick="cancelLearn()" style="display:none">cancel</button>
+  <span id="learnMsg" class="dim" style="font-size:12px">arm it, then press a call button on the node -
+    the floor written here goes to the node that issued the call (0x040 + floor)</span>
+</div>
 
 <h2>debug log</h2>
 <pre id="log">ready</pre>
@@ -138,23 +160,137 @@ const stamp = (run, t) => 'r' + run + ' +' + (t / 1000).toFixed(2) + ' s';
 // Absolute time when the server sent one (HH:MM:SS from the bus trace), else the run-relative stamp.
 const when = e => (e.at ? e.at : stamp(e.run, e.t));
 
+// --- V4.7: learn a node's floor from its own call -------------------------------------------
+// A node writes 0x040 + <its floor setting> when its button is pressed, so a call names the node by
+// the floor it currently has.  Arm a floor here, press the button on the node: the node with that
+// floor is looked up in the table and the armed floor is written to it with the SAME APPLY_FLOOR the
+// node popup's Submit uses (/panel/lcd/floor?floor=N).  A V4.6 node ignores the session-less
+// broadcast, so when the node reports 4.6+ (or the broadcast gets no ack) the same route is called
+// with &uid=<the node's UID> and it runs the V4.6 session sequence (lcd-can-v46-floor.js, ~45 s).
+let learn = null, learnBusy = false;
+
+function secOfHms(t) { const m = /(\d+):(\d+):(\d+)/.exec(t || ''); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : -1; }
+function nowSec() { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); }
+function learnMsg(html) { $('learnMsg').innerHTML = html; }
+
+function armLearn() {
+  const f = parseInt($('learnFloor').value, 10);
+  if (!(f >= 0 && f <= 63)) { learnMsg('<span class="bad">floor must be 0..63</span>'); return; }
+  learn = { floor: f, atSec: nowSec(), armed: true };
+  $('cancelLearn').style.display = '';
+  $('armLearn').textContent = 'Re-arm';
+  learnMsg('<span class="ok2">armed</span> - press a call button on the node to set to floor <b>' + f + '</b>');
+  log('learn: armed for floor ' + f + ' - press the call button on that node now');
+}
+
+function cancelLearn() {
+  learn = null;
+  $('cancelLearn').style.display = 'none';
+  $('armLearn').textContent = 'Arm - next call sets this floor';
+  learnMsg('cancelled');
+  log('learn: cancelled');
+}
+
+// one call frame (0x040 + floor) seen on the bus -> write the armed floor to the node that issued it
+function learnFromCall(c) {
+  if (!learn || !learn.armed || learnBusy) return;
+  const s = secOfHms(c.at);
+  // call time minus arm time (wrapped to 0..86399): SMALL = the call came after the arm, a value
+  // near 86400 = the call is older than the arm (a report from a watch window that was already
+  // running) - that one is not ours.  (The first cut of this test had the sign the other way round,
+  // so the call that came 21 s AFTER the arm was dropped - 14:48:03 armed, call 14:48:24.)
+  if (s >= 0) {
+    const rel = (s - learn.atSec + 86400) % 86400;
+    if (rel > 85600) { log('learn: ignoring the call at floor ' + c.floor + ' (' + c.at + ') - it is older than the arm'); return; }
+  }
+  learn.armed = false;
+  const cands = Object.values(nodesNow).filter(x => x.floor === c.floor);
+  if (!cands.length) {
+    learnMsg('<span class="bad">call at floor ' + c.floor + ' (' + MASK(c.mask) + ') but no node in the table has that floor</span>' +
+             ' - press FIND while the node is on the bus');
+    log('learn: call floor ' + c.floor + ' - no node with that floor in the table');
+    return;
+  }
+  const pick = cands.find(x => x.verified === true) || cands.find(x => x.uid) || cands[0];
+  const who = (pick.uid || ('floor ' + pick.floor)) + (pick.sid ? ' SID ' + pick.sid : '') + (pick.ver ? ' v' + pick.ver : '');
+  const f = learn.floor;
+  const v46 = !!(pick.uid && pick.ver && parseFloat(pick.ver) >= 4.6);
+  if (cands.length > 1) log('learn: ' + cands.length + ' nodes sit on floor ' + c.floor + ' - using ' + who);
+
+  const done = d => {
+    learnBusy = false;
+    if (d && d.ok) {
+      learnMsg('<span class="ok2">floor ' + f + ' written</span> to ' + who + ' (was floor ' + c.floor + ')' +
+               (d.via === 'can-v46' ? ' - V4.6 session sequence acknowledged' : ' - node acknowledged on 0x2A1') +
+               (d.log ? '<br><span class="dim">' + d.log + '</span>' : ''));
+      log('learn: floor ' + f + ' -> ACK (' + who + ')' + (d.log ? ' | ' + d.log : ''));
+      pick.floor = f;
+      render();
+      $('cancelLearn').style.display = 'none';
+      $('armLearn').textContent = 'Arm - next call sets this floor';
+    } else {
+      learnMsg('<span class="bad">' + ((d && d.error) || 'the node did not acknowledge') + '</span>');
+      log('learn: floor ' + f + ' FAILED: ' + ((d && d.error) || 'no ack'));
+    }
+    if ($('loop').checked) setTimeout(() => watchBus(true), 300);
+  };
+  const fail = e => { learnBusy = false; learnMsg('<span class="bad">' + e.message + '</span>'); log('learn: ' + e.message); };
+
+  learnBusy = true;
+  learnMsg('call from ' + who + ' (floor ' + c.floor + ', ' + MASK(c.mask) + ') - writing floor ' + f +
+           (v46 ? ' (V4.6 session sequence, ~45 s) ...' : ' ...'));
+  log('learn: call floor ' + c.floor + ' from ' + who + ' -> set floor ' + f + (v46 ? ' (V4.6 sequence)' : ' (APPLY_FLOOR broadcast)'));
+  if (v46) {
+    api('/panel/lcd/floor?floor=' + f + '&uid=' + encodeURIComponent(pick.uid)).then(done).catch(fail);
+  } else {
+    api('/panel/lcd/floor?floor=' + f).then(d => {
+      if (d.ok || !pick.uid) { done(d); return; }
+      log('learn: APPLY_FLOOR broadcast refused (' + (d.error || 'no ack') + ') - trying the V4.6 sequence on ' + pick.uid.slice(0, 8) + '…');
+      learnMsg('broadcast refused - V4.6 session sequence on ' + pick.uid.slice(0, 8) + '… (~45 s) ...');
+      api('/panel/lcd/floor?floor=' + f + '&uid=' + encodeURIComponent(pick.uid)).then(done).catch(fail);
+    }).catch(fail);
+  }
+}
+
 // --- node menu popup ---------------------------------------------------------
-// Everything the popup shows comes from the node's own 0x7E0 answer, so it works on a board with an
+// Everything the popup shows comes from the node's own answers, so it works on a board with an
 // empty NAND and no graphics at all - which is exactly the board that needs its floor set.
 // Submit sends APPLY_FLOOR (OP_APPLY 0x05, arg 5) over CAN and reports success only on an 0x2A1 ack.
-let menuFloor = null;
+// V4.6: a node is identified by its UID (or its SID when it has one), NOT by its floor - three nodes
+// can share floor 0 - so the popup is opened by the table row's key, not by the floor.
+let menuKey = null;
 
-function openMenu(floor) {
-  const n = nodesNow[floor];
+const nodeKey = n => (n.uid ? n.uid : ('floor:' + n.floor));
+
+// V4.7: a report is the truth about who is on the bus - nodesNow must not keep rows the bus no longer
+// shows.  An UNVERIFIED candidate (a phantom UID, or a node that answers no discovery and is keyed by
+// floor) that the report does not list any more is dropped at once; a VERIFIED node is kept (it may
+// only be quiet this run) and dropped after 5 runs without it.  Without this a phantom UID
+// (50FF6C067587 58334450, 15:01:49) stayed in the table for ever as a fourth node.
+function pruneNodes(ns) {
+  const seen = new Set(ns.map(n => nodeKey(n)));
+  for (const k of Object.keys(nodesNow)) {
+    if (seen.has(k)) { nodesNow[k].miss = 0; continue; }
+    const n = nodesNow[k];
+    n.miss = (n.miss || 0) + 1;
+    if (n.verified !== true || n.miss >= 5) delete nodesNow[k];
+  }
+}
+
+function openMenu(key) {
+  const n = nodesNow[key];
   if (!n) { return; }
-  menuFloor = floor;
-  $('mTitle').textContent = 'floor ' + floor;
+  menuKey = key;
+  $('mTitle').textContent = n.uid ? (n.uid.slice(0, 12) + '…  SID ' + (n.sid || '-')) : ('floor ' + n.floor);
   $('mInfo').innerHTML =
-    'firmware <b>v' + n.ver + '</b> &nbsp; state <b>' + FLAG(n.flags) + '</b><br>' +
-    'TEC <b>' + n.tec + '</b> &nbsp; REC <b>' + n.rec + '</b> &nbsp; uptime <b>' + n.up + 's</b>' +
+    (n.uid ? 'uid <b>' + n.uid + '</b><br>' : '<span class="dim">no UID: this node does not answer discovery</span><br>') +
+    'short id (SID) <b>' + (n.sid ? (n.sid + (n.sidOk ? '' : ' <span class="bad">(no SID_ACK)</span>')) : '-') + '</b>' +
+    ' &nbsp; floor <b>' + n.floor + '</b><br>' +
+    'firmware <b>v' + (n.ver || '?') + '</b> &nbsp; state <b>' + ((n.flags >= 0) ? FLAG(n.flags) : '-') + '</b><br>' +
+    ((n.tec !== null && n.tec !== undefined) ? ('TEC <b>' + n.tec + '</b> &nbsp; REC <b>' + n.rec + '</b> &nbsp; uptime <b>' + n.up + 's</b> ') : '') +
     ' &nbsp; <span class="dim">seen ' + when(n) + '</span>' +
     ((n.flags & 8) ? '<br><span class="bad">this node is not at 100 kbit/s - set the bus selector to match its build before writing</span>' : '');
-  $('mFloor').value = floor;
+  $('mFloor').value = n.floor;
   $('mResult').textContent = '';
   $('mSubmit').disabled = false;
   $('menuModal').style.display = 'block';
@@ -162,7 +298,7 @@ function openMenu(floor) {
 
 function closeMenu() {
   $('menuModal').style.display = 'none';
-  menuFloor = null;
+  menuKey = null;
 }
 
 function submitFloor() {
@@ -177,12 +313,9 @@ function submitFloor() {
     $('mSubmit').disabled = false;
     if (d.ok) {
       $('mResult').innerHTML = '<span class="ok2">floor ' + f + ' accepted - the node acknowledged on 0x2A1</span>';
-      log('APPLY_FLOOR ' + f + ' -> ACK' + (menuFloor !== null ? ' (was floor ' + menuFloor + ')' : ''));
-      if (menuFloor !== null && nodesNow[menuFloor]) {
-        nodesNow[f] = nodesNow[menuFloor];
-        if (f !== menuFloor) { delete nodesNow[menuFloor]; }
-        render();
-      }
+      const n = (menuKey !== null) ? nodesNow[menuKey] : null;
+      log('APPLY_FLOOR ' + f + ' -> ACK' + (n ? ' (' + (n.uid || ('floor ' + n.floor)) + ')' : ''));
+      if (n) { n.floor = f; render(); }
     } else {
       $('mResult').innerHTML = '<span class="bad">' + (d.error || 'the node did not acknowledge') + '</span>';
       log('APPLY_FLOOR ' + f + ' FAILED: ' + (d.error || 'no ack'));
@@ -196,22 +329,38 @@ function submitFloor() {
 // Esc closes the popup, like any other dialog on the machine.
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
 
+const dash = v => ((v === null || v === undefined || v === '') ? '-' : v);
+
+// Rows are keyed by UID (V4.6: discovery + SID). A node that does not answer discovery (V2.x) has no
+// UID and is keyed by its floor instead - it is the only one that can be told apart by floor.
 function render() {
-  const floors = Object.keys(nodesNow).map(Number).sort((a, b) => a - b);
-  setRows('nodeRows', floors.map(f => {
-    const n = nodesNow[f];
-    return '<tr><td>' + n.floor + '</td><td>v' + n.ver + '</td><td>' + FLAG(n.flags) + '</td>' +
-           '<td>' + n.tec + '</td><td>' + n.rec + '</td><td>' + n.up + 's</td>' +
+  const keys = Object.keys(nodesNow).sort((a, b) => {
+    const x = nodesNow[a], y = nodesNow[b];
+    if (!!x.uid !== !!y.uid) return x.uid ? -1 : 1;          /* UID rows first */
+    if (x.uid && y.uid) return x.uid < y.uid ? -1 : 1;
+    return x.floor - y.floor;
+  });
+  setRows('nodeRows', keys.map(k => {
+    const n = nodesNow[k];
+    const sid = n.sid ? ((n.sidOk === false) ? (n.sid + ' <span class="bad">?</span>') : String(n.sid)) : '-';
+    return '<tr><td style="font:12px ui-monospace,monospace">' + (n.uid || '<span class="dim">(no UID)</span>') + '</td>' +
+           '<td><b>' + sid + '</b></td>' +
+           '<td>' + n.floor + '</td>' +
+           '<td>' + (n.ver ? ('v' + n.ver) : '-') + '</td>' +
+           '<td>' + ((n.flags >= 0) ? FLAG(n.flags) : '-') + '</td>' +
+           '<td>' + dash(n.tec) + '</td><td>' + dash(n.rec) + '</td>' +
+           '<td>' + ((n.up === null || n.up === undefined) ? '-' : (n.up + 's')) + '</td>' +
            '<td class="dim">' + when(n) + '</td>' +
-           '<td><button style="padding:1px 8px;font-size:11px" onclick="openMenu(' + n.floor + ')">menu</button></td></tr>';
-  }), 8);
+           '<td><button style="padding:1px 8px;font-size:11px" data-k="' + k + '" onclick="openMenu(this.dataset.k)">menu</button></td></tr>';
+  }), 10);
   // Only what the nodes WRITE on the bus: 0x040 + floor, DLC 1, 1 up / 2 down / 3 both / 0 released.
   // "floor 1 sent UP at 13:20:41, node v2.41" is the whole story a dead BTN jack needs.
   setRows('callRows', callsAll.map(c => {
-    const n = nodesNow[c.floor];
+    const n = Object.values(nodesNow).find(x => x.floor === c.floor);
+    const who = n ? ((n.uid ? n.uid.slice(0, 6) : 'floor') + (n.sid ? ' (SID ' + n.sid + ')' : '') + (n.ver ? ' v' + n.ver : '')) : '-';
     return '<tr><td class="dim">' + when(c) + '</td><td>' + c.floor + '</td>' +
            '<td class="' + (c.mask ? 'ok2' : 'dim') + '">' + MASK(c.mask) + '</td>' +
-           '<td class="dim">' + (n ? 'v' + n.ver : '-') + '</td></tr>';
+           '<td class="dim">' + who + '</td></tr>';
   }), 4);
 }
 
@@ -274,32 +423,46 @@ function pingNode() {
   });
 }
 
-// The same 0x7E0 broadcast the watch sends, as a one-shot: request d2 bit0 = 1 (NODE ALIVE), d3 = 0
-// (every node). Each answer carries floor, firmware, flags, uptime, TEC and REC - and it is fed into the
-// table above as well, so a node that only shows up here still gets a row (and its "menu" button).
+// FIND = a short identity scan: the doctor's watch route runs UID discovery ('I', 0x81/0x82/0x83) and
+// asks every V4.6 node for its short id ('S' -> SID_ACK).  It used to call /api/canlab/alive, which only
+// broadcasts the 0x4E "who is alive" - that answer carries FLOOR, never a UID, so FIND could not name a
+// node at all (four nodes, three of them at floor 0 -> two rows "(no UID)").
 function findNodes() {
-  $('askOut').textContent = 'broadcasting 0x7E0 "who is alive?" ...';
-  api('/api/canlab/alive').then(d => {
+  if (watching) { log('FIND skipped: a watch window is open on the bus'); return; }
+  const kbps = $('kbps').value;
+  $('askOut').textContent = 'scanning: 0x7E0 UID discovery + short id (SID) ...';
+  watching = true;
+  api('/panel/lcd/watch?secs=4&kbps=' + kbps).then(d => {
+    watching = false;
     if (!d || !d.ok) {
       $('askOut').textContent = 'FIND failed: ' + ((d && d.error) || 'no answer');
-      log('FIND 0x7E0 failed: ' + JSON.stringify(d));
+      log('FIND failed: ' + JSON.stringify(d));
       return;
     }
-    const n = d.nodes || [];
-    $('askOut').textContent = n.length
-      ? ('answered: ' + n.map(x => 'floor ' + x.floor + ' v' + x.ver + ' TEC ' + x.tec).join('  |  '))
-      : (d.sent + ' broadcast(s) sent, no node answered - a node with floor 0 stays silent on purpose');
-    log('FIND 0x7E0  sent ' + d.sent + '  answered ' + n.length);
-    n.forEach(x => {
-      log('  alive: floor ' + x.floor + '  fw ' + x.ver + '  ' + FLAG(x.flags) +
-          '  TEC ' + x.tec + '  REC ' + x.rec + '  up ' + x.up + 's');
-      nodesNow[x.floor] = { floor: x.floor, ver: x.ver, flags: x.flags, up: x.up,
-                            tec: x.tec, rec: x.rec, at: x.when, run: runs };
+    runs++;
+    const ns = d.nodes || [];
+    ns.forEach(n => { n.run = runs; nodesNow[nodeKey(n)] = n; });
+    if (ns.length) pruneNodes(ns);                         // V4.7: no stale / phantom rows
+    (d.calls || []).forEach(c => {
+      callsAll.unshift({ run: runs, t: c.t, at: c.at, floor: c.floor, mask: c.mask });
+      learnFromCall(c);                          // V4.7: FIND sees calls too - same learn rule
     });
-    if (n.length) render();
+    callsAll = callsAll.slice(0, 20);
+    render();
+    const withUid = ns.filter(n => n.uid);
+    $('askOut').textContent = ns.length
+      ? ('nodes: ' + ns.map(n => (n.uid ? (n.uid.slice(0, 6) + '… SID ' + (n.sid ? n.sid : '-')) : ('floor ' + n.floor + ' v' + n.ver))).join('  |  '))
+      : 'no node answered 0x7E0';
+    log('FIND: ' + ns.length + ' node(s), ' + withUid.length + ' by UID, SID ok ' + (d.sidOk || 0) +
+        (d.phantoms ? (', ' + d.phantoms + ' phantom UID(s) dropped') : ''));
+    ns.forEach(n => log('  ' + (n.uid || '(no UID)') + '  sid ' + (n.sid || '-') +
+                        (n.sidOk ? ' (verified)' : '') + '  floor ' + n.floor +
+                        (n.ver ? ('  v' + n.ver) : '') + ((n.flags >= 0) ? ('  ' + FLAG(n.flags)) : '')));
+    if (d.note) log(d.note);
   }).catch(e => {
+    watching = false;
     $('askOut').textContent = 'FIND failed: ' + e.message;
-    log('FIND 0x7E0 failed: ' + e.message);
+    log('FIND failed: ' + e.message);
   });
 }
 
@@ -351,12 +514,15 @@ function runWatch(again, secs, kbps) {
         return;
       }
       runs++;
-      // Keep the newest answer per floor (uptime and "seen at" must move on every run, not freeze at the
-      // first sighting), and keep every call so a press is never overwritten by a quiet run.
-      (d.nodes || []).forEach(n => { n.run = runs; nodesNow[n.floor] = n; });
+      // Keep the newest answer per NODE - keyed by UID (V4.6: discovery + SID), or by floor for a node
+      // that answers no discovery at all (V2.x). uptime and "seen at" move on every run, and every call
+      // is kept so a press is never overwritten by a quiet run.
+      (d.nodes || []).forEach(n => { n.run = runs; nodesNow[nodeKey(n)] = n; });
+      if ((d.nodes || []).length) pruneNodes(d.nodes);      // V4.7: no stale / phantom rows
       (d.calls || []).forEach(c => {
         callsAll.unshift({ run: runs, t: c.t, at: c.at, floor: c.floor, mask: c.mask });
         log('call: floor ' + c.floor + '  ' + MASK(c.mask) + (c.at ? '  at ' + c.at : ''));
+        learnFromCall(c);                        // V4.7: an armed floor goes to the node that called
       });
       callsAll = callsAll.slice(0, 20);          // last 20 is plenty to see a pattern
       render();
@@ -376,7 +542,7 @@ function runWatch(again, secs, kbps) {
       if (!d.nodes.length) {
         if (!noNodeWarned) { log('this run: no node answered 0x7E0'); noNodeWarned = true; }
       } else { noNodeWarned = false; }
-      if ($('loop').checked && !d.note) setTimeout(() => watchBus(true), 150);
+      if ($('loop').checked && !d.note && !learnBusy) setTimeout(() => watchBus(true), 150);
     })
     .catch(e => {
       watching = false;
@@ -392,5 +558,5 @@ tickClock();
 setInterval(tickClock, 1000);
 pollController();
 setInterval(pollController, 3000);
-log('ready - press "watch the bus": 0x7E0 goes out every 700 ms, nodes answer with their floor');
+log('ready - press "watch the bus": 0x7E0 alive every 700 ms + one UID discovery round per second; each V4.6 node then gets a short id (SID)');
 </script></body></html>

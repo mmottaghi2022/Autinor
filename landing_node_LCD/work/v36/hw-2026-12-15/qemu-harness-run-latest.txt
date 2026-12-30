@@ -1,0 +1,95 @@
+﻿=== 2026-12-15T13:51:59.1649520+03:30
+[run-qemu] preflight
+[run-qemu] qemu : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+[run-qemu] gdb  : D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gdb.exe
+[run-qemu] elf  : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+[run-qemu] logs : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-135159
+[run-qemu] starting qemu (-M mps2-an385 -nographic -S -gdb tcp::58359)
+[run-qemu] qemu pid = 19824
+[run-qemu] gdb port is listening
+[run-qemu] running gdb (batch, timeout 180 s)
+[run-qemu] verdict: PASS - all assertions and state checks matched   (exit 0)
+[run-qemu] summary: D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-135159\summary.txt
+runner exit=0
+=== newest summary:
+D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-135159
+run id      : 20261215-135159
+qemu        : C:\Users\User\AppData\Local\qemu\qemu-system-arm.exe
+elf         : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\store_harness_qemu.elf
+gdb port    : 58359
+verdict     : PASS - all assertions and state checks matched
+exit code   : 0
+
+sim_results pairs read from the target (21 pairs = 42 words):
+  id  1 = 0      want 0
+  id  2 = 0      want 0
+  id  3 = 0      want 0
+  id  4 = 1625   want 1625
+  id  5 = 0      want 0
+  id  6 = 0      want 0
+  id  7 = 0      want 0
+  id  8 = 0      want 0
+  id  9 = 0      want 0
+  id 10 = 0      want 0
+  id 11 = 9      want 9
+  id 12 = 0      want 0
+  id 13 = 0      want 0
+  id 14 = 0      want 0
+  id 15 = 5      want 5
+  id 16 = 0      want 0
+  id 17 = 0      want 0
+  id 18 = 0      want 0
+  id 19 = 0      want 0
+  id 20 = 6      want (op counter)
+  id 21 = 5      want (op counter)
+
+sim_done      : 1
+sim_nresults  : 42
+state         : count=1 nextPage=193 seq=4 upOn=0 oldOk=1 slot=1
+entry[0]      : used=165 kind=1 index=1 startPage=192 pages=1 len=1625 crc=3472269821
+
+gdb exit code : 0
+qemu exit code: 0
+logs          : D:\Projects\Autinor\landing_node_LCD\work\v36\sim\out\qemu-run-20261215-135159
+
+notes:
+  id 20 op counter changed: 6 (baseline 7)
+
+PASS - 19/19 assertions, 21/21 pairs, state and entry match, gdb rc=0, qemu rc=0
+--- gdb.log (tail 30)
+Breakpoint 1, sim_main () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:112
+112	    for (;;)
+RUNNER-STOP pc=0x10be
+RUNNER-DONE 1
+RUNNER-N 42
+RUNNER-PAIR 1 0
+RUNNER-PAIR 2 0
+RUNNER-PAIR 3 0
+RUNNER-PAIR 4 1625
+RUNNER-PAIR 5 0
+RUNNER-PAIR 6 0
+RUNNER-PAIR 7 0
+RUNNER-PAIR 8 0
+RUNNER-PAIR 9 0
+RUNNER-PAIR 10 0
+RUNNER-PAIR 11 9
+RUNNER-PAIR 12 0
+RUNNER-PAIR 13 0
+RUNNER-PAIR 14 0
+RUNNER-PAIR 15 5
+RUNNER-PAIR 16 0
+RUNNER-PAIR 17 0
+RUNNER-PAIR 18 0
+RUNNER-PAIR 19 0
+RUNNER-PAIR 20 6
+RUNNER-PAIR 21 5
+RUNNER-STATE count=1 nextPage=193 seq=4 upOn=0 oldOk=1 slot=1
+RUNNER-ENT used=165 kind=1 index=1 startPage=192 pages=1 len=1625 crc=3472269821
+RUNNER-COMPLETION: reached
+
+--- gdb.err
+warning: could not convert 'main' from the host encoding (CP1252) to UTF-32.
+This normally should not happen, please file a bug report.
+Remote communication error.  Target disconnected.: No error.
+
+=== done 2026-12-15T13:52:03.5752252+03:30

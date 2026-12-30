@@ -1,0 +1,63 @@
+﻿=== 2026-12-15T13:53:21.2148397+03:30
+=== gdb script written: C:\Temp\v36_gdb_demo.gdb
+warning: could not convert 'main' from the host encoding (CP1252) to UTF-32.
+This normally should not happen, please file a bug report.
+Reset_Handler () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:123
+123	    while (d < &_edata) *d++ = *s++;
+
+=== 1. breakpoint inside firmware code: STORE_Begin ===
+Breakpoint 1 at 0x57c: STORE_Begin. (2 locations)
+
+Breakpoint 1.1, STORE_Begin (kind=kind@entry=1 '\001', index=index@entry=1 '\001', len=len@entry=1625, crc=2226384291) at D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c:575
+575	    if (s_upOn)
+stopped at STORE_Begin: kind=1 index=1 len=1625 crc=0x84b3eda3
+#0  STORE_Begin (kind=kind@entry=1 '\001', index=index@entry=1 '\001', len=len@entry=1625, crc=2226384291) at D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c:575
+#1  0x00000e3e in upload (d=d@entry=0x2020292e <img_a> "\a&Edâó┴α\377\036=\\{Ü╣╪≈\0265TsÆ▒╨∩\016-Lkè⌐╚τ\006%Dcéí└▀■\035<[z\231╕╫÷\0254Sræ░╧ε\r,Kjë¿╟µ\005$Cb\201á┐▐²\034;Zy\230╖╓⌡\0243Rq\220»╬φ\f+Ji\210º╞σ\004#Ba\200ƒ╛▌ⁿ\033:Yxù╢╒⌠\0232Qp\217«═∞\v*Ihçª┼Σ\003\"A`\177₧╜▄√\0329Xwû╡╘≤\0221PoÄ¡╠δ\n)HgåÑ─π\002!@_~\235╝█·\0318Wvò┤╙≥\0210On\215¼╦Ω\t(Gfàñ├Γ\001 "..., len=1625, idx=1 '\001', kind=1 '\001') at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:39
+#2  0x00000ed0 in sim_main () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:67
+#3  0x0000111e in Reset_Handler () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:125
+--- next 4 instructions, then three single-steps:
+=> 0x57c <STORE_Begin>:	stmdb	sp!, {r0, r1, r2, r4, r5, r6, r7, r8, r9, r10, r11, lr}
+   0x580 <STORE_Begin+4>:	ldr.w	r8, [pc, #352]	@ 0x6e4 <STORE_Begin+360>
+   0x584 <STORE_Begin+8>:	mov	r5, r3
+   0x586 <STORE_Begin+10>:	ldrb.w	r3, [r8]
+0x00000580	575	    if (s_upOn)
+0x00000584	574	{
+0x00000586	575	    if (s_upOn)
+pc             0x586               0x586 <STORE_Begin+10>
+r0             0x1                 1
+r1             0x1                 1
+r2             0x659               1625
+r3             0x84b3eda3          -2068583005
+
+=== 2. run to STORE_End (the commit) ===
+Breakpoint 2 at 0x9dc: file D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c, line 762.
+
+Breakpoint 2, STORE_End () at D:\Projects\Autinor\landing_node_LCD\firmware_4\app\store.c:762
+762	    if (!s_upOn)
+stopped at STORE_End: state=2 written=0 fill=1625 len=1625
+e = <optimized out>
+prev = <optimized out>
+hadPrev = <optimized out>
+count0 = <optimized out>
+nextPage0 = <optimized out>
+
+=== 3. let the harness finish, break on the completion loop ===
+Breakpoint 3 at 0x10be: file D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c, line 112.
+
+Breakpoint 3, sim_main () at D:\Projects\Autinor\landing_node_LCD\work\v36\sim\harness.c:112
+112	    for (;;)
+sim_done=1 sim_nresults=42
+0x20202fdc <sim_results>:	1	0	2	0
+0x20202fec <sim_results+16>:	3	0	4	1625
+0x20202ffc <sim_results+32>:	5	0	6	0
+0x2020300c <sim_results+48>:	7	0	8	0
+0x2020301c <sim_results+64>:	9	0	10	0
+0x2020302c <sim_results+80>:	11	9	12	0
+0x2020303c <sim_results+96>:	13	0	14	0
+0x2020304c <sim_results+112>:	15	5	16	0
+0x2020305c <sim_results+128>:	17	0	18	0
+0x2020306c <sim_results+144>:	19	0	20	6
+0x2020307c <sim_results+160>:	21	5	0	0
+[Inferior 1 (process 1) detached]
+gdb exit=0
+=== done 2026-12-15T13:53:24.7190576+03:30

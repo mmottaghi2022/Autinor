@@ -121,6 +121,17 @@ extern uint32_t g_apb2_hz;
 // ------------------------------------------------------------- the CAN ----
 #define CAN_BAUD_PRESCALER  36      /* 36 MHz / 36 = 1 MHz tq -> 100 kbit/s       */
 
+// ---------------------------------------------------------- Mini-USB ------
+//  The Mini-USB connector (USB, 5-pin + shield) is the STM32F103 USB full-speed device port:
+//      PA11 = USB_DM  -> pin 44 -> R45 27 R -> USB.2 (D-)
+//      PA12 = USB_DP  -> pin 45 -> R48 27 R -> USB.3 (D+), R47 1.5 K pull-up to VDD
+//  USB.1 = VBUS = the VUSB rail (also PROGRAM.6), USB.5 = GND.  Both pins are driven by usb.c only
+//  when ENABLE_MINI_USB=1 (app.h); the production build leaves them at their reset state (floating
+//  input) and never enables the USB peripheral or the shared USB_LP_CAN1_RX0 interrupt.
+//  Cross-checked against the schematic: docs\hw\pinout-hardware-vs-firmware.md §2.3 and §4.
+#define PIN_USB_DM          11
+#define PIN_USB_DP          12
+
 // ------------------------------------------------------- panel timings ----
 #define LCD_FILL_MS_PER_MB  300     /* measured on this panel, used for sanity    */
 

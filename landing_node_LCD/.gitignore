@@ -23,3 +23,17 @@ firmware_2/vendor-cmsis/
 # The vendor's 5" display package (datasheets, their firmware tree, PCB files). Same rule as the root
 # .gitignore: vendor installations stay out of the repository.
 5inch display ips/
+
+# ---- V5.0 development line (firmware_5, copied from firmware_4 at V4.6) --------------------------
+# vendor-cmsis is a junction into the vendor CMSIS tree, recreated by link-cmsis.ps1 / build.ps1.
+firmware_5/vendor-cmsis/
+# Object files are regenerable. Only the linked artefacts in app\out (lcdnode.bin/.elf/.hex/.map), the
+# boot artefacts and the merged image in out\ are kept. Same rule for every tree.
+firmware_4/app/out/obj/
+firmware_4/boot/out/obj/
+firmware_5/app/out/obj/
+firmware_5/boot/out/obj/
+
+# ---- scratch build products of the V3.6 investigation (objects, qemu runs) ---------------------
+work/v36/build/
+work/v36/sim/out/

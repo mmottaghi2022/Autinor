@@ -1,6 +1,8 @@
-﻿=== build 16:11:05
+﻿=== build 12:36:44
 toolchain: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin
-argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gcc.exe -mcpu=cortex-m3 -mthumb -Os -g3 -std=gnu99 -DSTM32F10X_MD -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app -ID:\Projects\Autinor\landing_node_LCD\firmware_4\shared -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\CoreSupport -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x -ffunction-sections -fdata-sections -fno-common
+defines: ENABLE_MINI_USB=0 (production default - Mini-USB off)
+mini-usb: ENABLE_MINI_USB=0 -> sources main app lcd nand store font layout map proto ican ican_ring uart uio crep config menu crc32 uid ota_layout_guard
+argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin\arm-none-eabi-gcc.exe -mcpu=cortex-m3 -mthumb -Os -g3 -std=gnu99 -DSTM32F10X_MD -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app -ID:\Projects\Autinor\landing_node_LCD\firmware_4\shared -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\CoreSupport -ID:\Projects\Autinor\landing_node_LCD\firmware_4\app\..\vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x -ffunction-sections -fdata-sections -fno-common -DENABLE_MINI_USB=0
 --- application sources ---
   ok  main
   ok  app
@@ -14,14 +16,11 @@ argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i6
   ok  ican
   ok  ican_ring
   ok  uart
-  ok  usb
   ok  uio
   ok  crep
   ok  config
   ok  menu
   ok  crc32
-  ok  disk
-  ok  msc
   ok  uid
   ok  ota_layout_guard
 --- CMSIS ---
@@ -39,10 +38,11 @@ argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i6
   writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
   D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: warning: D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf has a LOAD segment with RWX permissions
   Memory region         Used Size  Region Size  %age Used
-             FLASH:       51140 B        55 KB     90.80%
-               RAM:       17720 B        20 KB     86.52%
+             FLASH:       46548 B        55 KB     82.65%
+               RAM:       13392 B        20 KB     65.39%
   size:    text	   data	    bss	    dec	    hex	filename
-  size:   51084	     56	  17672	  68812	  10ccc	D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf
---- built: hex 143918 B, bin 51140 B ---
---- image v3.6: D:\Projects\Autinor\landing_node_LCD\firmware_4\out\lcdnode-full-v3.6.bin  59332 B ---
+  size:   46496	     52	  13348	  59896	   e9f8	D:\Projects\Autinor\landing_node_LCD\firmware_4\app\out\lcdnode.elf
+--- mini-usb guard ok: no USB/MSC/DISK symbol in the image, USB_LP_CAN1_RX0_IRQHandler + fifo_drain present ---
+--- built: hex 131016 B, bin 46548 B ---
+--- image v4.6: D:\Projects\Autinor\landing_node_LCD\firmware_4\out\lcdnode-full-v4.6.bin  54740 B ---
 done

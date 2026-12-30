@@ -1,0 +1,31 @@
+{
+  // Starts the QEMU model of the store harness FROZEN at reset with a gdb server on :1234
+  // (see work\v36\sim\start-qemu-gdb.ps1). Used as preLaunchTask by .vscode\launch.json.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "qemu: harness (mps2-an385, gdb :1234)",
+      "type": "shell",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/work/v36/sim/start-qemu-gdb.ps1",
+        "-Port",
+        "1234"
+      ],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "qemu-gdb",
+        "pattern": { "regexp": "qemu-gdb-no-diagnostics" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^qemu: starting",
+          "endsPattern": "^qemu: gdb server listening"
+        }
+      }
+    }
+  ]
+}

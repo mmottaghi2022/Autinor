@@ -1,0 +1,574 @@
+# raw watch 2026-12-28 15:41:56  (150 s, /api/screen)
+
+-- 15:41:57.230  SCREEN  frames=104 f1=4054 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:41:58.970  SCREEN  frames=107 f1=4081 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:41:59.841  SCREEN  frames=108 f1=4082 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:01.103  SCREEN  frames=111 f1=4103 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:42:02.467  SCREEN  frames=112 f1=4120 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:04.211  SCREEN  frames=113 f1=4140 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:42:05.914  SCREEN  frames=118 f1=4162 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:06.839  SCREEN  frames=119 f1=4182 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:42:08.109  SCREEN  frames=120 f1=4197 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:09.381  SCREEN  frames=123 f1=4218 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:42:12.186  SCREEN  frames=124 f1=4235 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:13.966  SCREEN  frames=129 f1=4257 other=73
+   |0Top level            |
+   |1Highest level of the |
+   |2duplex               |
+   |3  12                 |
+   |4                     |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000801F00000000000000000000
+
+-- 15:42:15.302  SCREEN  frames=132 f1=4277 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:16.188  SCREEN  frames=134 f1=4294 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:17.957  SCREEN  frames=137 f1=4317 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  0                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:18.488  SCREEN  frames=139 f1=4325 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  2                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:19.774  SCREEN  frames=141 f1=4335 other=73
+   |0Question             |
+   |1Buttons configuration|
+   |2has changed. Do you  |
+   |3want to set them     |
+   |4automatically?       |
+   |5                     |
+   |6YES                NO|
+   row7 00000000000000000000000000000000000000
+
+-- 15:42:20.257  SCREEN  frames=142 f1=4344 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  2                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:20.808  SCREEN  frames=144 f1=4355 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  0                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:21.740  SCREEN  frames=145 f1=4358 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:22.232  SCREEN  frames=147 f1=4365 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  0                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:22.695  SCREEN  frames=148 f1=4371 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:23.576  SCREEN  frames=149 f1=4373 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:24.042  SCREEN  frames=150 f1=4379 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:24.530  SCREEN  frames=151 f1=4385 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  0                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:25.031  SCREEN  frames=152 f1=4393 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:25.970  SCREEN  frames=155 f1=4402 other=73
+   |0Main                 |
+   |1Access level after   |
+   |2registration and     |
+   |3fireman floor        |
+   |4  0                  |
+   |5                     |
+   |6Cancel          Enter|
+   row7 00000000000000000000F00100000000000000
+
+-- 15:42:27.637  SCREEN  frames=156 f1=4420 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:30.509  SCREEN  frames=157 f1=4467 other=73
+   |0Menu                 |
+   |1 Site configuration  |
+   |2 Commands            |
+   |3 Info & Visu.        |
+   |4 Assistance          |
+   |5 Board configuration |
+   |6Return          Enter|
+   row7 0000C0FFFF0000000000000000000000000000
+
+-- 15:42:30.965  SCREEN  frames=158 f1=4467 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 0000C00F000000000000000000000000000000
+
+-- 15:42:31.469  SCREEN  frames=159 f1=4477 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:32.009  SCREEN  frames=162 f1=4481 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:33.369  SCREEN  frames=163 f1=4501 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000F00000000000000000000
+
+-- 15:42:33.852  SCREEN  frames=167 f1=4508 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000C07F000000000000000000000000000000
+
+-- 15:42:35.131  SCREEN  frames=169 f1=4527 other=73
+   |0Menu                 |
+   |1 Site configuration  |
+   |2 Commands            |
+   |3 Info & Visu.        |
+   |4 Assistance          |
+   |5 Board configuration |
+   |6Return          Enter|
+   row7 0000C0FFFF0000000000000000000000000000
+
+-- 15:42:35.617  SCREEN  frames=170 f1=4531 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 0000C00F000000000000000000000000000000
+
+-- 15:42:36.066  SCREEN  frames=171 f1=4538 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 0000000000F800000000000000000000000000
+
+-- 15:42:36.537  SCREEN  frames=174 f1=4546 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 00000000000000000000000000FC0000000000
+
+-- 15:42:37.062  SCREEN  frames=176 f1=4554 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 00000000000000007F00000000000000000000
+
+-- 15:42:37.972  SCREEN  frames=179 f1=4561 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:40.884  SCREEN  frames=180 f1=4609 other=73
+   |0Menu                 |
+   |1 Site configuration  |
+   |2 Commands            |
+   |3 Info & Visu.        |
+   |4 Assistance          |
+   |5 Board configuration |
+   |6Return          Enter|
+   row7 0000C0FFFF0000000000000000000000000000
+
+-- 15:42:41.352  SCREEN  frames=183 f1=4614 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000000000F87F000000000000000000000000
+
+-- 15:42:41.855  SCREEN  frames=186 f1=4619 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000000000000FCFF00000000
+
+-- 15:42:42.735  SCREEN  frames=189 f1=4630 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:43.633  SCREEN  frames=190 f1=4631 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 00000000000000000000000000FCFF00000000
+
+-- 15:42:44.157  SCREEN  frames=195 f1=4639 other=73
+   |0Levels               |
+   |1 Top level         12|
+   |2 Bottom level       0|
+   |3 Main               0|
+   |4 Callback            |
+   |5.Out of service      |
+   |6Return          Enter|
+   row7 0000000000F87F000000000000000000000000
+
+-- 15:42:45.860  SCREEN  frames=198 f1=4662 other=73
+   |0  14:22  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:46.731  SCREEN  frames=200 f1=4668 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 0000C00F000000000000000000000000000000
+
+-- 15:42:47.222  SCREEN  frames=201 f1=4670 other=73
+   |0  14:23  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+-- 15:42:47.685  SCREEN  frames=202 f1=4678 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 0000C00F000000000000000000000000000000
+
+-- 15:42:48.171  SCREEN  frames=204 f1=4682 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 00000000000000007F00000000000000000000
+
+-- 15:42:48.641  SCREEN  frames=206 f1=4683 other=73
+   |0Cabin                |
+   |1 Closure on order  No|
+   |2 Empty cabin       No|
+   |3                     |
+   |4                     |
+   |5                     |
+   |6Return          Enter|
+   row7 0000C0FF3F0000000000000000000000000000
+
+-- 15:42:49.106  SCREEN  frames=207 f1=4688 other=73
+   |0Closure on order     |
+   |1quick close by       |
+   |2pressing sending     |
+   |3cabin                |
+   |4  No                 |
+   |5  Yes                |
+   |6Cancel          Enter|
+   row7 00000000000000000000C00000000000000000
+
+-- 15:42:49.627  SCREEN  frames=210 f1=4691 other=73
+   |0Cabin                |
+   |1 Closure on order  No|
+   |2 Empty cabin       No|
+   |3                     |
+   |4                     |
+   |5                     |
+   |6Return          Enter|
+   row7 0000C0FF3F0000000000000000000000000000
+
+-- 15:42:50.495  SCREEN  frames=212 f1=4694 other=73
+   |0Site configuration   |
+   |1 Levels              |
+   |2 Doors               |
+   |3 Buttons             |
+   |4 Signaling           |
+   |5.Timers              |
+   |6Return          Enter|
+   row7 00000000000000007F00000000000000000000
+
+-- 15:42:51.001  SCREEN  frames=214 f1=4704 other=73
+   |0Menu                 |
+   |1 Site configuration  |
+   |2 Commands            |
+   |3 Info & Visu.        |
+   |4 Assistance          |
+   |5 Board configuration |
+   |6Return          Enter|
+   row7 0000000000F807000000000000000000000000
+!! 15:43:08.066  OTHER payload |00|  (ring: [17]ICAN-V4.29 191025 ; [17]ICAN-V4.29 191025 ; [17]ICAN-V4.29 191025 ; [2]00)
+
+-- 15:44:07.734  SCREEN  frames=226 f1=6050 other=75
+   |0  14:24  28/12/2026  |
+   |1Mode: Fault          |
+   |2Level ?       0,00m/s|
+   |3Safeties: 1 6 8 10   |
+   |4Door: No connected   |
+   |5D61 Prog levels      |
+   |6                 Menu|
+   row7 000000000000000000000000000E0000000000
+
+# end 15:44:28

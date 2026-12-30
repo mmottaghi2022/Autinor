@@ -1,0 +1,254 @@
+# iCAN menu recording 2026-12-28 15:24:27  (120 s, /api/screen polling)
+
+--- screen 1  15:24:28.185  ok=True via=wifi  frames=22
+  |0Levels               |
+  |1.Main               0|
+  |2 Callback            |
+  |3 Out of service      |
+  |4 Altitudes           |
+  |5 Interdits           |
+  |6Return          Enter|
+  row7 00000000000000000000000000FC0700000000
+
+--- screen 2  15:24:30.566  ok=True via=wifi  frames=24
+  |0Menu                 |
+  |1 Site configuration  |
+  |2 Commands            |
+  |3 Info & Visu.        |
+  |4 Assistance          |
+  |5 Board configuration |
+  |6Return          Enter|
+  row7 0000C0FFFF0000000000000000000000000000
+
+--- screen 3  15:24:31.159  ok=True via=wifi  frames=25
+  |0  14:04  28/12/2026  |
+  |1Mode: Fault          |
+  |2Level ?       0,00m/s|
+  |3Safeties: 1 6 8 10   |
+  |4Door: No connected   |
+  |5D61 Prog levels      |
+  |6                 Menu|
+  row7 000000000000000000000000000E0000000000
+
+--- screen 4  15:24:38.162  ok=True via=wifi  frames=27
+  |0Site configuration   |
+  |1 Levels              |
+  |2 Doors               |
+  |3 Buttons             |
+  |4 Signaling           |
+  |5.Timers              |
+  |6Return          Enter|
+  row7 0000C00F000000000000000000000000000000
+
+--- screen 5  15:24:39.904  ok=True via=wifi  frames=29
+  |0Site configuration   |
+  |1 Levels              |
+  |2 Doors               |
+  |3 Buttons             |
+  |4 Signaling           |
+  |5.Timers              |
+  |6Return          Enter|
+  row7 00000000000000007F00000000000000000000
+
+--- screen 6  15:24:40.758  ok=True via=wifi  frames=31
+  |0Cabin                |
+  |1 Closure on order  No|
+  |2 Empty cabin       No|
+  |3                     |
+  |4                     |
+  |5                     |
+  |6Return          Enter|
+  row7 0000C0FF3F0000000000000000000000000000
+
+--- screen 7  15:24:43.642  ok=True via=wifi  frames=44
+  |0Closure on order     |
+  |1quick close by       |
+  |2pressing sending     |
+  |3cabin                |
+  |4  No                 |
+  |5  Yes                |
+  |6Cancel          Enter|
+  row7 00000000000000000000C00000000000000000
+
+--- screen 8  15:24:44.222  ok=True via=wifi  frames=47
+  |0Cabin                |
+  |1 Closure on order  No|
+  |2 Empty cabin       No|
+  |3                     |
+  |4                     |
+  |5                     |
+  |6Return          Enter|
+  row7 0000C0FF3F0000000000000000000000000000
+
+--- screen 9  15:24:44.800  ok=True via=wifi  frames=48
+  |0Closure on order     |
+  |1quick close by       |
+  |2pressing sending     |
+  |3cabin                |
+  |4  No                 |
+  |5  Yes                |
+  |6Cancel          Enter|
+  row7 00000000000000000000C00000000000000000
+
+--- screen 10  15:25:51.032  ok=True via=wifi  frames=50
+  |0Buttons              |
+  |1 Cabin               |
+  |2 At levels           |
+  |3 Mode      Collective|
+  |4 Hiding buttons      |
+  |5                     |
+  |6Return          Enter|
+  row7 0000C007000000000000000000000000000000
+
+--- screen 11  15:25:51.525  ok=True via=wifi  frames=52
+  |0Menu                 |
+  |1 Site configuration  |
+  |2 Commands            |
+  |3 Info & Visu.        |
+  |4 Assistance          |
+  |5 Board configuration |
+  |6Return          Enter|
+  row7 0000C0FFFF0000000000000000000000000000
+
+--- screen 12  15:25:52.001  ok=True via=wifi  frames=53
+  |0  14:06  28/12/2026  |
+  |1Mode: Fault          |
+  |2Level ?       0,00m/s|
+  |3Safeties: 1 6 8 10   |
+  |4Door: No connected   |
+  |5D61 Prog levels      |
+  |6                 Menu|
+  row7 000000000000000000000000000E0000000000
+
+--- screen 13  15:26:02.314  ok=True via=wifi  frames=54
+  |0Menu                 |
+  |1 Site configuration  |
+  |2 Commands            |
+  |3 Info & Visu.        |
+  |4 Assistance          |
+  |5 Board configuration |
+  |6Return          Enter|
+  row7 0000C0FFFF0000000000000000000000000000
+
+--- screen 14  15:26:02.784  ok=True via=wifi  frames=57
+  |0Top level            |
+  |1Highest level of the |
+  |2duplex               |
+  |3  12                 |
+  |4                     |
+  |5                     |
+  |6Cancel          Enter|
+  row7 00000000000000801F00000000000000000000
+
+--- screen 15  15:26:03.261  ok=True via=wifi  frames=58
+  |0Levels               |
+  |1 Top level         12|
+  |2 Bottom level       0|
+  |3 Main               0|
+  |4 Callback            |
+  |5.Out of service      |
+  |6Return          Enter|
+  row7 0000C07F000000000000000000000000000000
+
+--- screen 16  15:26:03.803  ok=True via=wifi  frames=61
+  |0Top level            |
+  |1Highest level of the |
+  |2duplex               |
+  |3  12                 |
+  |4                     |
+  |5                     |
+  |6Cancel          Enter|
+  row7 00000000000000801F00000000000000000000
+
+--- screen 17  15:26:05.635  ok=True via=wifi  frames=70
+  |0Levels               |
+  |1 Top level         12|
+  |2 Bottom level       0|
+  |3 Main               0|
+  |4 Callback            |
+  |5.Out of service      |
+  |6Return          Enter|
+  row7 0000C07F000000000000000000000000000000
+
+--- screen 18  15:26:06.088  ok=True via=wifi  frames=71
+  |0Top level            |
+  |1Highest level of the |
+  |2duplex               |
+  |3  12                 |
+  |4                     |
+  |5                     |
+  |6Cancel          Enter|
+  row7 00000000000000801F00000000000000000000
+
+--- screen 19  15:26:08.474  ok=True via=wifi  frames=72
+  |0Levels               |
+  |1 Top level         12|
+  |2 Bottom level       0|
+  |3 Main               0|
+  |4 Callback            |
+  |5.Out of service      |
+  |6Return          Enter|
+  row7 0000C07F000000000000000000000000000000
+
+--- screen 20  15:26:09.036  ok=True via=wifi  frames=75
+  |0  14:06  28/12/2026  |
+  |1Mode: Fault          |
+  |2Level ?       0,00m/s|
+  |3Safeties: 1 6 8 10   |
+  |4Door: No connected   |
+  |5D61 Prog levels      |
+  |6                 Menu|
+  row7 000000000000000000000000000E0000000000
+
+--- screen 21  15:26:20.172  ok=True via=wifi  frames=76
+  |0Menu                 |
+  |1 Site configuration  |
+  |2 Commands            |
+  |3 Info & Visu.        |
+  |4 Assistance          |
+  |5 Board configuration |
+  |6Return          Enter|
+  row7 0000C0FFFF0000000000000000000000000000
+
+--- screen 22  15:26:20.652  ok=True via=wifi  frames=79
+  |0Top level            |
+  |1Highest level of the |
+  |2duplex               |
+  |3  12                 |
+  |4                     |
+  |5                     |
+  |6Cancel          Enter|
+  row7 00000000000000801F00000000000000000000
+
+--- screen 23  15:26:21.213  ok=True via=wifi  frames=80
+  |0Levels               |
+  |1 Top level         12|
+  |2 Bottom level       0|
+  |3 Main               0|
+  |4 Callback            |
+  |5.Out of service      |
+  |6Return          Enter|
+  row7 0000C07F000000000000000000000000000000
+
+--- screen 24  15:26:25.772  ok=True via=wifi  frames=82
+  |0Menu                 |
+  |1 Site configuration  |
+  |2 Commands            |
+  |3 Info & Visu.        |
+  |4 Assistance          |
+  |5 Board configuration |
+  |6Return          Enter|
+  row7 0000C0FFFF0000000000000000000000000000
+
+--- screen 25  15:26:26.352  ok=True via=wifi  frames=83
+  |0  14:06  28/12/2026  |
+  |1Mode: Fault          |
+  |2Level ?       0,00m/s|
+  |3Safeties: 1 6 8 10   |
+  |4Door: No connected   |
+  |5D61 Prog levels      |
+  |6                 Menu|
+  row7 000000000000000000000000000E0000000000
+
+# end 15:26:27 - 25 distinct screens
+# file: d:\Projects\Autinor\landing_node_LCD\work\v47\ican-menu-recordings\menu-20261228-152427.txt

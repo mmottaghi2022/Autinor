@@ -1,0 +1,282 @@
+{
+ "v": 3,
+ "map": [
+  {
+   "crep": 1,
+   "label": "1",
+   "fmt": 0
+  },
+  {
+   "crep": 2,
+   "label": "2",
+   "fmt": 0
+  },
+  {
+   "crep": 3,
+   "label": "3",
+   "fmt": 0
+  },
+  {
+   "crep": 37,
+   "label": "GF",
+   "fmt": 0
+  }
+ ],
+ "sysFont": {
+  "family": "\"Bauhaus\",sans-serif",
+  "bold": false
+ },
+ "formats": [
+  {
+   "name": "CABIN A",
+   "bg": 0,
+   "els": [
+    {
+     "type": "name",
+     "x": 40,
+     "y": 30,
+     "w": 500,
+     "h": 50,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 44,
+     "arrow": 0,
+     "fg": 2,
+     "bg": 255,
+     "text": "CABIN A"
+    },
+    {
+     "type": "floor",
+     "x": 40,
+     "y": 110,
+     "w": 360,
+     "h": 280,
+     "align": 1,
+     "valign": 0,
+     "fontFamily": "\"Times New Roman\",serif",
+     "fontBold": false,
+     "fontPx": 400,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "call",
+     "x": 760,
+     "y": 120,
+     "w": 40,
+     "h": 40,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 2,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "text",
+     "x": 40,
+     "y": 420,
+     "w": 740,
+     "h": 36,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Bauhaus\",sans-serif",
+     "fontBold": false,
+     "fontPx": 48,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": "ATLAS tec      Cognika.tech"
+    },
+    {
+     "type": "oos",
+     "x": 439,
+     "y": 18,
+     "w": 700,
+     "h": 36,
+     "align": 0,
+     "valign": 1,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 4,
+     "bg": 255,
+     "text": "Out of Service"
+    },
+    {
+     "type": "oosf",
+     "x": 475,
+     "y": 63,
+     "w": 700,
+     "h": 36,
+     "align": 0,
+     "valign": 1,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 4,
+     "bg": 255,
+     "text": "Out of Service - F"
+    }
+   ]
+  },
+  {
+   "name": "CABIN B",
+   "bg": 0,
+   "els": [
+    {
+     "type": "floor",
+     "x": 24,
+     "y": 32,
+     "w": 400,
+     "h": 400,
+     "align": 1,
+     "valign": 1,
+     "fontFamily": "\"Times New Roman\",serif",
+     "fontBold": false,
+     "fontPx": 400,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "name": "LAND A",
+   "bg": 0,
+   "els": [
+    {
+     "type": "rect",
+     "x": 0,
+     "y": 0,
+     "w": 854,
+     "h": 10,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 5,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "floor",
+     "x": 60,
+     "y": 90,
+     "w": 420,
+     "h": 300,
+     "align": 1,
+     "valign": 0,
+     "fontFamily": "\"Arial Black\",Impact,sans-serif",
+     "fontBold": true,
+     "fontPx": 200,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "arrow",
+     "x": 520,
+     "y": 110,
+     "w": 90,
+     "h": 110,
+     "align": 1,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 3,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "call",
+     "x": 780,
+     "y": 300,
+     "w": 40,
+     "h": 40,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 2,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "text",
+     "x": 60,
+     "y": 420,
+     "w": 740,
+     "h": 40,
+     "align": 0,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": "LANDING"
+    }
+   ]
+  },
+  {
+   "name": "LAND B",
+   "bg": 0,
+   "els": [
+    {
+     "type": "floor",
+     "x": 0,
+     "y": 60,
+     "w": 620,
+     "h": 400,
+     "align": 1,
+     "valign": 0,
+     "fontFamily": "\"Arial Black\",Impact,sans-serif",
+     "fontBold": true,
+     "fontPx": 200,
+     "arrow": 0,
+     "fg": 1,
+     "bg": 255,
+     "text": ""
+    },
+    {
+     "type": "arrow",
+     "x": 660,
+     "y": 80,
+     "w": 120,
+     "h": 140,
+     "align": 1,
+     "valign": 0,
+     "fontFamily": "\"Segoe UI\",system-ui,sans-serif",
+     "fontBold": false,
+     "fontPx": 32,
+     "arrow": 0,
+     "fg": 3,
+     "bg": 255,
+     "text": ""
+    }
+   ]
+  }
+ ],
+ "active": 0,
+ "arrows": [],
+ "crep": 1
+}

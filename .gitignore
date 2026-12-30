@@ -19,6 +19,8 @@
 # --- third-party binaries / downloaded tooling -----------------------------
 /tools/can/
 /tools/out/ghidra/
+# V5.0: the ARM GNU toolchain is a ~1 GB download (tools\out\get-arm-gcc.ps1), never repository content
+/tools/gcc-arm/
 
 # tools\ghidra and tools\disasm hold our own analysis scripts (docs\ cites them), so
 # only the downloaded/derived material inside them stays out.

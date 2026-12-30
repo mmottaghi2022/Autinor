@@ -83,6 +83,30 @@ $all = @(
        flags = @('-DSTM32F10X_MD',
                  ('-I' + $app), ('-I' + (Join-Path $fw 'shared')),
                  ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\CoreSupport')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x'))) },
+    # V4.3 (S-A): the response identity block, the S1 silence, targeted PING/PROGRESS, the E1 TARGET
+    # hand-over and the DLC != 8 reject - the REAL proto.c + ican_ring.c with a functional STORE/UID model.
+    @{ name = 'proto_v43_test';
+       src   = @((Join-Path $here 'proto_v43_test.c'), (Join-Path $app 'proto.c'), (Join-Path $app 'ican_ring.c'));
+       flags = @('-DSTM32F10X_MD',
+                 ('-I' + $app), ('-I' + (Join-Path $fw 'shared')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\CoreSupport')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x'))) },
+    # V4.4 (S-B1): the identified attempt - BEGIN2 attempt id + high-water, the duplicate no-op, the
+    # legacy-command guards, PROGRESS status 6, END2 (status 7/8 with the id echo) and ABORT2.
+    @{ name = 'proto_v44_test';
+       src   = @((Join-Path $here 'proto_v44_test.c'), (Join-Path $app 'proto.c'), (Join-Path $app 'ican_ring.c'));
+       flags = @('-DSTM32F10X_MD',
+                 ('-I' + $app), ('-I' + (Join-Path $fw 'shared')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\CoreSupport')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x'))) },
+    # V4.6: temporary SID ('S' on 0x7E0, field rate), TARGET_SID (one-frame session open), slotted
+    # broadcast answers (periodic DATA ACK, DATA NAK, END2 result, OP_BATCH) + the V4.4 regression.
+    @{ name = 'proto_v46_test';
+       src   = @((Join-Path $here 'proto_v46_test.c'), (Join-Path $app 'proto.c'), (Join-Path $app 'ican_ring.c'));
+       flags = @('-DSTM32F10X_MD',
+                 ('-I' + $app), ('-I' + (Join-Path $fw 'shared')),
+                 ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\CoreSupport')),
                  ('-I' + (Join-Path $fw 'vendor-cmsis\CM3\DeviceSupport\ST\STM32F10x'))) }
 )
 if ($Test.Count) { $all = @($all | Where-Object { $Test -contains $_.name }) }

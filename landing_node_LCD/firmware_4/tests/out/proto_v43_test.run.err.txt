@@ -1,0 +1,4 @@
+proto_v43_test -- V4.3 identity / silence / hand-over / DLC, real proto.c + ican_ring.c
+  version under test: V4.6
+  131 checks, 0 failure(s)
+RESULT: all pass

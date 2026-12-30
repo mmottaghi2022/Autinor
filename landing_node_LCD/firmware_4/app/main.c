@@ -19,8 +19,10 @@
 #include "ican.h"
 #include "proto.h"
 #include "uart.h"
-#include "usb.h"
-#include "disk.h"
+#if ENABLE_MINI_USB
+#include "usb.h"                                 /* Mini-USB: CDC console + Mass Storage, V4.0 switch */
+#include "disk.h"                                /* the FAT12 volume behind the Mass Storage, same switch */
+#endif
 #include "config.h"
 #include "uid.h"
 
@@ -296,6 +298,7 @@ int main(void)
     UART_Debug(" kHz\r\n");
     UART_Debug("boot: rcc+tick done, usb next\r\n");
 
+#if ENABLE_MINI_USB
     USB_Init();
 
     UART_Debug("usb: ");
@@ -303,6 +306,11 @@ int main(void)
         UART_Debug("ready (Mini-USB CDC, 48 MHz)\r\n");
     else
         UART_Debug("off (no 48 MHz - the crystal did not start)\r\n");
+#else
+    /* V4.0: the Mini-USB is a compile-time option and the production build does not carry it.
+       Nothing is clocked, no pin is touched, no interrupt is armed - see app.h. */
+    UART_Debug("usb: off (ENABLE_MINI_USB=0)\r\n");
+#endif
 
     boot_stage(3);          /* USB bring-up returned */
 
@@ -365,9 +373,15 @@ int main(void)
        at once (DISK_Init / the CAN init / the panel), so each now says it started and it finished. */
     UART_Debug("boot: next=disk\r\n");
     /* The FAT12 volume the Mini-USB exposes as a removable drive (msc.c + disk.c). Mounting reads the
-       two metadata blocks; on a fresh chip it formats the volume and says so on the console. */
+       two metadata blocks; on a fresh chip it formats the volume and says so on the console.
+       V4.0: with ENABLE_MINI_USB=0 there is no USB Mass Storage, so there is no volume either - and
+       no NAND block 512+ read, erased or formatted at boot. */
+#if ENABLE_MINI_USB
     DISK_Init();
     UART_Debug("disk: ok\r\n");
+#else
+    UART_Debug("disk: off (ENABLE_MINI_USB=0) - no USB volume\r\n");
+#endif
 
     PROTO_Init();
     {
@@ -442,7 +456,9 @@ int main(void)
     NAND_SelfTest();                 /* scratch page write+read: e/w/r/d and the first bytes */
     NAND_SelfTestPrint();
     STORE_DbgPrint();
+#if ENABLE_MINI_USB
     DISK_DbgPrint();
+#endif
 
     // ---- boot code on the blue LED ---------------------------------------------------------------
     // The blink count IS the clock the node achieved, so a bench with no UART still answers the one
@@ -507,8 +523,10 @@ int main(void)
         if (trace) UART_Debug("loop: enter\r\n");
         PROTO_Poll();
         if (trace) UART_Debug("loop: proto ok\r\n");
+#if ENABLE_MINI_USB
         USB_Poll();                              /* keep the Mini-USB IN pipe busy (V2.1) */
         if (trace) UART_Debug("loop: usb ok\r\n");
+#endif
 
         /* the panel inputs are polled at 10 ms, which is what their debounce assumes */
         if ((msTimer - io) >= 10)
