@@ -172,6 +172,14 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
   sets h and vice versa, `e.arLock` travels with the project) and a `box = picture` button
   (`fitArrowBox()`: h = w / aspect, lock on), so the box can be wrapped around the picture exactly — the
   arrow then fills its box and the mask is 1:1. See `preview_render_check` §12.
+* **Open at the picture's own size (V5.3, designer only)**: an upload used to leave the arrow inside the
+  90x110 preset box, so a 500 px picture arrived as a 90 px arrow ("it opens at small pixels"). The file
+  input now measures the ink in *source* pixels (`arrowInkSize`) and gives the selected arrow element that
+  size (`applyArrowNaturalSize`, clamped to the panel) with the aspect lock on, so the arrow opens at full
+  resolution; `box = picture` does the same on demand. The panel prints the picture's own px next to its
+  aspect and warns when the box exceeds the 512 px mask budget. One caveat kept from the shared-raster
+  design: the three `ARR1` sets are rasterised at the LARGEST arrow box of the project, so a much smaller
+  arrow element in another design is served by nearest-neighbour downsampling.
 
 ### 1.5 Designer font slot rule (keeps the old packs sane)
 

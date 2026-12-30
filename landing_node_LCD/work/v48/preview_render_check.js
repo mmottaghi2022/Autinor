@@ -465,11 +465,33 @@ const lk2 = page("(function(){ var e=formats[cur].els[sel]; return {w:e.w, h:e.h
 check(lk2.h === 100 && Math.abs(lk2.w - 200) <= 2, 'and h=100 back into w~200 (' + lk2.w + 'x' + lk2.h + ')');
 const fit = page("(function(){ var e=formats[cur].els[sel]; e.arLock=false; e.w=260; e.h=260; fitArrowBox();" +
                  "return {w:e.w, h:e.h, lock:e.arLock}; })()");
-check(Math.abs(fit.h - 130) <= 2 && fit.lock === true,
-      'the `box = picture` button sets h from w and turns the lock on (' + fit.w + 'x' + fit.h + ')');
+check(fit.w === 250 && Math.abs(fit.h - 126) <= 2 && fit.lock === true,
+      'the `box = picture` button gives the element the picture\u2019s own size and turns the lock on (' +
+      fit.w + 'x' + fit.h + ')');
+/* V5.3: an upload OPENS the arrow at the picture's own size - the element box is set to the picture's ink
+       size instead of staying on the 90x110 preset, so the arrow arrives at full resolution. */
+const nat = page("(function(){" +
+  "formats.forEach(function(f){ if(f&&f.els) f.els.forEach(function(x){ if(x.type==='arrow'){ x.w=90; x.h=110; } }); });" +
+  "var e=formats[cur].els[sel]; e.w=90; e.h=110; e.arLock=false;" +
+  "var img=new Image(); img.naturalWidth=500; img.naturalHeight=500; img.width=500; img.height=500; arrowImages[0]=img;" +
+  "var ok=applyArrowNaturalSize();" +
+  "var m=arrowMaskV5(img), sz=arrowSize();" +
+  "return {ok:ok, w:e.w, h:e.h, lock:e.arLock, mw:m?m.w:0, mh:m?m.h:0, szw:sz.w, szh:sz.h};})()");
+console.log('  a 500 px picture with a 250x126 ink: box ' + nat.w + 'x' + nat.h + ', mask ' + nat.mw + 'x' + nat.mh +
+            ' px (arrowSize ' + nat.szw + 'x' + nat.szh + ')');
+check(nat.ok === true && nat.w === 250 && Math.abs(nat.h - 126) <= 2 && nat.lock === true,
+      'the upload sets the element box to the picture\u2019s own size and locks w/h (' + nat.w + 'x' + nat.h + ')');
+check(nat.mw === nat.w && nat.mh === nat.h,
+      'the mask is then the full picture resolution, one mask pixel = one panel pixel (' + nat.mw + 'x' + nat.mh + ')');
+log.length = 0;
+page('draw()');
+const natDraw = log.filter(function (d) { return d.k === 'image' && d.dw === nat.w && d.dh === nat.h; }).length;
+check(natDraw >= 1, 'and the canvas draws it at that size (' + nat.w + 'x' + nat.h + ')');
+
 const panelAsp = page("(function(){ return arrowPanel(); })()");
 check(/id="parlock"/.test(panelAsp) && /box = picture/.test(panelAsp) && /picture aspect 1\.9/.test(panelAsp),
       'the arrow panel carries the lock tick box, the box = picture button and the picture aspect');
+check(/picture 250 x 12\d px/.test(panelAsp), 'the arrow panel names the picture\u2019s own pixel size');
 check(/id="pmask"[^>]*value=""/.test(panelAsp),
       'the mask field is AUTO (empty) by default, so a stray number cannot shrink the raster');
 pxCtl.fill = null;

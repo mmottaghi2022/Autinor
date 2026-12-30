@@ -1309,8 +1309,17 @@ function drawProps(numberOnly) {
           img.onload = function () {
             arrowImages[set] = img;
             arrowPng[set]    = d;
+            // V5.3: OPEN THE ARROW AT ITS OWN SIZE. The element used to keep its 90x110 preset box, so a 500 px
+            // picture arrived as a 90 px arrow ("it opens at small pixels"). The box now takes the picture's
+            // ink size (clamped to the panel) and the aspect lock goes on, so the arrow fills the box at
+            // full resolution and w/h still resize it afterwards.
+            const nat = arrowInkSize(img);
+            const resized = nat ? applyArrowNaturalSize() : false;
             draw(); drawProps();
-            msg('arrow ' + ARROW_SETS[set] + ': picture loaded (' + Math.round(d.length / 1024) + ' KB, kept in the project)');
+            msg('arrow ' + ARROW_SETS[set] + ': picture loaded (' + Math.round(d.length / 1024) + ' KB' +
+                (nat ? ', ' + nat.w + ' x ' + nat.h + ' px' : '') +
+                (resized ? ' - the element box was set to the picture size (w/h locked)' : '') +
+                ', kept in the project)');
           };
           img.src = d;
         };
@@ -1415,15 +1424,23 @@ function arrowPanel() {
   // it would use; typing a number pins it. A pinned mask smaller than the arrow box is what turns a 500 px
   // picture into a staircase, so the box is the only thing an operator normally needs to touch.
   const asp = arrowInkAspect();
+  let nat = null;                              /* V5.3: the picture's own size, shown next to the aspect */
+  for (let i = 0; i < 3 && !nat; i++) if (arrowImages[i]) nat = arrowInkSize(arrowImages[i]);
   const e0 = (typeof sel === 'number' && sel >= 0 && formats[cur] && formats[cur].els[sel]) ? formats[cur].els[sel] : null;
   const locked = !!(e0 && e0.arLock);
   h += '<div class="row"><label>aspect</label>' +
        '<label class="dim" style="width:auto" title="V5.2: keep the arrow box on the picture\'s own aspect ratio - typing w sets h and the other way round, so the arrow fills the box and the mask is 1:1 with the panel">' +
        '<input type="checkbox" id="parlock"' + (locked ? ' checked' : '') + '> lock w/h</label>' +
-       '<button title="set the arrow box to the picture\'s aspect: h = w / aspect, and turn the lock on" ' +
+       '<button title="V5.3: give the element the picture\'s own size (its ink in source pixels, clamped to the panel) and lock w/h - the arrow fills its box at full resolution" ' +
        'onclick="fitArrowBox()">box = picture</button>' +
-       '<span class="dim" style="width:auto">' + (asp > 0 ? ('picture aspect ' + asp.toFixed(3)) : 'no picture') +
-       '</span></div>';
+       '<span class="dim" style="width:auto">' +
+       (asp > 0 ? ('picture aspect ' + asp.toFixed(3)) : 'no picture') +
+       (nat ? (' &middot; picture ' + nat.w + ' x ' + nat.h + ' px') : '') + '</span></div>' +
+       (e0 && e0.type === 'arrow' && (e0.w > 512 || e0.h > 512)
+         ? '<div class="row"><span class="dim" style="width:auto;color:#ffb4a2">box ' + e0.w + ' x ' + e0.h +
+           ' px is larger than the 512 px mask budget - the node will upscale the mask; keep the arrow at ' +
+           '512 px or less for 1:1 pixels</span></div>'
+         : '');
   h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="0" max="512" value="' +
        (arrowMaskPx ? arrowMaskPx : '') + '" placeholder="' + sz.w + '"' +
        ' title="V5.2: resolution budget in px, 512 max (the node streams a mask row into a 64-byte buffer, so 512 is the widest it takes). EMPTY = auto: the picture\'s ink is rasterised to fill the largest arrow box, one mask pixel = one panel pixel, and the node draws it 1:1 and centred. A pinned value SMALLER than the box is upscaled by the node - jagged edges.">' +
@@ -1431,17 +1448,15 @@ function arrowPanel() {
   return h;
 }
 
-// V5.2: `box = picture` - set the element's height from its width and the picture's aspect, and turn the lock
-// on, so the arrow fills its box exactly (mask 1:1 with the panel, no letterbox waste).
+// V5.2/V5.3: `box = picture` - the element takes the picture's OWN size (its ink in source pixels, clamped
+// to the panel) and the aspect lock goes on, so the arrow fills its box exactly (mask 1:1 with the panel).
 function fitArrowBox() {
   const e = (typeof sel === 'number' && sel >= 0 && formats[cur] && formats[cur].els[sel]) ? formats[cur].els[sel] : null;
   if (!e || e.type !== 'arrow') return;
-  const a = arrowInkAspect();
-  if (!(a > 0)) { msg('no arrow picture to take the aspect from - upload one first'); return; }
-  e.arLock = true;
-  e.h = Math.max(1, Math.min(PANEL_H, Math.round(e.w / a)));
+  if (!applyArrowNaturalSize()) { msg('no arrow picture to take the size from - upload one first'); return; }
   draw(); drawProps();
-  msg('arrow box ' + e.w + ' x ' + e.h + ' px = the picture aspect ' + a.toFixed(3) + ' (w/h locked)');
+  msg('arrow box ' + e.w + ' x ' + e.h + ' px = the picture\u2019s own size (w/h locked, aspect ' +
+      arrowInkAspect().toFixed(3) + ')');
 }
 
 // V5.0: fill the three 72x72 thumbnails with the mask that goes into the pack for that set (the trimmed
@@ -2514,6 +2529,32 @@ function arrowInkBox(img) {
   }
   if (img) { try { img._inkBox = res; img._inkTag = tag; } catch (e) { } }
   return res;
+}
+
+// V5.3: the picture's OWN size - its ink box in source pixels. This is what "the original size" means: a
+// 500 px PNG whose arrow fills 470 x 460 px opens as a 470 x 460 arrow on the panel.
+function arrowInkSize(img) {
+  const s = arrowSrcSize(img);
+  const b = img ? arrowInkBox(img) : null;
+  if (!b || !s.w || !s.h) return null;
+  return { w: Math.max(1, Math.round(b.w * s.w / b.W)), h: Math.max(1, Math.round(b.h * s.h / b.H)) };
+}
+
+// V5.3: give the SELECTED arrow element the picture's own size (clamped to the panel) and lock w/h. Called
+// when a picture is uploaded, and by the `box = picture` button - so an arrow always opens at full
+// resolution instead of inside the 90x110 preset box, and w/h still resize it afterwards.
+function applyArrowNaturalSize() {
+  const e = (typeof sel === 'number' && sel >= 0 && formats[cur] && formats[cur].els[sel]) ? formats[cur].els[sel] : null;
+  if (!e || e.type !== 'arrow') return false;
+  let nat = null;
+  for (let i = 0; i < 3 && !nat; i++) if (arrowImages[i]) nat = arrowInkSize(arrowImages[i]);
+  if (!nat) return false;
+  e.w = Math.max(1, Math.min(PANEL_W, nat.w));
+  e.h = Math.max(1, Math.min(PANEL_H, nat.h));
+  e.x = Math.max(0, Math.min(PANEL_W - e.w, e.x));
+  e.y = Math.max(0, Math.min(PANEL_H - e.h, e.y));
+  e.arLock = true;
+  return true;
 }
 
 // V5.2: the aspect ratio (w / h) of the arrow picture's ink - the shape the arrow really is. 0 = no picture

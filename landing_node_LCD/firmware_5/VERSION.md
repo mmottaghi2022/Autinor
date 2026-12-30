@@ -22,7 +22,10 @@ the node's own limit, `s_ar[64]` in `draw_arrow()` (a 512 px row is 64 B) — in
 asks for `imageSmoothingQuality = 'high'`, the `mask` field is auto unless pinned, and the arrow element
 carries an aspect lock (`lock w/h`, `e.arLock`) plus a `box = picture` button. A mask no larger than the
 box was upscaled by the node (nearest neighbour) → 2-px stairs; with the box locked to the picture's aspect
-the mask is 1:1 with the panel.
+the mask is 1:1 with the panel. **Designer V5.3 (no firmware change):** an upload now gives the arrow
+element the picture's OWN size (`arrowInkSize` / `applyArrowNaturalSize`, clamped to the panel) instead of
+leaving it in the 90x110 preset box, so the arrow opens at full resolution — a 500 px PNG with a 470x460
+arrow opens as 470x460 and the mask is 470x460.
 
 **Compatibility:** a V4.6 node stretches the same mask (it ignores nothing new), so a V5.1 pack still
 draws on firmware_4 — only the aspect differs. Nothing in LYT3/FNT3/the 16-bit DATA ACK changed.
