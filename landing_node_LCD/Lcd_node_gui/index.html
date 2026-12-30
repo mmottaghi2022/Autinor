@@ -519,15 +519,19 @@ function inkOffset(ch, family, bold, cellH, cellW) {
 //   * draw_text() advances by `advance + spacing`, text_w() sums the advances: the run is measured and
 //     centred by what it really is;
 //   * `spacing` (LYT2 p[16]) keeps its meaning - extra px added to every gap;
-//   * an arrow PNG is thresholded, a light/opaque background is not ink (the polarity flips when almost
-//     everything is lit) and the mask is TRIMMED to its ink: the node stretches it into the element box,
+//   * an arrow PNG on a transparent background is thresholded as always (alpha > 100 && lum > 40); a
+//     LIGHT OPAQUE PICTURE (border ring opaque and lit) is inverted inside the opaque area, so a dark arrow
+//     on white is the ink; the mask is TRIMMED to its ink: the node stretches it into the element box,
 //     so the arrow fills the box and NO frame is left (layout.c draw_arrow, :531-553);
 //   * a text element is ink only - the designer already writes bg = 255 (index.html layoutObject) and the
 //     node takes the transparent path (font.c:223-260).
 //
-// NOTHING IN THE PACK OR THE FIRMWARE HAS CHANGED YET: fontObject() still writes FNT1/FNT2, arrowObject()
-// the untrimmed mask, and the nodes on the bench still draw V4.6. This block is what the canvas shows in
-// "V5 proposal" mode; flip the selector to "V4.6 today" to see exactly what the glass shows now.
+// V5.0 SHIPPED: fontObject() writes FNT3 + per-glyph advances when the slot needs them (slot 0 stays FNT1),
+// layoutObject() writes LYT3 only when a colour is not a palette entry, arrowObject() writes the trimmed
+// mask, and firmware_5 draws it. A V4.6 node cannot read FNT3/LYT3 (design_read() rejects them), so packs
+// that stay inside the palette and the FNT1/FNT2 glyph sizes are unchanged and still load there.
+// This block is what the canvas shows in "V5 proposal" mode; flip the selector to "V4.6 today" to see
+// exactly what a V4.6 node draws.
 const V5_VIEW = 'v5';
 function previewMode() {
   const m = document.getElementById('pmode');
@@ -2297,10 +2301,14 @@ let   arrowMaskPx = 0;          // V2.17: explicit mask size (0 = follow the lar
 const arrowPng = {};
 
 // `mode` (V5.0): 1 / undefined = the V4.6 threshold (alpha > 100 && lum > 40) - a light background of the
-// PNG is INK, which is the frame the operator sees on the glass; 2 = the V5 proposal: an opaque light pixel
-// is BACKGROUND (alpha < 250), and when that still lights almost the whole mask (a dark arrow on a white or
-// photographic background) the polarity flips, so the ink is always the minority. arrowObject() (the pack)
-// keeps mode 1 until the firmware is updated.
+// PNG is INK, which is the frame the operator sees on the glass; 2 = the V5 rule:
+//   * a pixel is INK when it is opaque enough (alpha > 100) and not black (lum > 40) - the same test as
+//     V4.6, so an ordinary arrow drawn on a TRANSPARENT background works exactly as it always did;
+//   * a LIGHT OPAQUE PICTURE is a background, not an arrow. Test: when (almost) the whole BORDER ring of the
+//     picture is opaque and lit, the picture is inverted inside the opaque area, so the ink becomes the dark
+//     part (a dark arrow on a white / photographic picture).
+//     A picture on a transparent background never qualifies (its border is not opaque), so an arrow PNG -
+//     opaque pixels or not, thin or fat - keeps its mask.
 function arrowBitmapFromImage(img, W, H, mode) {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -2310,19 +2318,24 @@ function arrowBitmapFromImage(img, W, H, mode) {
   let data;
   try { data = g.getImageData(0, 0, W, H).data; } catch (e) { return null; }
   const v5 = (mode === 2);
-  const on = new Uint8Array(W * H);
-  let lit = 0;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      const v = (data[i + 3] > 100 && lum > 40 && (!v5 || data[i + 3] < 250)) ? 1 : 0;
-      on[y * W + x] = v;
-      lit += v;
-    }
+  const n = W * H;
+  const on = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const i = k * 4;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    on[k] = (data[i + 3] > 100 && lum > 40) ? 1 : 0;
   }
-  if (v5 && lit > (W * H * 3) / 4)          /* almost everything lit: that is a background, not an arrow */
-    for (let k = 0; k < on.length; k++) on[k] = on[k] ? 0 : 1;
+  if (v5) {
+    /* Is the border ring a light opaque background? Then the picture is inverted INSIDE the opaque area:
+       the ink becomes the dark part (a dark arrow on a white / photographic picture). A transparent margin
+       stays background - it is never turned into ink. */
+    let bTot = 0, bInk = 0;
+    const edge = function (k) { bTot++; if (on[k]) bInk++; };
+    for (let x = 0; x < W; x++) { edge(x); if (H > 1) edge((H - 1) * W + x); }
+    for (let y = 1; y < H - 1; y++) { edge(y * W); if (W > 1) edge(y * W + W - 1); }
+    if (bTot && bInk * 4 >= bTot * 3)
+      for (let k = 0; k < n; k++) on[k] = (data[k * 4 + 3] > 100 && !on[k]) ? 1 : 0;
+  }
   const rb = (W + 7) >> 3, rows = [];
   for (let y = 0; y < H; y++) {
     const row = new Uint8Array(rb);
@@ -2337,7 +2350,7 @@ function arrowBitmapFromImage(img, W, H, mode) {
 // element box exactly the way draw_arrow() does (nearest neighbour, lit pixels only, nothing filled behind).
 //   V4.6 view -> the whole mask rectangle (that is the frame on the glass);
 //   V5   view -> trimmed to the ink bounding box, so the arrow fills the box and no border is left. That is
-//                the mask arrowObject() will emit once the firmware carries the render.
+//                the mask arrowObject() emits (and firmware_5 draws).
 const _arrowMaskCache = {};
 function arrowMaskCanvas(set, colour) {
   const v5 = (previewMode() === V5_VIEW), sz = arrowSize(), img = arrowImages[set];
@@ -2371,8 +2384,9 @@ function arrowMaskCanvas(set, colour) {
 function arrowObject(index) {
   const sz = arrowSize(), W = sz.w, H = sz.h;
   let mw = W, mh = H;
-  // V5.0: the uploaded picture is thresholded with the V5 rule (an opaque light background is BACKGROUND,
-  // and the polarity flips when almost everything is lit) and the mask is TRIMMED to its ink bounding box.
+  // V5.0: the uploaded picture is thresholded with the V5 rule (a LIGHT OPAQUE PICTURE - its border ring is
+  // opaque and lit - is inverted inside the opaque area, so the ink is the dark part; an arrow on a
+  // transparent background is untouched) and the mask is TRIMMED to its ink bounding box.
   // draw_arrow() stretches the mask into the element box (layout.c:531-553), so a trimmed mask fills the box
   // with the arrow and leaves NO frame - that frame WAS the mask: the PNG background, thresholded as ink.
   let rows = arrowImages[index] ? arrowBitmapFromImage(arrowImages[index], W, H, 2) : null;

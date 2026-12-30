@@ -63,9 +63,15 @@ floor `10` → **V4.6 262 px (2 cells of 131)**, **V5 173 px (advance 63 + 110)*
 
 ### 2.2 Arrows — the glyph only, filling its box
 
-1. **Threshold**: `alpha > 100 && lum > 40 && alpha < 250` — an opaque light pixel is background.
-2. **Polarity**: if that still lights more than 3/4 of the mask (a dark arrow on a white/opaque
-   picture) the mask is inverted, so the ink is always the minority.
+1. **Threshold**: `alpha > 100 && lum > 40` — a pixel is ink when it is opaque enough and not black.
+   This is the V4.6 test, so an arrow PNG on a **transparent** background works exactly as it always did.
+2. **Light opaque picture**: if (almost) the whole **border ring** is opaque and lit (≥ 3/4 of it), the
+   picture is a background: the mask is inverted **inside the opaque area** (ink = the dark part), so a
+   dark arrow on a white / photographic picture comes out right. Transparent pixels are never turned
+   into ink. An arrow on transparency never qualifies — its border is not opaque.
+   *(An earlier draft required `alpha < 250` for ink and flipped on a majority vote over the whole mask;
+   that erased every ordinary arrow PNG — `D:\arrow up.png`, a light opaque arrow on transparency, came
+   out empty. Fixed in the designer, covered by `preview_render_check` §10.)*
 3. **Trim** to the ink bounding box; `draw_arrow` stretches the mask into the element box
    (`layout.c:531-553`), so the arrow fills the box and **no frame** is left.
 4. No ARR1 in the pack → the built-in triangle, unchanged (`layout.c:458-490`).

@@ -144,10 +144,11 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
   only those rows/columns into the `ARR1` header/bitmap. `draw_arrow` already stretches the mask into
   the element box (`layout.c:531-553`), so a trimmed mask fills the box with the arrow and **no
   border**. A trimmed mask is a valid `ARR1` for V4.6 nodes too — no firmware change for this part.
-* **Designer threshold**: a light **opaque** background must not become ink —
-  `lit = alpha > 100 && lum > 40 && alpha < 250`, and when that still lights more than 3/4 of the mask
-  (a dark arrow on a white/opaque picture) the mask is **inverted**, so the ink is always the minority
-  (or require transparent PNGs in the arrow panel).
+* **Designer threshold (as shipped)**: `ink = alpha > 100 && lum > 40` (the V4.6 test — an arrow on a
+  transparent background is untouched). A **light opaque picture** — the border ring is ≥ 3/4 opaque and
+  lit — is inverted *inside the opaque area*, so a dark arrow on white/photographic comes out as the ink
+  and transparent margins stay background. *(An earlier draft used `alpha < 250` for ink plus a majority
+  flip; it emptied every ordinary opaque arrow PNG — `D:\arrow up.png` — see `preview_render_check` §10.)*
 * **Firmware**: no change required. (An optional hardening — ignore a mask whose edge pixels are lit
   — is *not* in this milestone; the trim is the fix.)
 

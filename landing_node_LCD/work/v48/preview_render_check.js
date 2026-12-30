@@ -32,6 +32,7 @@ function check(ok, what) {
 
 /* ---------------------------------------------------------------- stub DOM ------------------------- */
 const log = [];                     /* every draw call: { k: 'text'|'rect'|'image', ... } */
+const pxCtl = { fill: null };       /* synthetic pixels for getImageData (the arrow threshold test) */
 
 function fontPx(fontStr) {
   const mm = /(\d+)px/.exec(String(fontStr || ''));
@@ -68,7 +69,10 @@ function stubCtx(canvas) {
         actualBoundingBoxDescent: 0.20 * px
       };
     },
-    getImageData() { return { data: new Uint8ClampedArray(4) }; }
+    getImageData(x, y, w, h) {
+      const d = pxCtl.fill ? pxCtl.fill(w, h) : new Uint8ClampedArray(w * h * 4);
+      return { data: d, width: w, height: h };
+    }
   };
   return c;
 }
@@ -280,6 +284,69 @@ check(want.every(function (c) { return fc.indexOf(c) >= 0; }),
       'the floor slot always carries 0-9 G F P B L - : "' + fc + '"');
 check(fc.indexOf('Z') >= 0, 'a MAP label still adds its own glyphs (Z from "Z9"): "' + fc + '"');
 check(/^[\x20-\x7e]*$/.test(fc) && fc.indexOf(' ') >= 0, 'the slot still carries the space (menu/strings)');
+
+/* 10. V5.0 arrow threshold: an OPAQUE arrow picture must survive; a light OPAQUE background must not be ink.
+       Regression: an earlier rule also required alpha < 250 for ink, which threw away every fully opaque PNG
+       (the operator's D:\arrow up.png is one) - the mask came out empty and the arrow vanished. */
+function cntBits(rows, W, H) {
+  let n = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) n++;
+  return n;
+}
+function bitAt(rows, x, y) { return (rows[y][x >> 3] >> (7 - (x & 7))) & 1; }
+
+pxCtl.fill = function (w, h) {              /* A: transparent background, opaque white 2x2 block at (1,1) */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 1; y <= 2; y++) for (let x = 1; x <= 2; x++) {
+    const i = (y * w + x) * 4; d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
+  }
+  return d;
+};
+const mA = page('arrowBitmapFromImage(null, 8, 8, 2)');
+check(cntBits(mA, 8, 8) === 4 && bitAt(mA, 1, 1) === 1,
+      'V5 threshold: an opaque arrow on a transparent background is ink (' + cntBits(mA, 8, 8) + ' px)');
+
+pxCtl.fill = function (w, h) {              /* B: all-opaque white picture with a dark 2x2 arrow at (3,3) */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const dark = x >= 3 && x <= 4 && y >= 3 && y <= 4;
+    d[i] = d[i + 1] = d[i + 2] = dark ? 0 : 255; d[i + 3] = 255;
+  }
+  return d;
+};
+const mB = page('arrowBitmapFromImage(null, 8, 8, 2)');
+check(cntBits(mB, 8, 8) === 4 && bitAt(mB, 3, 3) === 1 && bitAt(mB, 0, 0) === 0,
+      'V5 threshold: a dark arrow on an opaque white picture is the ink, the background is cleared (' +
+      cntBits(mB, 8, 8) + ' px)');
+const mD = page('arrowBitmapFromImage(null, 8, 8, 1)');
+check(cntBits(mD, 8, 8) === 60, 'V4.6 threshold: the same white picture lights everything but the arrow (' +
+      cntBits(mD, 8, 8) + ' px) - the frame the V5 rule removes');
+
+pxCtl.fill = function (w, h) {              /* C: opaque black picture, white 2x2 arrow */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const on = x >= 2 && x <= 3 && y >= 5 && y <= 6;
+    d[i] = d[i + 1] = d[i + 2] = on ? 255 : 0; d[i + 3] = 255;
+  }
+  return d;
+};
+const mC = page('arrowBitmapFromImage(null, 8, 8, 2)');
+check(cntBits(mC, 8, 8) === 4 && bitAt(mC, 2, 5) === 1,
+      'V5 threshold: a white arrow on an opaque black picture stays as it is (' + cntBits(mC, 8, 8) + ' px)');
+pxCtl.fill = function (w, h) {              /* E: fat opaque arrow on a transparent canvas (no inversion) */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = (y * w + x) * 4; d[i] = 240; d[i + 1] = 240; d[i + 2] = 240; d[i + 3] = 255;
+  }
+  return d;
+};
+const mE = page('arrowBitmapFromImage(null, 8, 8, 2)');
+check(cntBits(mE, 8, 8) === 36, 'V5 threshold: a fat arrow on a transparent canvas keeps all its ink (' +
+      cntBits(mE, 8, 8) + ' px)');
+pxCtl.fill = null;
 
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
