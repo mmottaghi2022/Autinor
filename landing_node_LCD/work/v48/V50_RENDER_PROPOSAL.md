@@ -170,6 +170,11 @@ page read per slot change (the advance table sits next to the code table).
 * `tools\gui-font-test.js` was stale (sliced to the last `</script>`, referenced the removed `fontKey` /
   `buildFonts`, parsed only FNT1/LYT1, expected a 128 px cap): repaired — it now checks the font list merge
   and the FNT1/FNT2 + LYT1/LYT2 pack layout. `node tools\gui-font-test.js` → **all checks passed**.
+* **The floor slot always carries `0-9 G F P B L -`** (`FLOOR_GLYPHS`, `charset()`/`charsFor()`): every pack
+  built from the designer includes those glyphs in the floor font slot whatever the CREP map holds, so a
+  standard landing label can be typed on the node without rebuilding a font. Any other character is still
+  added by a MAP row (it joins the same slot); the cell width and the FNT3 advances are measured over the
+  whole set.
 
 ---
 

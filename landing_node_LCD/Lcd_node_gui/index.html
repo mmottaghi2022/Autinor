@@ -246,6 +246,11 @@ function el(o) {
 // meaning: an uploaded picture per set, and the built-in triangle when a set has none.
 const ARROW_SETS = ['up', 'down', 'both'];
 const ARROW_GLYPHS = ['\u25B2', '\u25BC', '\u25B2\u25BC'];   // preview only (0 up, 1 down, 2 both)
+// V5.0: the glyphs the FLOOR box ALWAYS carries, whatever the CREP map happens to hold - the digits and
+// the standard landing labels (G = ground, F, P, B, L and the dash of "-1"/"B1-B2"). They go into every
+// pack (charset) and are measured for the cell and the advances (charsFor), so a floor label can always be
+// typed on the node without rebuilding a font. Any other character is added by a MAP row, as before.
+const FLOOR_GLYPHS = '0123456789GFPBL-';
 
 // ---- the four pre-designed formats (design 0..3, named as the menu names them) -------------------
 // Each element carries its own font now, so these read as "this number in Arial Black at 200 px", not
@@ -400,7 +405,7 @@ function measureInk(chars, family, bold, cellH) {
 // measured over exactly the glyphs that will be stored (a floor's whole label set, not just the one shown).
 function charsFor(e) {
   if (e.type === 'floor') {
-    let s = '0123456789';
+    let s = FLOOR_GLYPHS;                       /* V5.0: 0-9 G F P B L - always, then the MAP labels */
     MAP.forEach(function (mm) {
       const l = String(mm.label || '');
       s += l + l.toUpperCase();
@@ -1824,7 +1829,7 @@ function charset(slot, tbl) {
   f.els.forEach(function (e) {
     add(textOf(e, { label: '', arrow: 0 }));
     if (e.type === 'floor') {
-      for (let c = 48; c <= 57; c++) set.add(c);
+      add(FLOOR_GLYPHS);              /* V5.0: 0-9 G F P B L - in every pack; other glyphs come from MAP */
       MAP.forEach(function (m) { add(m.label); add(String(m.label || '').toUpperCase()); });
     }
   });

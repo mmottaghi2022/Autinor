@@ -268,6 +268,19 @@ check(lyt.lb === lyt.la + 6 * lyt.n, 'LYT3 adds exactly 6 bytes per element (' +
       ', ' + lyt.n + ' elements)');
 check(lyt.idx === 5, 'the palette byte of the record still names the nearest entry (blue = 5): ' + lyt.idx);
 
+/* 9. V5.0: the floor slot always carries 0-9 G F P B L - ; any other character comes from a MAP label */
+const fc = page("(function(){" +
+  "var keep=MAP.slice(); MAP=[{crep:1,label:'Z9',fmt:0}];" +
+  "var tbl=fontTable();" +
+  "var e=formats[cur].els.filter(function(x){return x.type==='floor';})[0];" +
+  "var codes=charset(e._slot, tbl).map(function(c){return String.fromCharCode(c);}).join('');" +
+  "MAP=keep; return codes;})()");
+const want = '0123456789GFPBL-'.split('');
+check(want.every(function (c) { return fc.indexOf(c) >= 0; }),
+      'the floor slot always carries 0-9 G F P B L - : "' + fc + '"');
+check(fc.indexOf('Z') >= 0, 'a MAP label still adds its own glyphs (Z from "Z9"): "' + fc + '"');
+check(/^[\x20-\x7e]*$/.test(fc) && fc.indexOf(' ') >= 0, 'the slot still carries the space (menu/strings)');
+
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
