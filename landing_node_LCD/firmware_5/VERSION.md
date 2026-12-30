@@ -1,3 +1,34 @@
+# V5.1 — the arrow mask is FITTED into its box, not stretched
+
+**Date:** 2026-12-30. **Tree:** this one (`landing_node_LCD\firmware_5`). **Basis:**
+`work\v48\V50_FIRMWARE_MILESTONE.md` §1.4 (arrows). **No wire change:** `ARR1` is the same object
+(`"ARR1"` u8 index u16 w u16 h u8 pad + 1-bit rows, MSB first); only how the mask is DRAWN changes.
+
+`APP_VERSION_MAJOR 5`, `APP_VERSION_MINOR 1` → IDENT `05 01`, doctor `05 01`.
+
+| # | file | change | why |
+|---|---|---|---|
+| 1 | `app/layout.c` | `draw_arrow()`: the mask is **fitted** into the element box — the tighter axis decides the scale (`bw*h <= bh*w` → `dw = bw, dh = h*bw/w`, else `dh = bh, dw = w*bh/h`) and the result is **centred** (`ox`, `oy`); no stretch | a square PNG uploaded into a 90x110 box came out squashed (the mask was stretched to the box in the designer AND on the glass), and a mask that already was the drawn size was blown up by nearest neighbour — “the quality is low and the aspect ratio and size are different” |
+| 2 | `app/app.h` | `APP_VERSION_MINOR 1` | — |
+
+**Designer (`Lcd_node_gui\index.html`, same release):** `arrowInkBox()` measures the picture's ink in a
+256 px working raster with the V5 threshold; `arrowMaskV5()` rasters exactly that ink box at the size it
+will be drawn — the ink fits `arrowSize()` keeping its aspect, **one mask pixel = one panel pixel** — so a
+500x500 PNG whose arrow is 45x44 px yields a ~90x88 mask for a 90x110 box, drawn 1:1 and centred. The
+mask no longer needs a trim pass (it IS the ink box). The preview (`arrowMaskCanvas()` + `drawEl()`) fits
+the same way; the V4.6 preview view keeps the old stretch, mirroring firmware_4. `ARR1` header w/h are
+the mask's own (unchanged format).
+
+**Compatibility:** a V4.6 node stretches the same mask (it ignores nothing new), so a V5.1 pack still
+draws on firmware_4 — only the aspect differs. Nothing in LYT3/FNT3/the 16-bit DATA ACK changed.
+
+**Build** (2026-12-30, `tools\gcc-arm` 13.2.Rel1, `ENABLE_MINI_USB=0`, `CAN_RATE_KBPS` production default):
+`out\lcdnode-full-v5.1.bin` **55 092 B**, SHA-256 `667232758cda7387491af7f89c2f93044ae6b2f62ff4f11cb780b5921c9abbd0`;
+app image `FLASH 46 900 B / 55 KB (83.27 %)`, `RAM 13 600 B / 20 KB (66.41 %)`.
+The V5.0 image (`out\lcdnode-full-v5.0.bin`, 55 024 B) is still in `out\`.
+
+---
+
 # V5.0 — full-colour element colours: `LYT3` (wire change)
 
 **Date:** 2026-12-30. **Tree:** this one (`landing_node_LCD\firmware_5`), copied from `firmware_4` at V4.6 —

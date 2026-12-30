@@ -783,11 +783,22 @@ function drawEl(e, st, ghost) {
       // V5.0: the node never draws the PNG - it draws its 1-bit MASK, stretched into the element box
       // (layout.c draw_arrow, nearest neighbour, lit pixels in e.fg, nothing filled behind). Show the mask:
       // in the V4.6 view that is the frame the operator complains about (a light PNG background is ink, and
-      // the mask is the whole rectangle), in the V5 view the trimmed arrow that fills the box with no border.
+      // the mask is the whole rectangle); in the V5 view it is the V5.1 mask - the ink at the drawn size -
+      // FITTED into the box and centred.
       const mk = arrowMaskCanvas(set, elColHex(e, 'fg') || '#fff');
       if (mk) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(mk, 0, 0, mk.width, mk.height, e.x, PANEL_H - e.y - bh, bw, bh);
+        // V5.1: draw_arrow() FITS the mask into the box keeping its aspect and centres it - a square arrow in
+        // a 90x110 box is no longer squashed. The V4.6 view keeps the stretch firmware_4 does.
+        let dw = bw, dh = bh, ox = e.x, oy = PANEL_H - e.y - bh;
+        if (previewMode() === V5_VIEW) {
+          const s = Math.min(bw / mk.width, bh / mk.height);
+          dw = Math.max(1, Math.round(mk.width * s));
+          dh = Math.max(1, Math.round(mk.height * s));
+          ox = e.x + Math.round((bw - dw) / 2);
+          oy = PANEL_H - e.y - bh + Math.round((bh - dh) / 2);
+        }
+        ctx.drawImage(mk, 0, 0, mk.width, mk.height, ox, oy, dw, dh);
       }
       ctx.restore();
       return;
@@ -1381,8 +1392,9 @@ function arrowPanel() {
                       ' &rarr; the built-in triangle is drawn')
               : 'no picture - the built-in triangle is drawn') + '</span></div>';
   }
-  h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="16" max="256" value="' + sz.w + '">' +
-       '<span class="dim">px raster; the element w/h sets the drawn size</span></div>';
+  h += '<div class="row"><label>mask</label><input id="pmask" type="number" min="16" max="256" value="' + sz.w + '"' +
+       ' title="V5.1: the resolution budget. The picture\'s ink is fitted into the arrow box at this size, one mask pixel = one panel pixel, and the node draws it 1:1 and centred. Empty/0 = follow the largest arrow box.">' +
+       '<span class="dim">px budget; the ink is rasterised to fill the arrow box 1:1</span></div>';
   return h;
 }
 
@@ -2366,12 +2378,24 @@ const arrowPng = {};
 //     part (a dark arrow on a white / photographic picture).
 //     A picture on a transparent background never qualifies (its border is not opaque), so an arrow PNG -
 //     opaque pixels or not, thin or fat - keeps its mask.
-function arrowBitmapFromImage(img, W, H, mode) {
+function arrowSrcSize(img) {
+  const w = (img && (img.naturalWidth || img.width)) || 0;
+  const h = (img && (img.naturalHeight || img.height)) || 0;
+  return { w: w, h: h };
+}
+
+// One rasterisation step: the source rectangle (sx,sy,sw,sh) is drawn into a W x H canvas, thresholded with
+// `mode` (see arrowBitmapFromImage) and packed into 1-bit rows. `img` may be null: the pixels then come from
+// the test harness (getImageData) and the source rectangle is ignored.
+function arrowRaster(img, sx, sy, sw, sh, W, H, mode) {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.clearRect(0, 0, W, H);
-  g.drawImage(img, 0, 0, W, H);
+  // V5.1: the picture is normally DOWNscaled (500 px -> 90 px). Smoothing gives honest edges here; the node
+  // then draws the mask 1:1 (draw_arrow), so this IS the edge the operator sees.
+  g.imageSmoothingEnabled = true;
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
   let data;
   try { data = g.getImageData(0, 0, W, H).data; } catch (e) { return null; }
   const v5 = (mode === 2);
@@ -2403,37 +2427,90 @@ function arrowBitmapFromImage(img, W, H, mode) {
   return rows;
 }
 
-// V5.0 PROPOSAL (preview): the mask the node would DRAW, as an image, so the canvas can stretch it into the
-// element box exactly the way draw_arrow() does (nearest neighbour, lit pixels only, nothing filled behind).
-//   V4.6 view -> the whole mask rectangle (that is the frame on the glass);
-//   V5   view -> trimmed to the ink bounding box, so the arrow fills the box and no border is left. That is
-//                the mask arrowObject() emits (and firmware_5 draws).
-const _arrowMaskCache = {};
-function arrowMaskCanvas(set, colour) {
-  const v5 = (previewMode() === V5_VIEW), sz = arrowSize(), img = arrowImages[set];
-  const ck = set + '|' + colour + '|' + sz.w + 'x' + sz.h + '|' + (v5 ? 'v5' : 'v46');
-  const hit = _arrowMaskCache[ck];
-  if (hit && hit.img === img) return hit.cv;                 /* a replaced picture is a new Image object */
-  const rows = img ? arrowBitmapFromImage(img, sz.w, sz.h, v5 ? 2 : 1) : null;
-  if (!rows) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }
-  let x0 = sz.w, x1 = -1, y0 = sz.h, y1 = -1;
-  for (let y = 0; y < sz.h; y++)
-    for (let x = 0; x < sz.w; x++)
+// The whole picture rasterised into W x H (the V4.6 mask: the node stretches it into the box).
+function arrowBitmapFromImage(img, W, H, mode) {
+  const s = arrowSrcSize(img);
+  return arrowRaster(img, 0, 0, s.w || W, s.h || H, W, H, mode);
+}
+
+// V5.1: the picture's INK BOX, measured in a working raster (long side <= 256 px, the picture's own aspect),
+// returned as a rectangle in working pixels. null = the threshold finds no ink at all.
+function arrowInkBox(img) {
+  const s = arrowSrcSize(img);
+  if (!s.w || !s.h) return null;
+  const k = Math.min(1, 256 / Math.max(s.w, s.h));
+  const ww = Math.max(1, Math.round(s.w * k)), wh = Math.max(1, Math.round(s.h * k));
+  const rows = arrowRaster(img, 0, 0, s.w, s.h, ww, wh, 2);
+  if (!rows) return null;
+  let x0 = ww, x1 = -1, y0 = wh, y1 = -1;
+  for (let y = 0; y < wh; y++)
+    for (let x = 0; x < ww; x++)
       if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;
         if (y > y1) y1 = y;
       }
-  if (x1 < 0) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }   /* nothing lit: no answer */
-  if (!v5) { x0 = 0; y0 = 0; x1 = sz.w - 1; y1 = sz.h - 1; }                  /* V4.6: the mask is the rectangle */
+  if (x1 < 0) return null;
+  return { x0: x0, y0: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, W: ww, H: wh };
+}
+
+// V5.1: THE MASK THE NODE DRAWS, 1:1. Two defects the operator saw in the V5.0 pack ("the quality is low and
+// the aspect ratio and size are different"):
+//   * the picture was STRETCHED into the mask raster, and that raster is the element box (90 x 110) while a
+//     PNG is usually square - so the arrow was squashed before anything else happened;
+//   * the mask was rasterised at the box size and then TRIMMED, so a picture with margins had its ink
+//     UPSCALED by nearest neighbour to fill the box - jagged edges.
+// Now the ink box is measured first and rasterised at exactly the size it will be drawn: the ink fits the
+// arrow box (arrowSize) KEEPING ITS ASPECT, one mask pixel = one panel pixel, and draw_arrow() centres the
+// result in the box (layout.c draw_arrow, V5.1). No trim, no second scaling, no upscale.
+function arrowMaskV5(img) {
+  const s = arrowSrcSize(img), sz = arrowSize();
+  if (!s.w || !s.h) return null;
+  const b = arrowInkBox(img);
+  if (!b) return null;
+  const sx = b.x0 * s.w / b.W, sy = b.y0 * s.h / b.H;
+  const sw = b.w * s.w / b.W,  sh = b.h * s.h / b.H;        /* the ink box in source pixels */
+  const sc = Math.min(sz.w / sw, sz.h / sh);
+  const tw = Math.max(1, Math.min(512, Math.round(sw * sc)));
+  const th = Math.max(1, Math.min(512, Math.round(sh * sc)));
+  const rows = arrowRaster(img, sx, sy, sw, sh, tw, th, 2);
+  return rows ? { w: tw, h: th, rows: rows } : null;
+}
+
+// V5.0 PROPOSAL (preview): the mask the node would DRAW, as an image, so the canvas can draw it into the
+// element box the way draw_arrow() does (lit pixels only, nothing filled behind).
+//   V4.6 view -> the whole mask rectangle, stretched into the box (that is the frame on the glass);
+//   V5   view -> the V5.1 mask (the ink at the drawn size) FITTED into the box, centred - exactly the mask
+//                arrowObject() emits and firmware_5 (V5.1) draws.
+const _arrowMaskCache = {};
+function arrowMaskCanvas(set, colour) {
+  const v5 = (previewMode() === V5_VIEW), sz = arrowSize(), img = arrowImages[set];
+  const ck = set + '|' + colour + '|' + sz.w + 'x' + sz.h + '|' + (v5 ? 'v5' : 'v46');
+  const hit = _arrowMaskCache[ck];
+  if (hit && hit.img === img) return hit.cv;                 /* a replaced picture is a new Image object */
+  let rows = null, W = sz.w, H = sz.h;
+  if (img) {
+    if (v5) {
+      const m = arrowMaskV5(img);
+      if (m) { rows = m.rows; W = m.w; H = m.h; }
+    } else {
+      rows = arrowBitmapFromImage(img, W, H, 1);           /* V4.6: the whole raster, stretched by the node */
+    }
+  }
+  if (!rows) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }
+  let any = false;
+  for (let y = 0; y < H && !any; y++)
+    for (let x = 0; x < W; x++)
+      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) { any = true; break; }
+  if (!any) { _arrowMaskCache[ck] = { img: img, cv: null }; return null; }    /* nothing lit: no answer */
   const c = document.createElement('canvas');
-  c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+  c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.fillStyle = colour;
-  for (let y = y0; y <= y1; y++)
-    for (let x = x0; x <= x1; x++)
-      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) g.fillRect(x - x0, y - y0, 1, 1);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) g.fillRect(x, y, 1, 1);
   _arrowMaskCache[ck] = { img: img, cv: c };
   return c;
 }
@@ -2441,35 +2518,14 @@ function arrowMaskCanvas(set, colour) {
 function arrowObject(index) {
   const sz = arrowSize(), W = sz.w, H = sz.h;
   let mw = W, mh = H;
-  // V5.0: the uploaded picture is thresholded with the V5 rule (a LIGHT OPAQUE PICTURE - its border ring is
-  // opaque and lit - is inverted inside the opaque area, so the ink is the dark part; an arrow on a
-  // transparent background is untouched) and the mask is TRIMMED to its ink bounding box.
-  // draw_arrow() stretches the mask into the element box (layout.c:531-553), so a trimmed mask fills the box
-  // with the arrow and leaves NO frame - that frame WAS the mask: the PNG background, thresholded as ink.
-  let rows = arrowImages[index] ? arrowBitmapFromImage(arrowImages[index], W, H, 2) : null;
-  if (rows) {
-    let x0 = W, x1 = -1, y0 = H, y1 = -1;
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++)
-        if ((rows[y][x >> 3] >> (7 - (x & 7))) & 1) {
-          if (x < x0) x0 = x;
-          if (x > x1) x1 = x;
-          if (y < y0) y0 = y;
-          if (y > y1) y1 = y;
-        }
-    if (x1 < 0) {
-      rows = null;                             /* nothing lit: fall back to the built-in triangle */
-    } else {
-      mw = x1 - x0 + 1; mh = y1 - y0 + 1;
-      const tr = [];
-      for (let y = 0; y < mh; y++) {
-        const row = new Uint8Array((mw + 7) >> 3);
-        for (let x = 0; x < mw; x++)
-          if ((rows[y0 + y][(x0 + x) >> 3] >> (7 - ((x0 + x) & 7))) & 1) row[x >> 3] |= (0x80 >> (x & 7));
-        tr.push(row);
-      }
-      rows = tr;
-    }
+  // V5.1: the mask is the picture's INK at the size it will be drawn (arrowMaskV5): the V5 threshold, the
+  // ink box measured first, the ink fitted into the arrow box KEEPING ITS ASPECT, one mask pixel = one panel
+  // pixel. draw_arrow() then fits it into the element box and centres it (layout.c draw_arrow), so the
+  // arrow keeps its shape and is never upscaled. Every arrow element of a pack shares the three sets.
+  let rows = null;
+  if (arrowImages[index]) {
+    const m = arrowMaskV5(arrowImages[index]);
+    if (m) { rows = m.rows; mw = m.w; mh = m.h; }      /* null: the threshold finds no ink -> triangle */
   }
   if (!rows) {
     mw = W; mh = H;

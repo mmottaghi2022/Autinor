@@ -30,7 +30,13 @@
 
 // ------------------------------------------------------------- constants ---
 #define APP_VERSION_MAJOR   5
-#define APP_VERSION_MINOR   0           /* V5.0 - FULL-COLOUR ELEMENT COLOURS (LYT3): an element record now
+#define APP_VERSION_MINOR   1           /* V5.1 - THE ARROW MASK IS FITTED INTO ITS BOX, NOT STRETCHED (draw_arrow):
+                                         *  the tighter axis decides the scale and the result is centred, so a
+                                         *  square PNG in a 90x110 box keeps its aspect and a mask that is
+                                         *  already the drawn size is blitted 1:1 (no upscale, no jaggies).
+                                         *  2026-12-30.
+                                         *
+                                         *  V5.0 - FULL-COLOUR ELEMENT COLOURS (LYT3): an element record now
                                          *  carries R,G,B for fg and bg (24-bit, what the panel takes), so a
                                          *  colour is no longer one of the six app.c PAL_Color() entries.
                                          *  LYT1/LYT2 packs keep the palette path unchanged. 2026-12-30.

@@ -188,20 +188,38 @@ if (p5.length === 2 && p46.length === 2) {
   check(s5 < s46, 'the proposal packs the digits closer');
 }
 
-/* 4. arrow mask: a mask with a 3x3 ink square must be TRIMMED in v5 and stay the whole rectangle in v46 */
-page("(function(){var img=new Image(); arrowImages[0]=img;})()");
+/* 4. arrow mask (V5.1): the V5 mask is the picture's INK FITTED INTO THE ARROW BOX keeping its aspect (one
+      mask pixel = one panel pixel); the V4.6 mask is still the whole raster rectangle that the node
+      stretches. The picture here is a 500x500 png whose ink is the middle 50 % of the frame - a square
+      arrow - and the arrow box is 80x40 (NOT square): the mask must stay square. */
+function centreBlock(w, h) {                 /* the middle 50 % of any raster: a square arrow */
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = Math.floor(h / 4); y < Math.ceil(h * 3 / 4); y++)
+    for (let x = Math.floor(w / 4); x < Math.ceil(w * 3 / 4); x++) {
+      const i = (y * w + x) * 4; d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
+    }
+  return d;
+}
+pxCtl.fill = centreBlock;
 const mk = page("(function(){" +
-  "var W=8,H=8;" +
-  "var orig=arrowBitmapFromImage;" +
-  "arrowBitmapFromImage=function(){var g=[];for(var y=0;y<H;y++){var r=new Uint8Array(1);" +
-  "if(y>=3&&y<=5) r[0]|=((0x80>>2)|(0x80>>3)|(0x80>>4)); g.push(r);}return g;};" +
-  "arrowMaskPx=8;" +
+  "var img=new Image(); img.naturalWidth=500; img.naturalHeight=500; img.width=500; img.height=500;" +
+  "arrowImages[0]=img; arrowMaskPx=0;" +
+  "var keep=formats.map(function(f){return f?f.els.map(function(e){return {w:e.w,h:e.h};}):[];});" +
+  "formats.forEach(function(f){ if(f&&f.els) f.els.forEach(function(e){ if(e.type==='arrow'){ e.w=80; e.h=40; } }); });" +
   "document.getElementById('pmode').value='v5'; var a=arrowMaskCanvas(0,'#fff');" +
   "document.getElementById('pmode').value='v46'; var b=arrowMaskCanvas(0,'#fff');" +
-  "arrowBitmapFromImage=orig; return {w5:a?a.width:0,h5:a?a.height:0,w46:b?b.width:0,h46:b?b.height:0};})()");
-console.log('  arrow mask canvas: v46 ' + mk.w46 + 'x' + mk.h46 + ' px, v5 ' + mk.w5 + 'x' + mk.h5 + ' px');
-check(mk.w5 === 3 && mk.h5 === 3, 'v5 trims the mask to its ink bounding box (3x3)');
-check(mk.w46 === 8 && mk.h46 === 8, 'v46 keeps the whole mask rectangle (the frame on the glass)');
+  "formats.forEach(function(f,n){ if(f&&f.els) f.els.forEach(function(e,k){ var o=keep[n][k]; if(o){ e.w=o.w; e.h=o.h; } }); });" +
+  "arrowMaskPx=0;" +
+  "return {w5:a?a.width:0,h5:a?a.height:0,w46:b?b.width:0,h46:b?b.height:0,box:arrowSize()};})()");
+console.log('  arrow mask canvas: v46 ' + mk.w46 + 'x' + mk.h46 + ' px (stretched into 80x40), v5 ' + mk.w5 + 'x' +
+            mk.h5 + ' px (fitted into 80x40 keeping the aspect)');
+check(mk.w5 === mk.h5 && mk.w5 > 0, 'v5 keeps the picture aspect: a square arrow in an 80x40 box stays square (' +
+      mk.w5 + 'x' + mk.h5 + ')');
+check(mk.w5 === 64, 'v5 fits the ink into the box at 1:1: a 50 % ink block of a 500 px picture in a 64 px box ' +
+      'is 64 px (' + mk.w5 + ')');
+check(mk.w46 === 80 && mk.h46 === 64, 'v46 keeps the whole mask raster rectangle (' + mk.w46 + 'x' +
+      mk.h46 + ') - the frame on the glass');
+pxCtl.fill = null;
 
 /* 5. the TEST FLOOR box: the typed string reaches the floor label, the CREP map is untouched, and the
       hint reports the two run widths / any glyph the slot does not carry */
@@ -354,26 +372,29 @@ pxCtl.fill = null;
        So a picture uploaded for "up" is on screen only while the selector says up. The designer now names
        the set on screen, paints a 72x72 picture of every mask in the panel and gives each row a `show`
        button that moves the selector. */
-pxCtl.fill = function (w, h) {          /* a 4x4 white block at (6,6): a clean 16x16 mask, trimmed to 4x4 */
-  const d = new Uint8ClampedArray(w * h * 4);
-  for (let y = 6; y <= 9; y++) for (let x = 6; x <= 9; x++) {
-    const i = (y * w + x) * 4; d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
-  }
-  return d;
-};
+pxCtl.fill = centreBlock;               /* a 500 px png whose ink is the middle 50 %: a square arrow */
 page("(function(){" +
-  "arrowMaskPx = 16;" +
+  "arrowMaskPx = 0;" +
   "var fi = -1, ei = -1;" +
   "formats.forEach(function (f, n) { if (f && f.els) f.els.forEach(function (x, k) {" +
   "  if (x.type === 'arrow' && fi < 0) { fi = n; ei = k; } }); });" +
-  "cur = fi; sel = ei; arrowImages[0] = new Image();" +
+  "cur = fi; sel = ei;" +
+  "var img = new Image(); img.naturalWidth = 500; img.naturalHeight = 500; img.width = 500; img.height = 500;" +
+  "arrowImages[0] = img;" +
   "document.getElementById('pmode').value = 'v5'; document.getElementById('pa').value = '1';})()");
 log.length = 0;
 page('draw()');
-const upImgs = log.filter(function (d) {
-  return d.k === 'image' && d.img && d.img.width === 4 && d.img.height === 4;
-}).length;
-check(upImgs >= 1, 'selector = up: the canvas draws the uploaded 4x4 trimmed mask (' + upImgs + ' image)');
+const upImgs = log.filter(function (d) { return d.k === 'image'; });
+const srcRef = page('arrowImages[0]');          /* the source picture: its own rasterisation passes are not it */
+const drawn = upImgs.filter(function (d) { return d.img !== srcRef; });
+const boxEl = page("(function(){var e=formats[cur].els[sel];return {w:e.w,h:e.h};})()");
+console.log('  arrow drawn into the ' + boxEl.w + 'x' + boxEl.h + ' box: ' +
+            (drawn[0] ? drawn[0].dw + 'x' + drawn[0].dh : 'nothing') + ' (mask ' +
+            (drawn[0] && drawn[0].img ? drawn[0].img.width + 'x' + drawn[0].img.height : '-') + ')');
+check(drawn.length >= 1 && drawn[0].dw === drawn[0].dh &&
+      drawn[0].dw === Math.min(boxEl.w, boxEl.h),
+      'selector = up: the canvas FITS the square mask into the box, centred, no stretch (drawn ' +
+      (drawn[0] ? drawn[0].dw + 'x' + drawn[0].dh : 'nothing') + ' in ' + boxEl.w + 'x' + boxEl.h + ')');
 page("document.getElementById('pa').value = '0'");
 log.length = 0;
 page('draw()');
@@ -386,8 +407,8 @@ check(stopImgs === 0 && stopTxt.indexOf('\u25B2\u25BC') >= 0,
 const panelUp = page("(function(){document.getElementById('pa').value='1'; return arrowPanel();})()");
 check(/shows the <b>up<\/b> picture/.test(panelUp), 'the arrow panel names the set the canvas shows (up)');
 check(/parrowthumb0/.test(panelUp) && /showArrowSet\(0\)/.test(panelUp) &&
-      /picture stored &rarr; 4 x 4 px mask/.test(panelUp),
-      'each arrow row carries a thumbnail canvas, a `show` button and the trimmed mask size');
+      /picture stored &rarr; (\d+) x \1 px mask/.test(panelUp),
+      'each arrow row carries a thumbnail canvas, a `show` button and the drawn (square) mask size');
 const panelStop = page("(function(){document.getElementById('pa').value='0'; return arrowPanel();})()");
 check(/shows the <b>both<\/b> picture/.test(panelStop) && /arrow selector says stop/.test(panelStop),
       'at stop the panel says it is showing BOTH and that the node draws no arrow there');

@@ -519,7 +519,7 @@ static void draw_arrow(const Element *e, uint8_t arrows)
     static uint8_t hdr[10];
     static uint8_t s_ar[64];                 /* one ARR1 row, streamed: a 512 px row is 64 B */
     uint8_t  which;
-    uint16_t w, h, rowBytes, dw, dh, dx, dy;
+    uint16_t w, h, rowBytes, bw, bh, dw, dh, dx, dy, ox, oy;
     uint32_t fgc;
 
     if (arrows == 0)
@@ -550,11 +550,34 @@ static void draw_arrow(const Element *e, uint8_t arrows)
            2 048 B, so no pack arrow was EVER drawn (only the arithmetic triangle fallback was);
          * the mask was blitted 1:1, so resizing the element changed nothing.
        Rows are streamed from NAND now, and each destination pixel samples the source with nearest-neighbour
-       scaling, so the arrow follows its box (and a PNG arrow uploaded in the designer is drawn at any size). */
-    dw = (uint16_t)(e->w ? e->w : w);
-    dh = (uint16_t)(e->h ? e->h : h);
-    if (!dw || !dh)
+       scaling, so the arrow follows its box (and a PNG arrow uploaded in the designer is drawn at any size).
+
+       V5.1 (2026-12-30): FIT the mask into the box, do not stretch it. The old code scaled the mask to
+       bw x bh whatever its aspect ratio was, so a square arrow uploaded into a 90x110 box came out visibly
+       squashed ("the aspect ratio is different"), and a mask rasterised at the box size with margins was
+       blown up to fill the box ("the quality is low"). The designer now rasters the picture's ink at the
+       size it will be drawn, so a fit is normally 1:1; the tighter axis decides the scale and the result is
+       centred in the box. */
+    bw = (uint16_t)(e->w ? e->w : w);
+    bh = (uint16_t)(e->h ? e->h : h);
+    if (!bw || !bh)
         return;
+    if ((uint32_t)bw * (uint32_t)h <= (uint32_t)bh * (uint32_t)w)   /* bw/w <= bh/h : width is the limit */
+    {
+        dw = bw;
+        dh = (uint16_t)(((uint32_t)h * (uint32_t)bw) / w);
+    }
+    else
+    {
+        dh = bh;
+        dw = (uint16_t)(((uint32_t)w * (uint32_t)bh) / h);
+    }
+    if (!dw)
+        dw = 1;
+    if (!dh)
+        dh = 1;
+    ox = (uint16_t)(e->x + (uint16_t)((bw - dw) / 2));
+    oy = (uint16_t)(e->y + (uint16_t)((bh - dh) / 2));
     fgc = e->fgC;
 
     for (dy = 0; dy < dh; dy++)
@@ -570,7 +593,7 @@ static void draw_arrow(const Element *e, uint8_t arrows)
 
             if (!((s_ar[sx >> 3] >> (7 - (sx & 7))) & 1))
                 continue;
-            LCD_Window((uint16_t)(e->x + dx), (uint16_t)(e->y + dy), 1, 1);
+            LCD_Window((uint16_t)(ox + dx), (uint16_t)(oy + dy), 1, 1);
             LCD_PIXEL_INLINE(fgc);
         }
     }

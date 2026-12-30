@@ -19,7 +19,7 @@ starts in a new firmware directory). Every `app/...` path below is relative to `
 | roadmap item | firmware | designer / host | state |
 |---|---|---|---|
 | §1.3 per-glyph advance **FNT3** | `font.c/.h` (`FONT_Load` hdr 3, `FONT_Prepare` offsets, `s_adv[]`, `FONT_Advance`), `layout.c` `draw_text` + `text_w` | `elRaster`/`glyphBits`/`fontObject` emit FNT3 (ink at its own origin, advance = the typeface's); slot 0 stays FNT1 | **done** |
-| §1.4 arrow without a frame | none (the node stretches the mask) | `arrowObject` trims the mask to its ink + the V5 threshold/polarity | **done** |
+| §1.4 arrow without a frame | none (the node stretches the mask) | V5.1: the mask is the ink at the drawn size (`arrowMaskV5`) and `draw_arrow()` fits + centres it; V5 threshold/polarity | **done** (V5.1 image) |
 | §1.7 full-colour element colours **LYT3** | `app.h`, `layout.c`, `font.c/.h`, `menu.c` | `layoutObject` writes LYT3 only when a colour is not a palette entry | **done** |
 | §2 DATA ACK count 16 bits | `proto.c` `ack_for_d3` / `ack_for_data` (d1 = low, d3 = high) | `v46-core` `count16`; `v46-batch` `ack16`; uploader `--ack16`; server `ICAN_V46_COUNT16`; page checkbox | **done** |
 | floor anchor removed, Fonts card removed, font list = Windows fonts, colour dialog | — | `Lcd_node_gui\index.html` | **done** |
@@ -139,11 +139,15 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
 
 ### 1.4 V5 design — arrows
 
-* **Designer (`arrowObject`, `index.html:1997-2026`)**: trim the mask to its ink bounding box —
-  compute `minX/maxX/minY/maxY` over the lit pixels, write `w = maxX-minX+1`, `h = maxY-minY+1` and
-  only those rows/columns into the `ARR1` header/bitmap. `draw_arrow` already stretches the mask into
-  the element box (`layout.c:531-553`), so a trimmed mask fills the box with the arrow and **no
-  border**. A trimmed mask is a valid `ARR1` for V4.6 nodes too — no firmware change for this part.
+* **Designer + firmware (as shipped, V5.1)**: the mask is the picture's **ink at the size it is drawn**.
+  `arrowInkBox()` measures the ink in a 256 px working raster (the V5 threshold), `arrowMaskV5()` rasters
+  exactly that box fitted into `arrowSize()` **keeping the aspect** — one mask pixel = one panel pixel —
+  and `arrowObject()` writes those w/h into the `ARR1`. `draw_arrow()` **fits** the mask into the element
+  box (tighter axis decides the scale) and **centres** it (`layout.c:554-575`, V5.1) instead of stretching
+  it. Two operator reports drove this: the V5.0 trim + stretch squashed a square PNG in a 90x110 box
+  ("the aspect ratio and size are different") and upscaled ink that was smaller than the box
+  ("the quality is low"). The trim pass is gone — the mask already IS the ink box. `ARR1` format
+  unchanged; a V4.6 node still stretches the same mask (aspect only). See `preview_render_check` §4/§11.
 * **Designer threshold (as shipped)**: `ink = alpha > 100 && lum > 40` (the V4.6 test — an arrow on a
   transparent background is untouched). A **light opaque picture** — the border ring is ≥ 3/4 opaque and
   lit — is inverted *inside the opaque area*, so a dark arrow on white/photographic comes out as the ink
@@ -156,8 +160,7 @@ element = `0-9` **plus every MAP label** (`charset()` `:1526-1549`), arrow PNG t
   paints a 72×72 picture of each set's mask (`paintArrowThumbs`), flags a picture whose threshold finds
   **no ink**, and gives each row a `show` button that moves the selector (`showArrowSet`); the selector
   gained a `both` option and now opens on `up`. See `preview_render_check` §11.
-* **Firmware**: no change required. (An optional hardening — ignore a mask whose edge pixels are lit
-  — is *not* in this milestone; the trim is the fix.)
+* **Firmware**: `draw_arrow()` (V5.1) — fit + centre instead of stretch (see the first bullet).
 
 ### 1.5 Designer font slot rule (keeps the old packs sane)
 

@@ -1,4 +1,4 @@
-﻿=== build 13:04:47
+﻿=== build 13:50:25
 toolchain: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi\bin
 defines: ENABLE_MINI_USB=0 (production default - Mini-USB off)
 mini-usb: ENABLE_MINI_USB=0 -> sources main app lcd nand store font layout map proto ican ican_ring uart uio crep config menu crc32 uid ota_layout_guard
@@ -38,11 +38,9 @@ argv: D:\Projects\Autinor\tools\gcc-arm\arm-gnu-toolchain-13.2.Rel1-mingw-w64-i6
   writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
   D:/Projects/Autinor/tools/gcc-arm/arm-gnu-toolchain-13.2.Rel1-mingw-w64-i686-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/13.2.1/../../../../arm-none-eabi/bin/ld.exe: warning: D:\Projects\Autinor\landing_node_LCD\firmware_5\app\out\lcdnode.elf has a LOAD segment with RWX permissions
   Memory region         Used Size  Region Size  %age Used
-             FLASH:       46832 B        55 KB     83.15%
+             FLASH:       46900 B        55 KB     83.27%
                RAM:       13600 B        20 KB     66.41%
   size:    text	   data	    bss	    dec	    hex	filename
-  size:   46780	     52	  13556	  60388	   ebe4	D:\Projects\Autinor\landing_node_LCD\firmware_5\app\out\lcdnode.elf
+  size:   46848	     52	  13556	  60456	   ec28	D:\Projects\Autinor\landing_node_LCD\firmware_5\app\out\lcdnode.elf
 --- mini-usb guard ok: no USB/MSC/DISK symbol in the image, USB_LP_CAN1_RX0_IRQHandler + fifo_drain present ---
---- built: hex 131818 B, bin 46832 B ---
---- image v5.0: D:\Projects\Autinor\landing_node_LCD\firmware_5\out\lcdnode-full-v5.0.bin  55024 B ---
-done
+--- built: hex 132006 B, bin 46900 B ---

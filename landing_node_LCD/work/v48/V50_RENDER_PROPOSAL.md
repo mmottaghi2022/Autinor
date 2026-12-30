@@ -72,8 +72,12 @@ floor `10` → **V4.6 262 px (2 cells of 131)**, **V5 173 px (advance 63 + 110)*
    *(An earlier draft required `alpha < 250` for ink and flipped on a majority vote over the whole mask;
    that erased every ordinary arrow PNG — `D:\arrow up.png`, a light opaque arrow on transparency, came
    out empty. Fixed in the designer, covered by `preview_render_check` §10.)*
-3. **Trim** to the ink bounding box; `draw_arrow` stretches the mask into the element box
-   (`layout.c:531-553`), so the arrow fills the box and **no frame** is left.
+3. **Ink at the drawn size (V5.1)**: the ink box is measured, then rasterised fitted into the arrow box
+   **keeping its aspect**, one mask pixel = one panel pixel; `draw_arrow` **fits** that mask into the
+   element box (tighter axis) and **centres** it (`layout.c:554-575`). No trim, no stretch, no upscale —
+   the arrow keeps its shape and its edges. The V5.0 draft trimmed the mask and let the node stretch it,
+   which squashed a square PNG in a 90x110 box and blew up ink that was smaller than the box (the
+   "aspect ratio / quality" report).
 4. No ARR1 in the pack → the built-in triangle, unchanged (`layout.c:458-490`).
 
 ### 2.3 Unchanged
